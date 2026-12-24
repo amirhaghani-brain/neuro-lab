@@ -62,7 +62,9 @@ def test_an_assistant_can_simulate_and_see_the_checks(server: Server) -> None:
 def test_mistakes_come_back_as_words(server: Server) -> None:
     result = ask(server, "tools/call", name="simulate", arguments={"model": "lif", "preset": "nope"})["result"]
     assert result["isError"] and "It has: " in result["content"][0]["text"]
-    for arguments in ({}, {"model": "cat"}, {"model": "lif", "extra": 1}, {"model": "lif", "seed": True}, {"model": "lif", "params": {"I": "x"}}):
+    cat = ask(server, "tools/call", name="simulate", arguments={"model": "cat"})["result"]
+    assert cat["isError"] and "izhikevich" in cat["content"][0]["text"]  # files of the person count too, so the list is open
+    for arguments in ({}, {"model": "lif", "extra": 1}, {"model": "lif", "seed": True}, {"model": "lif", "params": {"I": "x"}}):
         assert ask(server, "tools/call", name="simulate", arguments=arguments)["error"]["code"] == -32602, arguments
 
 
@@ -74,10 +76,19 @@ def test_an_argument_cannot_become_an_option(server: Server, workspace: Path) ->
 def test_every_tool_builds_a_command_that_exists() -> None:
     from neurolab.cli import main
 
-    full = {"model": "lif", "file": "f", "recording": "r", "result": "x", "run": "1", "first": "1", "second": "2"}
+    full = {"model": "lif", "file": "f", "recording": "r", "result": "x", "run": "1", "first": "1", "second": "2", "params": {"I": 5}, "seed": 3, "duration_ms": 10,
+            "against": "o", "between": "a,b", "area_mm2": 6, "fibre_um": 10, "regions": ["left thalamus"]}
+    cases = []
     for tool in TOOLS.values():
-        args = tool.command({k: v for k, v in full.items() if k in tool.schema["properties"]})
+        choices = [(k, v) for k, q in tool.schema["properties"].items() if k in ("tool", "analysis", "action") for v in q["enum"]]
+        cases += [(tool, dict([c])) for c in choices] or [(tool, {})]
+    for tool, choice in cases:
+        given = {k: v for k, v in full.items() if k in tool.schema["properties"] and not (k == "against" and choice.get("analysis") != "rhythm")}
+        args = tool.command({**given, **choice})
         command = main.commands[args[0]]
+        while hasattr(command, "commands") and len(args) > 1 and args[1] in command.commands:
+            args = args[1:]
+            command = command.commands[args[0]]
         options = {o for p in command.params for o in getattr(p, "opts", [])}
         assert {a for a in args if a.startswith("--") and a != "--"} <= options, tool.name
 

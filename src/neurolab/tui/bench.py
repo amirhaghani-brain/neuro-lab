@@ -23,12 +23,12 @@ from textual.widgets.option_list import Option
 
 from ..engine.opendata import DATASETS, size_text
 from ..toolbox import BY_ID, LEVELS, Tool, groups
-from ..views.term import ACCENT, HOT, MUTED, WARM, soft
+from ..views.term import ACCENT, HOT, MUTED, WARM
 from .background import aside, keep_going, tell
 
 # These open a screen of their own, or wait for a person, so they do not fit in here.
 ELSEWHERE = {"tui": "You are in it.", "shell": "Type it in a terminal.", "mcp": "An assistant starts this one.", "editor": "Press e on the Files page.",
-             "projects": "Type it in a terminal.", "run": "Press Enter on a file on the Files page.", "docs": "Press d."}
+             "projects": "Type it in a terminal.", "run": "Press Enter on a file on the Files page.", "docs": "Press Escape, then d."}
 MOST_LINES = 1500
 
 
@@ -55,6 +55,7 @@ class BenchPane(Horizontal):
         Binding("e", "edit", "Change it"),
         Binding("n", "example", "Next example"),
         Binding("g", "fetch", "Get the data"),
+        Binding("d", "read", "Read about it"),
         Binding("escape", "stop", "Stop"),
     ]
 
@@ -153,6 +154,9 @@ class BenchPane(Horizontal):
             self.begin(self.tool.id, "lab data get " + " ".join(absent))
         else:
             self.state("Nothing is missing.")
+
+    def action_read(self) -> None:
+        self.app.action_docs(f"tools-{self.tool.id}")
 
     def action_start(self) -> None:
         self.begin(self.tool.id, self.query_one(Input).value)

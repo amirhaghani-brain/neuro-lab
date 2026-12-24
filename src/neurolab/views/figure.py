@@ -60,10 +60,14 @@ def ticks_for(low: float, high: float, count: int, log: bool) -> List[Tuple[floa
     if not log:
         return [(t, f"{t:g}") for t in nice_ticks(low, high, count)]
     first, last = math.ceil(low - 1e-9), math.floor(high + 1e-9)
-    if last - first >= 1:
+    if last - first >= 2:
         step = max(1, (last - first + 1) // max(2, count))
         return [(float(k), f"{10.0 ** k:g}") for k in range(first, last + 1, step)]
-    return [(math.log10(t), f"{t:g}") for t in nice_ticks(10 ** low, 10 ** high, count) if t > 0]
+    places = [m * 10.0 ** k for k in range(math.floor(low), last + 1) for m in (1, 2, 5)]
+    places = [t for t in places if low - 1e-9 <= math.log10(t) <= high + 1e-9]
+    if len(places) < 3:
+        places = [t for t in nice_ticks(10 ** low, 10 ** high, count) if t > 0]
+    return [(math.log10(t), f"{t:g}") for t in places]
 
 
 def draw_panel(panel: Mapping[str, Any], width: int = 100, height: int = 11) -> List[RenderableType]:
@@ -406,13 +410,13 @@ def write_svg(panels: Sequence[Mapping[str, Any]], width: float = 510.0) -> str:
 
 def lying(p: Mapping[str, Any]) -> bool:
     """Bars with long names lie down, so that the names can be read."""
-    return (p["type"] == "bars" and len(p["values"]) == 1 and not p.get("errors") and p.get("line_at") is None
+    return (p["type"] == "bars" and len(p["values"]) == 1 and not p.get("errors")
             and len(p["labels"]) > 4 and max(map(len, p["labels"])) > 12)
 
 
 def _svg_height(p: Mapping[str, Any], width: float) -> float:
     if lying(p):
-        return 40.0 + 11.0 * len(p["labels"])
+        return 40.0 + 11.0 * len(p["labels"]) + (10.0 if p.get("line_at") is not None else 0.0)
     if p["type"] == "table":
         return 34.0 + 12.0 * len(p["rows"])
     if p["type"] == "raster":
@@ -529,19 +533,25 @@ def _svg_names(named: Sequence[Tuple[str, str]], right: float) -> List[str]:
 def _svg_lying_bars(p: Mapping[str, Any], width: float) -> List[str]:
     row = _values(p["values"][0])
     left = min(190.0, 16 + 4.2 * max(map(len, p["labels"])))
-    low, high = min(0.0, float(np.nanmin(row))), max(0.0, float(np.nanmax(row))) or 1.0
+    line = p.get("line_at")
+    low, high = min(0.0, float(np.nanmin(row))), max(0.0, line or 0.0, float(np.nanmax(row))) or 1.0
+    top = 20 if line is None else 30
     reach = width - left - 40
     zero = left + (0 - low) / (high - low) * reach
     out = []
     for i, (label, v) in enumerate(zip(p["labels"], row)):
-        y = 20 + 11.0 * i
+        y = top + 11.0 * i
         out.append(f'<text x="{left - 6:.1f}" y="{y + 7:.1f}" text-anchor="end">{escape(label)}</text>')
         if math.isfinite(v):
             long = v / (high - low) * reach
             out.append(f'<rect x="{min(zero, zero + long):.1f}" y="{y:.1f}" width="{abs(long):.1f}" height="8.5" fill="{PAPER[0]}"/>'
                        f'<text x="{max(zero, zero + long) + 4:.1f}" y="{y + 7:.1f}">{v:.3g}</text>')
-    out.append(f'<path d="M{zero:.1f} 18V{20 + 11 * len(row)}" stroke="#1a2230" stroke-width=".8"/>'
-               f'<text x="{left:.1f}" y="{31 + 11 * len(row)}" fill="#4a5a70">{escape(str(p.get("y", "")))}</text>')
+    out.append(f'<path d="M{zero:.1f} {top - 2}V{top + 11 * len(row)}" stroke="#1a2230" stroke-width=".8"/>'
+               f'<text x="{left:.1f}" y="{top + 11 + 11 * len(row)}" fill="#4a5a70">{escape(str(p.get("y", "")))}</text>')
+    if line is not None:
+        x = zero + line / (high - low) * reach
+        out.append(f'<path d="M{x:.1f} {top - 6}V{top + 11 * len(row)}" stroke="#1a2230" stroke-width=".8" stroke-dasharray="3 2"/>'
+                   f'<text x="{x:.1f}" y="{top - 9}" text-anchor="{"end" if x > left + reach / 2 else "start"}">{escape(p.get("line_label", ""))}</text>')
     return out
 
 

@@ -167,7 +167,9 @@ def _brain_panel(rec: Recording) -> Dict[str, Any]:
 
 
 def render_report(rec: Recording, info: Dict[str, Any]) -> str:
-    page = (HERE / "report.html").read_text(encoding="utf-8").replace("__PANELS__", (HERE / "panels.js").read_text(encoding="utf-8"))
+    page = (HERE / "report.html").read_text(encoding="utf-8")
+    for mark, file in (("__PLOT__", "plot.js"), ("__PANELS__", "panels.js")):
+        page = page.replace(mark, (HERE / file).read_text(encoding="utf-8"))
     return page.replace("__TITLE__", _escape(str(info.get("title", rec.name)))).replace(
         "__DATA__", embed(report_data(rec, info)))
 

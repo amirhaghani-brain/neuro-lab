@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -169,6 +170,40 @@ def tune(ctx, recipe, minutes, seed, write, report):
 
 
 @brain.command()
+@click.argument("regions", nargs=-1, required=True)
+@click.option("--recipe", help="The brain to take it out of. Default: the measured one.")
+@click.option("--repeats", type=click.IntRange(4, 20), default=6, show_default=True, help="How often to scan each brain.")
+@click.option("--minutes", type=click.FloatRange(1, 10), default=4.0, show_default=True, help="Simulated minutes in each scan.")
+@click.option("--seed", type=int, default=1, show_default=True)
+@click.option("--report", is_flag=True, help="Open the interactive report in the browser.")
+@click.option("--json", "as_json", is_flag=True, help="Print the findings as JSON.")
+@click.pass_context
+def lesion(ctx, regions, recipe, repeats, minutes, seed, report, as_json):
+    """Take regions out of a brain and see what changes elsewhere.
+
+    \b
+    lab brain lesion "left thalamus"
+    lab brain lesion "left insula" "left superior temporal" --repeats 10
+
+    Scans the whole brain and the damaged one several times, and reports only
+    changes that are larger than those from one scan to the next. Put each name
+    in quotation marks.
+    """
+    from .engine import workshop
+
+    console = screen()
+    with explained():
+        plan = _recipe(ctx, recipe)
+        if not as_json:
+            _get(console, [n for n in plan.needs if n == plan.source])
+        with progress(f"Scanning two brains, {repeats} times each") as tell:
+            rec = workshop.lesion(plan, regions, repeats=repeats, minutes=minutes, seed=seed, progress=tell)
+        rec.meta["command"] = shlex.join(["lab", "brain", "lesion", *regions, *(["--recipe", recipe] if recipe else []), *(["--repeats", str(repeats)] if repeats != 6 else []),
+                                          *(["--minutes", f"{minutes:g}"] if minutes != 4 else []), *(["--seed", str(seed)] if seed != 1 else [])])
+        _present(ctx, console, rec, report=report, as_json=as_json)
+
+
+@brain.command()
 @click.argument("recipe", required=False)
 @click.option("--rounds", type=click.IntRange(1, 20), default=6, show_default=True)
 @click.option("--minutes", type=click.FloatRange(1, 10), default=4, show_default=True, help="Simulated minutes in each of four scans per round.")
@@ -211,8 +246,9 @@ def learn(ctx, recipe, rounds, minutes, seed, output, force, report):
 @click.option("--rate", type=click.FloatRange(0.5, 30), default=4.0, show_default=True, help="Spikes per second to aim for in exciting cells.")
 @click.option("--seed", type=int, default=1, show_default=True)
 @click.option("--report", is_flag=True, help="Open the interactive report in the browser.")
+@click.option("--json", "as_json", is_flag=True, help="Print the numbers as JSON.")
 @click.pass_context
-def zoom(ctx, region, recipe, exciting, inhibiting, duration, rate, seed, report):
+def zoom(ctx, region, recipe, exciting, inhibiting, duration, rate, seed, report, as_json):
     """Rebuild one region from copies of human neurons.
 
     Every model neuron copies a living one that the Allen Institute measured.
@@ -223,11 +259,13 @@ def zoom(ctx, region, recipe, exciting, inhibiting, duration, rate, seed, report
     console = screen()
     with explained():
         plan = _recipe(ctx, recipe)
-        _get(console, [*(n for n in (plan.source,) if n in plan.needs), "human-cells"])
+        if not as_json:
+            _get(console, [*(n for n in (plan.source,) if n in plan.needs), "human-cells"])
         with progress("Growing the region") as tell:
             rec = workshop.zoom(plan, region, exciting=exciting, inhibiting=inhibiting, duration=duration, rate=rate, seed=seed, progress=tell)
-        rec.meta["command"] = f"lab brain zoom \"{region}\"" + (f" --recipe {recipe}" if recipe else "")
-        _present(ctx, console, rec, report=report)
+        rec.meta["command"] = shlex.join(["lab", "brain", "zoom", region]) + (f" --recipe {shlex.quote(recipe)}" if recipe else "") + "".join(
+            f" {option} {value:g}" for option, value, usual in (("--exciting", exciting, 400), ("--inhibiting", inhibiting, 100), ("--time", duration, 4000), ("--rate", rate, 4), ("--seed", seed, 1)) if value != usual)
+        _present(ctx, console, rec, report=report, as_json=as_json)
 
 
 @click.group(invoke_without_command=True)

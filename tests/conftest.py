@@ -6,7 +6,10 @@ from typing import List
 
 import pytest
 
+from neurolab.core.calm import one_thread
 from neurolab.core.workspace import ensure_workspace_dirs
+
+one_thread()
 
 
 @pytest.fixture(autouse=True)

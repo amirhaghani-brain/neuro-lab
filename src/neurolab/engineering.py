@@ -72,8 +72,8 @@ def cell(ctx, model, preset, params, report, as_json, save):
     from .engine import electrode
 
     with explained():
-        with progress("Finding thresholds"):
-            rec = electrode.pulse_cell(model, preset, dict(params), workspace=ctx.obj["workspace"])
+        with progress("Finding thresholds") as tell:
+            rec = electrode.pulse_cell(model, preset, dict(params), workspace=ctx.obj["workspace"], progress=tell)
         rec.meta["command"] = " ".join(["lab stim cell", model, *([preset] if preset else []), *[f"-p {k}={v:g}" for k, v in params]])
         _present(ctx, screen(), rec, report=report, as_json=as_json, save=save)
 

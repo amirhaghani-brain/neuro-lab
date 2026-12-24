@@ -314,17 +314,3 @@ def plot_brain(rec: Recording, width: int = 80, height: int = 12) -> Text:
     out.append(" " * 8)
     out.append_text(_axis(nice_ticks(0, rec.duration / 1000, max(2, inner // 14)), 0, rec.duration / 1000, inner, "s"))
     return out
-
-
-def sparkline(values: Sequence[float], width: int = 24) -> str:
-    """A one-line plot for tables."""
-    data = np.asarray(list(values), dtype=float)
-    if data.size == 0:
-        return ""
-    if data.size > width:
-        edges = np.linspace(0, data.size, width + 1).astype(int)
-        data = np.maximum.reduceat(data, edges[:-1])
-    span = float(data.max() - data.min())
-    if span <= 0:
-        return _LEVELS[1 if data.max() == 0 else 4] * data.size
-    return "".join(_LEVELS[1 + int(round((v - data.min()) / span * 7))] for v in data)

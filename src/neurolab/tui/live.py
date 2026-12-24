@@ -167,7 +167,7 @@ class LivePane(Horizontal, can_focus=True):
         width, height = plot.size.width, plot.size.height
         if width < 20 or height < 4:
             return
-        cell, now = self.cell, self.cell.time
+        cell = self.cell
         low, high = cell.cell.v_range
         inner, most = width - 7, self.points.maxlen or 1
         canvas = Canvas(inner, height - 2)

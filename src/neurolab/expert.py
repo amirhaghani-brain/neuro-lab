@@ -143,7 +143,7 @@ def map_cmd(ctx, model, preset, params, x, y, measure, group, duration, seed, re
 
     \b
     lab map izhikevich --x I=0:40 --y d=0:12 --measure pattern
-    lab map balance --x IE.weight=1:6:8 --y drive.rate=1000:4000:8 --measure irregularity
+    lab map starter --x IE.weight=1:8:6 --y noise.rate=1000:3000:5 --measure irregularity
     lab map brain --x coupling=0:60:8 --y drive=60:200:8 --measure rhythm
     """
     import numpy as np

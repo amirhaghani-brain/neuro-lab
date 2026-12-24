@@ -12,7 +12,7 @@ over hundreds of candidate neurons is therefore a single vectorised run.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Mapping, Optional, Tuple
+from typing import Dict, Mapping, Optional, Tuple
 
 import numpy as np
 
@@ -410,7 +410,3 @@ def get_model(name: str) -> CellModel:
 
         return find_model(name)
     return MODELS[key]
-
-
-def knob_names(model: CellModel) -> List[str]:
-    return [p.name for p in model.params]

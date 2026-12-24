@@ -169,6 +169,12 @@ TOOLS = {tool.name: tool for tool in (
          _object({"fibre_um": {"type": "number", "description": "Thickness of the fibre."}, "distance_mm": {"type": "number", "description": "Electrode to fibre."},
                   "width_ms": {"type": "number", "description": "Length of one phase."}, "shape": _text("Form of the pulse.", enum=["cathodic", "anodic", "biphasic", "anodic-first"]),
                   "area_mm2": {"type": "number", "description": "Surface of the electrode."}, "current_ma": {"type": "number", "description": "Judge this strength."}}), _nerve, saves=True),
+    Tool("measured_brain", "Damage or open a measured brain", "Uses the wiring of real brains (open data, which the person gets with: lab data get hcp human-cells). "
+         "lesion: take regions out and test, against chance, what changes elsewhere, in about a minute. zoom: rebuild one region from copies of human neurons. "
+         "A model of an average brain, never a basis for decisions about a person.",
+         _object({"action": _text("What to do.", enum=["lesion", "zoom"]),
+                  "regions": {"type": "array", "items": {"type": "string"}, "description": "Names such as 'left thalamus'. zoom takes one."}}, ("action", "regions")),
+         lambda a: ["brain", a["action"], "--json", "--", *a["regions"]], saves=True),
     Tool("list_runs", "List runs", "Saved runs, newest first.", _object({"search": _text("Only runs with this in their name.")}),
          lambda a: ["results", "--json", "--", *([a["search"]] if a.get("search") else [])]),
     Tool("show_run", "Show a run", "Everything known about a saved run: parameters, measurements, checks, versions and command.",

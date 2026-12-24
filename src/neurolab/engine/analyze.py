@@ -447,7 +447,7 @@ def pairs(rec: Recording, neurons: Sequence[int] = (), reach: float = 50.0, most
     names = [rec.label(k) for k in order]
     ups, downs = sum(q["sign"] > 0 for q in links), sum(q["sign"] < 0 for q in links)
     said = [f"{n} neurons were compared, {n * (n - 1) // 2:,} pairs. In {size:g} ms windows their counts correlate at {middle:.2f} on average."]
-    said.append(f"{ups} pairs fire within 5 ms of each other more often, and {downs} less often, than slow changes of the rate explain." if links else
+    said.append(f"{ups} {'pair fires' if ups == 1 else 'pairs fire'} within 5 ms of each other more often than slow changes of the rate explain, and {downs} less often." if links else
                 "No pair fires within 5 ms of each other more often than slow changes of the rate explain.")
     shown = [panels.heat("Who goes up and down with whom", together, "", "", "correlation", x_names=names, y_names=names, diverging=True,
                          note=f"Correlation of spike counts in {size:g} ms windows.")]
@@ -591,6 +591,8 @@ def rhythm(rec: Recording, channels: Sequence[str] = (), against: Optional[Recor
         far = [places[i] for i in np.array(on_head)[np.argsort(-power[on_head])[:3]]]
         said.append(f"It is strongest at {', '.join(far)}.")
         found["strongest"] = far
+        if a < 4 and all(p.upper().startswith(("FP", "AF")) for p in far[:2]):
+            said.append("Slow waves at the forehead mostly come from blinks and moving eyes, not from the brain.")
     return panels.analysis(_named(rec, f"rhythms of {name}" if against is None else f"rhythms, compared with {against.name}"), said, shown, key=key, tool="analyze rhythm",
                            duration=rec.duration, data=found, reference="Donoghue et al. 2020, Nature Neuroscience 23:1655-1665 (rhythms and background)",
                            notes=["Each channel is measured against the average of all electrodes."] if len(on_head) > 8 else [])
@@ -830,4 +832,4 @@ def crowd(rec: Recording, width: float = 20.0) -> Recording:
              panels.bars("Who makes up pattern 1", [str(kept[k]) for k in heavy], u[heavy, 0], "weight")]
     return panels.analysis(_named(rec, "patterns of the whole population"), said, shown, key=[["Directions", dims, ""], ["Patterns for 90%", need, ""], ["Stronger than chance", real, ""]],
                            tool="analyze crowd", duration=rec.duration, reference="Cunningham & Yu 2014, Nature Neuroscience 17:1500-1509",
-                           data={"share": share, "chance": usual, "dimensions": dims, "path": low})
+                           data={"share": share, "chance": usual, "dimensions": dims, "path": low[:, :: max(1, low.shape[1] // 500)] if low.shape[0] < low.shape[1] else low[:: max(1, low.shape[0] // 500)]})

@@ -45,7 +45,7 @@ LIGHT = Theme(name="neurolab-light", primary="#0d9488", secondary="#4f46e5", acc
 TABS = (("home", "h", "Home"), ("live", "l", "Live neuron"), ("bench", "w", "Workbench"), ("runs", "r", "Runs"), ("files", "f", "Files"), ("check", "c", "Check"))
 
 KEYS = (
-    ("Anywhere", (("h l w r f c", "go to a page"), ("b", "the 3D brain, in your browser"), ("1 to 6", "a framework's files"),
+    ("Anywhere", (("h l w r f c", "go to a page"), ("d", "the documentation, in your browser"), ("b", "the 3D brain, in your browser"), ("1 to 6", "a framework's files"),
                   ("ctrl+p", "type what you want, such as chattering"), ("q", "leave"))),
     ("Live neuron", (("space", "touch it"), ("up down", "choose a knob"), ("left right", "turn it, with shift for bigger steps"),
                      ("m  p  n", "next model, next preset, noise on or off"), ("s", "keep it as a run"), ("x", "start again"))),
@@ -82,6 +82,7 @@ class NeuroLabApp(App[None]):
         *[Binding(key, f"page('{page}')", title, show=False) for page, key, title in TABS],
         *[Binding(str(k), f"tool('{tool}')", TOOLS[tool].name, show=False) for k, tool in enumerate(TOOLS, 1)],
         Binding("b", "brain", "3D brain", show=False),
+        Binding("d", "docs", "Documentation", show=False),
         Binding("question_mark", "keys", "Keys", key_display="?"),
         Binding("q", "quit", "Quit"),
     ]
@@ -139,13 +140,14 @@ class NeuroLabApp(App[None]):
         self.call_after_refresh(self.query_one(FilesPane).go_to, tool)
 
     def on_home_pane_chosen(self, event: HomePane.Chosen) -> None:
-        self.action_brain() if event.job == "brain" else self.action_page(event.job)
+        {"brain": self.action_brain, "docs": self.action_docs}.get(event.job, lambda: self.action_page(event.job))()
 
     def action_keys(self) -> None:
         self.push_screen(Help())
 
     def get_system_commands(self, screen: Screen) -> Iterable[SystemCommand]:
         yield SystemCommand("Explore the 3D brain", "Opens in your browser", self.action_brain)
+        yield SystemCommand("Read the documentation", "Opens in your browser", self.action_docs)
         for kind in catalogue():
             for preset in kind.presets:
                 yield SystemCommand(f"Simulate: {preset.name} ({kind.id})", preset.blurb,
@@ -175,7 +177,7 @@ class NeuroLabApp(App[None]):
             opened = webbrowser.open(page.resolve().as_uri())
         except webbrowser.Error:
             opened = False
-        self.say(f"Opening {page.parent.name} in your browser" if opened else f"No browser could be opened. The page is {page}", not opened)
+        self.say(f"Opening {'the documentation' if page.name == 'docs.html' else page.parent.name} in your browser" if opened else f"No browser could be opened. The page is {page}", not opened)
 
     def saved(self, run: Run, report: bool = False) -> None:
         """A page finished something worth keeping: show it."""
@@ -200,6 +202,12 @@ class NeuroLabApp(App[None]):
             tell(self, self.say, str(error.args[0] if error.args else error), True)
             return
         tell(self, self.saved, run)
+
+    @aside("docs")
+    def action_docs(self, start: str = "") -> None:
+        from ..views.docs import write_docs
+
+        tell(self, self.show_file, write_docs(start=start))
 
     @aside("brain")
     def action_brain(self) -> None:

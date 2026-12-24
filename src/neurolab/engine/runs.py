@@ -22,7 +22,7 @@ from .circuit import simulate_circuit
 from .library import model_of
 from .measure import describe, measure
 from .network import Light, simulate_network
-from .recording import Recording, Trace, plain
+from .recording import Recording, plain
 from .simulate import Stimulus, simulate
 
 
@@ -146,7 +146,7 @@ def save_run(rec: Recording, results: Path, *, title: str = "", checks: Optional
             folder, n = Path(results) / f"{base}-{n}", n + 1
     numbers = measure(rec)
     info = plain({
-        "title": title, "when": now.isoformat(timespec="seconds"), "kind": rec.meta.get("kind", ""),
+        "title": title, "when": now.isoformat(timespec="milliseconds"), "kind": rec.meta.get("kind", ""),
         "model": rec.meta.get("model", ""), "preset": rec.meta.get("preset", ""), "duration_ms": round(rec.duration, 6),
         "command": command_for(rec), "seed": rec.meta.get("seed"), "params": rec.meta.get("params", {}),
         "source": rec.meta.get("source"), "reference": rec.meta.get("reference") or None, "summary": describe(rec, numbers), "numbers": numbers,
@@ -251,9 +251,3 @@ def compare(a: Recording, b: Recording) -> List[Dict[str, Any]]:
 def population_of(rec: Recording) -> Dict[str, Any]:
     from .measure import population
     return population(rec)
-
-
-def keep_waveform(rec: Recording, wave: Trace) -> None:
-    """Store the injected current with the run, so it can be repeated."""
-    if rec.trace("injected") is None:
-        rec.traces.append(Trace("injected", wave.data, wave.dt, wave.unit, list(wave.labels), wave.start))

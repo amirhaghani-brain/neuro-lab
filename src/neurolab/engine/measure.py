@@ -165,7 +165,8 @@ def measure(rec: Recording) -> Dict[str, Any]:
         strength = (settled[:, half:half + drift.shape[1]] - drift).std(axis=1)
         found = [f for f, _ in rows if f is not None]
         middle, share = dominant_frequency(settled.mean(axis=0), signal.dt)
-        corr = np.corrcoef(settled) if settled.shape[0] > 1 and (strength > 0).all() else np.eye(settled.shape[0])
+        awake = settled[strength > 1e-9]  # a region that was switched off moves with nobody
+        corr = np.corrcoef(awake) if len(awake) > 1 else np.eye(1)
         upper = corr[np.triu_indices_from(corr, 1)]
         out.update({
             "regions": settled.shape[0], "rhythm_hz": float(np.median(found)) if found else None,

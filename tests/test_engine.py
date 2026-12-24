@@ -143,6 +143,8 @@ def test_brain_names_can_be_typed_loosely() -> None:
     assert brain.find_region("left precentral").side == "L"
     with pytest.raises(KeyError, match="[Rr]egion"):
         brain.find_region("left nonsense")
+    with pytest.raises(KeyError, match="Did you mean left thalamus"):
+        brain.find_region("left tahlamus")
 
 
 def test_silenced_region_stays_silent() -> None:

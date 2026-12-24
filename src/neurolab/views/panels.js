@@ -8,14 +8,23 @@ const rangeOf=(P,ax)=>{const log=P['log_'+ax],given=P[ax+'_range'];if(given)retu
   if(hi-lo<1e-12){const p=Math.abs(hi)*.1||1;return[lo-p,hi+p]}
   const pad=(hi-lo)*(ax==='y'?.05:P.series.some(s=>['line','area','steps'].includes(s.style))?0:.04);return[lo-(lo||log?pad:0),hi+pad]};
 const ticksOf=(lo,hi,n,log)=>{if(!log)return nice(lo,hi,n).map(v=>[v,num(v,5)]);const a=Math.ceil(lo-1e-9),z=Math.floor(hi+1e-9);
-  if(z-a>=1){const st=Math.max(1,Math.floor((z-a+1)/Math.max(2,n))),o=[];for(let k=a;k<=z;k+=st)o.push([k,num(10**k)]);return o}
-  return nice(10**lo,10**hi,n).filter(v=>v>0).map(v=>[Math.log10(v),num(v,4)])};
+  if(z-a>=2){const st=Math.max(1,Math.floor((z-a+1)/Math.max(2,n))),o=[];for(let k=a;k<=z;k+=st)o.push([k,num(10**k)]);return o}
+  let at=[];for(let k=Math.floor(lo);k<=z;k++)for(const m of[1,2,5]){const v=+(m*10**k).toPrecision(6);if(Math.log10(v)>=lo-1e-9&&Math.log10(v)<=hi+1e-9)at.push(v)}
+  if(at.length<3)at=nice(10**lo,10**hi,n).filter(v=>v>0);
+  return at.map(v=>[Math.log10(v),num(v,4)])};
 const frameOf=(g,b,X,Y,P,yt=true,xt=true)=>{g.lineWidth=1;g.strokeStyle=C.rule;g.fillStyle=C.soft;g.textBaseline='middle';
   if(yt)for(const[v,t]of ticksOf(...Y,5,P.log_y)){const y=b.y+b.h-(v-Y[0])/(Y[1]-Y[0])*b.h;if(y<b.y-1||y>b.y+b.h+1)continue;g.beginPath();g.moveTo(b.x,Math.round(y)+.5);g.lineTo(b.x+b.w,Math.round(y)+.5);g.stroke();g.textAlign='right';g.fillText(t,b.x-8,y)}
-  if(xt){g.textAlign='center';for(const[v,t]of ticksOf(...X,Math.max(3,Math.min(9,b.w/90)),P.log_x)){const x=b.x+(v-X[0])/(X[1]-X[0])*b.w;if(x<b.x-1||x>b.x+b.w+1)continue;g.fillText(t,x,b.y+b.h+16)}}
+  if(xt){g.textAlign='center';for(const[v,t]of ticksOf(...X,Math.max(3,Math.min(9,b.w/90)),P.log_x)){const x=b.x+(v-X[0])/(X[1]-X[0])*b.w;if(x<b.x-1||x>b.x+b.w+1)continue;under(g,b,t,x,b.y+b.h+16)}}
   if(P.x){g.textAlign='center';g.fillText(P.x,b.x+b.w/2,b.y+b.h+36)}
   if(P.y&&yt!=='names'){g.textAlign='left';g.fillText(P.y,2,b.y-12)}};
 const PAD=[26,14,46,64];
+// Text that stays readable on top of a curve.
+const halo=(g,t,x,y)=>{const ink=g.fillStyle;g.strokeStyle=C.card;g.lineWidth=5;g.lineJoin='round';g.strokeText(t,x,y);g.fillStyle=ink;g.fillText(t,x,y)};
+// Text centred at x that does not run over the right edge of the plot.
+const under=(g,b,t,x,y)=>{const w=g.measureText(t).width/2;g.textAlign='center';g.fillText(t,Math.min(x,b.x+b.w+13-w),y)};
+const cutTo=(g,t,w)=>{if(g.measureText(t).width<=w)return t;while(t.length>2&&g.measureText(t+'…').width>w)t=t.slice(0,-1);return t.trim()+'…'};
+// A name in at most two rows.
+const rows2=(g,t,w)=>{const q=t.split(' ');let a=q.shift();while(q.length&&g.measureText(a+' '+q[0]).width<=w)a+=' '+q.shift();return q.length?[cutTo(g,a,w),cutTo(g,q.join(' '),w)]:[cutTo(g,a,w)]};
 
 function xyPanel(s,P){const X=rangeOf(P,'x'),Y=rangeOf(P,'y'),lx=v=>v==null||(P.log_x&&v<=0)?NaN:P.log_x?Math.log10(v):v,ly=v=>v==null||(P.log_y&&v<=0)?NaN:P.log_y?Math.log10(v):v;
   const px=(b,v)=>b.x+(lx(v)-X[0])/(X[1]-X[0])*b.w,py=(b,v)=>b.y+b.h-(ly(v)-Y[0])/(Y[1]-Y[0])*b.h;
@@ -23,13 +32,13 @@ function xyPanel(s,P){const X=rangeOf(P,'x'),Y=rangeOf(P,'y'),lx=v=>v==null||(P.
   plot(s,P.square?w=>Math.min(560,w*.86):w=>Math.max(250,Math.min(360,w*.34)),(g,b)=>{if(P.square)b.w=Math.min(b.w,b.h*1.15);frameOf(g,b,X,Y,P);
     g.save();g.beginPath();g.rect(b.x-3,b.y-3,b.w+6,b.h+6);g.clip();
     if(P.field){const F=P.field,u=Math.min(b.w/23,b.h/14);g.strokeStyle=C.soft;g.globalAlpha=.5;g.lineWidth=1;F.x.forEach((v,i)=>{if(F.dx[i]==null||!F.dx[i]&&!F.dy[i])return;const x=px(b,v),y=py(b,F.y[i]);let dx=F.dx[i]*b.w,dy=-F.dy[i]*b.h;const L=Math.hypot(dx,dy)||1,R=Math.hypot(F.dx[i],F.dy[i])*u*1.35;dx*=R/L;dy*=R/L;const a=Math.atan2(dy,dx),X2=x+dx/2,Y2=y+dy/2;g.beginPath();g.moveTo(x-dx/2,y-dy/2);g.lineTo(X2,Y2);g.lineTo(X2-Math.cos(a-.5)*4,Y2-Math.sin(a-.5)*4);g.moveTo(X2,Y2);g.lineTo(X2-Math.cos(a+.5)*4,Y2-Math.sin(a+.5)*4);g.stroke()});g.globalAlpha=1}
-    for(const m of P.marks||[]){g.strokeStyle=C.soft;g.setLineDash([3,4]);g.lineWidth=1;g.beginPath();if(m.x!=null){const x=px(b,m.x);g.moveTo(x,b.y);g.lineTo(x,b.y+b.h)}else{const y=py(b,m.y);g.moveTo(b.x,y);g.lineTo(b.x+b.w,y)}g.stroke();g.setLineDash([]);
-      if(m.label){g.fillStyle=C.soft;if(m.x!=null){const x=px(b,m.x),flip=x>b.x+b.w*.8;g.textAlign=flip?'right':'left';g.fillText(m.label,x+(flip?-6:6),b.y+8)}else{g.textAlign='right';g.fillText(m.label,b.x+b.w-4,py(b,m.y)-9)}}}
+    for(const m of P.marks||[]){g.strokeStyle=C.soft;g.setLineDash([3,4]);g.lineWidth=1;g.beginPath();if(m.x!=null){const x=px(b,m.x);g.moveTo(x,b.y);g.lineTo(x,b.y+b.h)}else{const y=py(b,m.y);g.moveTo(b.x,y);g.lineTo(b.x+b.w,y)}g.stroke();g.setLineDash([])}
     P.series.forEach((q,k)=>{const col=C[inkOf(q,k)];if(q.low){g.fillStyle=col;g.globalAlpha=.16;g.beginPath();q.x.forEach((v,i)=>g.lineTo(px(b,v),py(b,q.low[i])));for(let i=q.x.length-1;i>=0;i--)g.lineTo(px(b,q.x[i]),py(b,q.high[i]));g.fill();g.globalAlpha=1}
       if(!['dots','cross','rings'].includes(q.style)){g.strokeStyle=col;g.lineWidth=q.color==='soft'?1.2:2;g.lineJoin='round';if(q.style==='dash')g.setLineDash([6,5]);g.beginPath();let pen=false;q.x.forEach((v,i)=>{const x=px(b,v),y=py(b,q.y[i]);if(!isFinite(x)||!isFinite(y)){pen=false;return}pen?g.lineTo(x,y):g.moveTo(x,y);pen=true});
         if(q.style==='area'){g.stroke();g.lineTo(px(b,q.x.at(-1)),b.y+b.h);g.lineTo(px(b,q.x[0]),b.y+b.h);g.fillStyle=col;g.globalAlpha=.14;g.fill();g.globalAlpha=1}else g.stroke();g.setLineDash([])}
       if(q.style==='rings')q.x.forEach((v,i)=>{const x=px(b,v),y=py(b,q.y[i]);if(!isFinite(x)||!isFinite(y))return;g.beginPath();g.arc(x,y,5,0,7);g.fillStyle=C.card;g.fill();g.strokeStyle=col;g.lineWidth=2.2;g.stroke()});
       if(['dots','both','cross'].includes(q.style)){const r=q.x.length>400?2:4;q.x.forEach((v,i)=>{const x=px(b,v),y=py(b,q.y[i]);if(!isFinite(x)||!isFinite(y))return;g.beginPath();g.arc(x,y,r,0,7);g.fillStyle=col;g.fill();if(r>2){g.strokeStyle=C.card;g.lineWidth=1.5;g.stroke()}})}});
+    for(const m of P.marks||[])if(m.label){g.fillStyle=C.soft;if(m.x!=null){const x=px(b,m.x),flip=x>b.x+b.w*.8;g.textAlign=flip?'right':'left';halo(g,m.label,x+(flip?-6:6),b.y+8)}else{g.textAlign='right';halo(g,m.label,b.x+b.w-4,py(b,m.y)-9)}}
     if(near){g.beginPath();g.arc(px(b,near.x),py(b,near.y),6,0,7);g.strokeStyle=C.ink;g.lineWidth=2;g.stroke()}
     g.restore()},
   {pad:PAD,tip:(u,v)=>{const x=X[0]+u*(X[1]-X[0]),y=Y[0]+(1-v)*(Y[1]-Y[0]);let best=null;
@@ -39,17 +48,19 @@ function xyPanel(s,P){const X=rangeOf(P,'x'),Y=rangeOf(P,'y'),lx=v=>v==null||(P.
     if(!best||best.d>.004){near=null;return null}near=best;return[(best.q.labels&&best.q.labels[best.i])||best.q.name||P.title,`${P.x||'x'}: ${num(best.x,4)}`,`${P.y||'y'}: ${num(best.y,4)}`]}})}
 
 // Long names read better beside a bar than under it.
-function lyingBars(s,P){const n=P.labels.length,V=P.values[0],lo=Math.min(0,...V.map(v=>v??0)),hi=Math.max(0,...V.map(v=>v??0))*1.02||1,left=Math.min(240,28+7*Math.max(...P.labels.map(t=>t.length)));
-  plot(s,n*22+30,(g,b)=>{const h=b.h/n,x=v=>b.x+(v-lo)/(hi-lo)*b.w;g.textBaseline='middle';V.forEach((v,i)=>{const y=b.y+i*h;g.textAlign='right';g.fillStyle=C.soft;g.fillText(P.labels[i],b.x-10,y+h/2);if(v==null)return;g.fillStyle=C.a;g.beginPath();g.roundRect(Math.min(x(0),x(v)),y+3,Math.abs(x(v)-x(0))||1,h-6,v>=0?[0,4,4,0]:[4,0,0,4]);g.fill();g.fillStyle=C.ink;g.textAlign='left';g.fillText(num(v),Math.max(x(0),x(v))+7,y+h/2)});
-    g.strokeStyle=C.rule;g.beginPath();g.moveTo(Math.round(x(0))+.5,b.y);g.lineTo(Math.round(x(0))+.5,b.y+b.h);g.stroke();g.fillStyle=C.soft;g.textAlign='left';if(P.y)g.fillText(P.y,b.x,b.y+b.h+14)},{pad:[4,64,26,left],tip:(u,v)=>{const i=Math.min(n-1,Math.max(0,Math.floor(v*n)));return V[i]==null?null:[P.labels[i],`${num(V[i])} ${P.y||''}`]}})}
-function barsPanel(s,P){if(P.values.length===1&&!P.errors&&P.line_at==null&&P.labels.length>4&&Math.max(...P.labels.map(t=>t.length))>12)return lyingBars(s,P);
+function lyingBars(s,P){const n=P.labels.length,V=P.values[0],lo=Math.min(0,...V.map(v=>v??0)),hi=Math.max(0,P.line_at??0,...V.map(v=>v??0))*1.02||1,left=Math.min(240,(s.clientWidth||900)*.46,28+7*Math.max(...P.labels.map(t=>t.length)));
+  plot(s,n*22+(P.line_at==null?30:52),(g,b)=>{const h=b.h/n,x=v=>b.x+(v-lo)/(hi-lo)*b.w;g.textBaseline='middle';V.forEach((v,i)=>{const y=b.y+i*h;g.textAlign='right';g.fillStyle=C.soft;g.fillText(cutTo(g,P.labels[i],left-12),b.x-10,y+h/2);if(v==null)return;g.fillStyle=C.a;g.beginPath();g.roundRect(Math.min(x(0),x(v)),y+3,Math.abs(x(v)-x(0))||1,h-6,v>=0?[0,4,4,0]:[4,0,0,4]);g.fill()});
+    g.strokeStyle=C.rule;g.beginPath();g.moveTo(Math.round(x(0))+.5,b.y);g.lineTo(Math.round(x(0))+.5,b.y+b.h);g.stroke();g.fillStyle=C.soft;g.textAlign='left';if(P.y)g.fillText(P.y,Math.max(4,Math.min(b.x,b.x+b.w+60-g.measureText(P.y).width)),b.y+b.h+14);
+    if(P.line_at!=null){const X=x(P.line_at),flip=X>b.x+b.w*.5;g.strokeStyle=C.ink;g.setLineDash([5,4]);g.lineWidth=1.3;g.beginPath();g.moveTo(X,b.y-6);g.lineTo(X,b.y+b.h);g.stroke();g.setLineDash([]);if(P.line_label){g.fillStyle=C.ink;g.textAlign=flip?'right':'left';g.fillText(P.line_label,X,b.y-14)}}
+    g.fillStyle=C.ink;g.textAlign='left';V.forEach((v,i)=>{if(v!=null)halo(g,num(v),Math.max(x(0),x(v))+7,b.y+(i+.5)*h)})},{pad:[P.line_at==null?4:26,64,26,left],tip:(u,v)=>{const i=Math.min(n-1,Math.max(0,Math.floor(v*n)));return V[i]==null?null:[P.labels[i],`${num(V[i])} ${P.y||''}`]}})}
+function barsPanel(s,P){if(P.values.length===1&&!P.errors&&P.labels.length>4&&Math.max(...P.labels.map(t=>t.length))>12)return lyingBars(s,P);
   const n=P.labels.length,V=P.values,E=P.errors,all=V.flatMap((r,k)=>r.map((v,i)=>v==null?0:v+(E?E[k][i]||0:0)));let hi=Math.max(0,...all,P.line_at||0),lo=Math.min(0,...all);hi+=(hi-lo)*.06||1;
   const at=(b,i,k)=>{const slot=b.w/n,w=slot*.78/V.length;return[b.x+i*slot+slot*.11+k*w,Math.max(1,w-2)]};const skip=Math.ceil(n/Math.max(4,Math.floor((s.clientWidth||900)/64)));
   plot(s,260,(g,b)=>{frameOf(g,b,[0,1],[lo,hi],P,true,false);const y=v=>b.y+b.h-(v-lo)/(hi-lo)*b.h;
     V.forEach((r,k)=>r.forEach((v,i)=>{if(v==null)return;const[x,w]=at(b,i,k),top=Math.min(y(v),y(0)),h=Math.abs(y(v)-y(0)),q=Math.min(4,w/3);g.fillStyle=C[k<4?SERIES[k]:'soft'];g.beginPath();g.roundRect(x,top,w,h,v>=0?[q,q,0,0]:[0,0,q,q]);g.fill();
       if(E&&E[k][i]!=null){g.strokeStyle=C.ink;g.lineWidth=1.4;g.beginPath();g.moveTo(x+w/2,y(v-E[k][i]));g.lineTo(x+w/2,y(v+E[k][i]));g.stroke()}}));
-    g.fillStyle=C.soft;g.textAlign='center';P.labels.forEach((t,i)=>{if(i%skip)return;const w=b.w/n*skip;g.fillText(t.length*7>w?t.slice(0,Math.max(2,Math.floor(w/7)-1))+'…':t,b.x+(i+.5)*b.w/n,b.y+b.h+16)});
-    if(P.line_at!=null){g.strokeStyle=C.ink;g.setLineDash([5,4]);g.lineWidth=1.3;g.beginPath();g.moveTo(b.x,y(P.line_at));g.lineTo(b.x+b.w,y(P.line_at));g.stroke();g.setLineDash([]);if(P.line_label){g.textAlign='right';g.fillStyle=C.ink;g.fillText(P.line_label,b.x+b.w-2,y(P.line_at)-9)}}},
+    g.fillStyle=C.soft;g.textAlign='center';P.labels.forEach((t,i)=>{if(i%skip)return;const w=b.w/n*skip-8;(P.x?rows2(g,t,w).slice(0,1):rows2(g,t,w)).forEach((u,k)=>g.fillText(u,b.x+(i+.5)*b.w/n,b.y+b.h+16+15*k))});
+    if(P.line_at!=null){g.strokeStyle=C.ink;g.setLineDash([5,4]);g.lineWidth=1.3;g.beginPath();g.moveTo(b.x,y(P.line_at));g.lineTo(b.x+b.w,y(P.line_at));g.stroke();g.setLineDash([]);if(P.line_label){g.textAlign='right';g.fillStyle=C.ink;halo(g,P.line_label,b.x+b.w-2,y(P.line_at)-9)}}},
   {pad:PAD,tip:u=>{const i=Math.min(n-1,Math.max(0,Math.floor(u*n)));return[P.labels[i]+(P.x?` ${P.x}`:''),...V.map((r,k)=>`${P.names[k]?P.names[k]+': ':''}${num(r[i])}${E&&E[k][i]!=null?' ± '+num(E[k][i],2):''}${P.y?' '+P.y:''}`)]}})}
 
 // A head from above: smooth colours, an outline with nose and ears, and a dot for each electrode.
@@ -68,17 +79,17 @@ function headPanel(s,P,shade){const G=P.grid,R=P.rows,K=P.cols,[lo,hi]=P.limits,
 
 function heatPanel(s,P){const G=P.grid,R=P.rows,K=P.cols,[lo,hi]=P.limits,xe=[P.xs[0],P.xs.at(-1)],ye=[P.ys[0],P.ys.at(-1)],hx=(xe[1]-xe[0])/Math.max(1,K-1)/2||.5,hy=(ye[1]-ye[0])/Math.max(1,R-1)/2||.5;
   const rgb=c=>c.match(/[\d.]+/g).slice(0,3).map(Number),mix=(f,q,t)=>f.map((v,i)=>v+(q[i]-v)*t);
-  const kinds=P.classes,hex=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));const shade=v=>{if(kinds)return hex((kinds[Math.round(v)]||kinds[0])[1]);const t=Math.max(0,Math.min(1,(v-lo)/(hi-lo||1)));if(P.diverging)return t<.5?mix(rgb(C.card),rgb(C.b),1-t*2):mix(rgb(C.card),rgb(C.a),t*2-1);const dark=matchMedia('(prefers-color-scheme: dark)').matches;const S=dark?[[16,26,46],[14,120,130],[200,250,240]]:[[240,247,249],[45,170,165],[6,52,66]];return t<.5?mix(S[0],S[1],t*2):mix(S[1],S[2],t*2-1)};
+  const kinds=P.classes,hex=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));const shade=v=>{if(kinds)return hex((kinds[Math.round(v)]||kinds[0])[1]);const t=Math.max(0,Math.min(1,(v-lo)/(hi-lo||1)));if(P.diverging)return t<.5?mix(rgb(C.card),rgb(C.b),1-t*2):mix(rgb(C.card),rgb(C.a),t*2-1);const dark=rgb(C.card)[0]<128;const S=dark?[[16,26,46],[14,120,130],[200,250,240]]:[[240,247,249],[45,170,165],[6,52,66]];return t<.5?mix(S[0],S[1],t*2):mix(S[1],S[2],t*2-1)};
   if(P.head)return headPanel(s,P,shade);
-  const names=P.y_names,left=names?Math.min(170,16+7*Math.max(...names.map(n=>n.length))):64;
+  const names=P.y_names,left=names?Math.min(200,(s.clientWidth||900)*.32,16+7*Math.max(...names.map(n=>n.length))):64;
   plot(s,w=>names?Math.max(220,Math.min(900,R*(R>50?9:16)+72)):Math.max(300,Math.min(460,w*.42)),(g,b)=>{const im=g.createImageData(K,R);for(let r=0;r<R;r++)for(let c=0;c<K;c++){const v=G[(R-1-r)*K+c],o=(r*K+c)*4;if(v==null){im.data[o+3]=0;continue}const q=shade(v);im.data[o]=q[0];im.data[o+1]=q[1];im.data[o+2]=q[2];im.data[o+3]=255}
     const o=document.createElement('canvas');o.width=K;o.height=R;o.getContext('2d').putImageData(im,0,0);g.imageSmoothingEnabled=false;g.drawImage(o,b.x,b.y,b.w,b.h);
     frameOfHeat(g,b,P,[xe[0]-hx,xe[1]+hx],[ye[0]-hy,ye[1]+hy],names);
     if(kinds)return;const kx=b.x+b.w+16,gr=60;for(let i=0;i<gr;i++){const q=shade(lo+(hi-lo)*i/(gr-1));g.fillStyle=`rgb(${q.map(Math.round)})`;g.fillRect(kx,b.y+b.h-(i+1)*b.h/gr,12,b.h/gr+1)}
     g.fillStyle=C.soft;g.textAlign='left';g.fillText(num(hi),kx+18,b.y+6);g.fillText(num(lo),kx+18,b.y+b.h-4);if(P.z){g.save();g.translate(kx+26,b.y+b.h/2);g.rotate(-Math.PI/2);g.textAlign='center';g.fillText(P.z,0,0);g.restore()}},
   {pad:[26,kinds?14:78,46,left],tip:(u,v)=>{if(v<0||v>1)return null;const c=Math.min(K-1,Math.max(0,Math.floor(u*K))),r=Math.min(R-1,Math.max(0,Math.floor((1-v)*R))),z=G[r*K+c];return[names?names[r]:`${P.y||'y'}: ${num(P.ys[r],4)}`,P.x_names?P.x_names[c]:`${P.x||'x'}: ${num(P.xs[c],4)}`,z==null?'no value':kinds?kinds[Math.round(z)][0]:`${num(z)} ${P.z||''}`]}})}
-const frameOfHeat=(g,b,P,X,Y,names)=>{g.fillStyle=C.soft;g.textBaseline='middle';if(names){g.textAlign='right';const st=Math.ceil(13/(b.h/P.rows));names.forEach((n,i)=>{if(i%st===0)g.fillText(n,b.x-8,b.y+b.h-(i+.5)*b.h/P.rows)})}else for(const[v,t]of ticksOf(...Y,5)){g.textAlign='right';g.fillText(t,b.x-8,b.y+b.h-(v-Y[0])/(Y[1]-Y[0])*b.h)}
-  g.textAlign='center';if(P.x_names){const wide=7*Math.max(...P.x_names.map(n=>n.length))+14,st=Math.ceil(wide/(b.w/P.cols));P.x_names.forEach((n,i)=>{if(i%st===0&&(i<P.cols-st/2||st===1))g.fillText(n,b.x+(i+.5)*b.w/P.cols,b.y+b.h+16)})}else for(const[v,t]of ticksOf(...X,Math.max(3,Math.min(9,b.w/90))))g.fillText(t,b.x+(v-X[0])/(X[1]-X[0])*b.w,b.y+b.h+16);
+const frameOfHeat=(g,b,P,X,Y,names)=>{g.fillStyle=C.soft;g.textBaseline='middle';if(names){g.textAlign='right';const st=Math.ceil(13/(b.h/P.rows));names.forEach((n,i)=>{if(i%st===0)g.fillText(cutTo(g,n,b.x-10),b.x-8,b.y+b.h-(i+.5)*b.h/P.rows)})}else for(const[v,t]of ticksOf(...Y,5)){g.textAlign='right';g.fillText(t,b.x-8,b.y+b.h-(v-Y[0])/(Y[1]-Y[0])*b.h)}
+  g.textAlign='center';if(P.x_names){const wide=Math.max(...P.x_names.map(n=>g.measureText(n).width))+14,st=Math.ceil(wide/(b.w/P.cols));P.x_names.forEach((n,i)=>{if(i%st===0&&(i<P.cols-st/2||st===1))g.fillText(n,b.x+(i+.5)*b.w/P.cols,b.y+b.h+16)})}else for(const[v,t]of ticksOf(...X,Math.max(3,Math.min(9,b.w/90))))g.fillText(t,b.x+(v-X[0])/(X[1]-X[0])*b.w,b.y+b.h+16);
   if(P.x)g.fillText(P.x,b.x+b.w/2,b.y+b.h+36);if(P.y){g.textAlign='left';g.fillText(P.y,2,b.y-12)}};
 
 function rasterPanel(s,P){const T=P.trains,n=T.length,[lo,hi]=P.span,named=P.names.length&&n<=24;

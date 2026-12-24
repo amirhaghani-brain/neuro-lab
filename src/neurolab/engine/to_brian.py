@@ -7,7 +7,7 @@ and GOhm fit together, and so do uA/cm2, uF/cm2 and mS/cm2.
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Mapping, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Tuple
 
 import numpy as np
 

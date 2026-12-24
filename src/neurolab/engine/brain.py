@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import base64
 import csv
+import difflib
 import gzip
 import json
 import zlib
@@ -158,7 +159,9 @@ def find_region(text: str) -> Region:
             return hits[0]
         if hits:
             raise KeyError(f"'{text}' fits several regions: {', '.join(r.id for r in hits)}")
-    raise KeyError(f"No brain region called '{text}'. Run `lab models brain` to see all of them.")
+    near = difflib.get_close_matches(wanted, [r.name.lower() for r in here], n=1)
+    meant = f" Did you mean {'right' if side == 'R' else 'left'} {near[0]}?" if near else ""
+    raise KeyError(f"No brain region called '{text}'.{meant} Run `lab models brain` to see all of them.")
 
 
 @lru_cache(maxsize=1)

@@ -59,9 +59,7 @@ def compare(cells: Sequence[HumanCell]) -> Dict[str, Any]:
 
     below, above = spikes(0.95 * rheobase), spikes(1.05 * rheobase)
     copied = (spikes(rheobase + 120.0) - spikes(rheobase + 20.0)) / 100.0
-    good = copied > 0
-    return {"right_threshold": float(((below == 0) & (above > 0)).mean()), "gain_measured": gain.tolist(), "gain_model": copied.tolist(),
-            "gain_match": float(np.corrcoef(np.log(copied[good]), np.log(gain[good]))[0, 1]), "gain_ratio": float(np.median(copied / gain))}
+    return {"right_threshold": float(((below == 0) & (above > 0)).mean()), "gain_measured": gain.tolist(), "gain_model": copied.tolist()}
 
 
 def panels(exciting: Sequence[HumanCell], inhibiting: Sequence[HumanCell]) -> List[Panel]:
@@ -71,6 +69,7 @@ def panels(exciting: Sequence[HumanCell], inhibiting: Sequence[HumanCell]) -> Li
     tests = [(name, compare(cells)) for name, cells in unique]
     top = max(max(t["gain_measured"]) for _, t in tests)
     low = min(min(t["gain_measured"]) for _, t in tests)
+    right = sum(t["right_threshold"] * len(t["gain_model"]) for _, t in tests) / sum(len(t["gain_model"]) for _, t in tests)
     return [
         xy("The human neurons in it", [line(name, [c.resistance for c in cells], [c.rheobase for c in cells], style="dots",
                                             labels=[f"cell {c.id}, {c.area or '?'}, layer {c.layer or '?'}" for c in cells]) for name, cells in unique],
@@ -79,5 +78,6 @@ def panels(exciting: Sequence[HumanCell], inhibiting: Sequence[HumanCell]) -> Li
             line(name, t["gain_measured"], np.where(np.array(t["gain_model"]) > 0, t["gain_model"], np.nan), style="dots") for name, t in tests] + [
             line("equal", [low, top], [low, top], style="dash", color="soft")],
            "Gain of the real neuron (spikes per second for each pA)", "Gain of its copy", log_x=True, log_y=True,
-           note="Set by one formula, then measured in the copies the way the lab did it."),
+           note=f"Set by one formula, then measured in the copies the way the lab did it. {right:.0%} of the copies are silent just below "
+                "the threshold of their cell and fire just above it."),
     ]

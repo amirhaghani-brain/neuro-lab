@@ -12,6 +12,7 @@ from rich.table import Table
 from rich.text import Text
 
 from . import __version__, analyses, brainlab, engineering, expert, science
+from .core.calm import one_thread
 from .core.doctor import DiagnosticCheck, run_diagnostics
 from .core.launcher import run_script_interactive
 from .core.workspace import (
@@ -22,6 +23,7 @@ from .core.workspace import (
     locate_file,
 )
 
+one_thread()
 console = Console(highlight=False)
 
 SECTIONS = (
@@ -31,7 +33,7 @@ SECTIONS = (
     ("Neuroengineering", ("stim", "sort", "decode")),
     ("Saved runs", ("results", "show", "repeat", "compare", "export")),
     ("Workspace", ("new", "run", "list", "find", "editor", "projects", "doctor")),
-    ("Other ways in", ("tui", "shell", "mcp")),
+    ("Other ways in", ("tui", "shell", "mcp", "docs")),
 )
 OWN = ("cell", "network", "brain")
 REASONS = {
@@ -77,7 +79,7 @@ def main(ctx: click.Context, workspace: Optional[Path]) -> None:
             launch_tui(path)
         else:
             interactive_repl(path)
-    elif not workspace and found.reason in REASONS and ctx.invoked_subcommand not in ("doctor", "models", "tui", "shell", "mcp"):
+    elif not workspace and found.reason in REASONS and ctx.invoked_subcommand not in ("doctor", "models", "tui", "shell", "mcp", "docs"):
         # Never work somewhere else without saying so.
         click.echo(click.style(f"Workspace: {path} ({REASONS[found.reason]})", dim=True), err=True)
 
@@ -128,6 +130,33 @@ def mcp(ctx: click.Context) -> None:
     if sys.stdin.isatty():
         raise click.ClickException("This is for AI assistants, which start it themselves. See: lab mcp --help")
     serve(ctx.obj["workspace"])
+
+
+@main.command()
+@click.argument("page", required=False)
+@click.option("--output", "-o", type=click.Path(dir_okay=False, path_type=Path), help="Write the page to this file.")
+@click.option("--browser/--no-browser", default=True, help="Open the page.", show_default=True)
+def docs(page: Optional[str], output: Optional[Path], browser: bool) -> None:
+    """Read how to use NeuroLab: lessons, guides and a reference.
+
+    \b
+    lab docs                the first page
+    lab docs lesson-1       a page by its name
+    lab docs decode         what a command, a tool or a model does
+
+    It is one page that works without a network.
+    """
+    from .science import explained, screen, short, show_page
+    from .views.docs import place, write_docs
+
+    with explained():
+        path = write_docs(output, place(page) if page else "")
+        if output:
+            click.echo(f"The documentation is in {short(path)}")
+        if browser:
+            show_page(screen(), path)
+        elif not output:
+            click.echo(str(path))
 
 
 # -- workspace ------------------------------------------------------------------------

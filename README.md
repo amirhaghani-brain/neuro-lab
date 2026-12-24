@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <b>Simulate neurons, open recordings, fit models to them, and know whether to trust the result.</b><br>
+  <b>A workbench for neuroscience: simulate, analyse, fit, stimulate, decode, and know whether to trust the result.</b><br>
   In the terminal, on your own computer, next to Brian 2, NEURON, Nengo, snnTorch and Neo.
 </p>
 
@@ -25,8 +25,9 @@
 pip install neurolab-cli
 ```
 
-Linux, Python 3.10 or newer. Nothing else is needed for the commands below. The
-other simulators are optional: `pip install "neurolab-cli[all]"` adds them.
+Linux, Python 3.10 or newer. Nothing else is needed for the commands below.
+`pip install "neurolab-cli[files]"` adds readers for NWB, ABF, MATLAB and other
+files, and `"neurolab-cli[all]"` also the other simulators.
 
 ## Five minutes
 
@@ -36,7 +37,22 @@ lab open data/example-cell.csv     # what is in it, and is it clean?
 lab fit data/example-cell.csv      # find the model neuron that behaves like it
 lab show last --report             # the interactive report, in your browser
 lab                                # the dashboard
+lab docs                           # how to use all of it
 ```
+
+## Three ways in
+
+- **You want to learn.** `lab docs lesson-1` is the first of eight lessons. It
+  makes one neuron fire. The last one builds a brain from the measured wiring of
+  real people. No knowledge of neuroscience is needed to start.
+- **You have an idea to test.** Write equations or a network in a text file with
+  `lab new cell` or `lab new network`. Every tool then works with it.
+- **You know what you need.** Press `w` in the dashboard. Each of the 28 tools
+  stands under the question it answers, with a command that works.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/workbench.png" alt="The Workbench: tools on the left, and on the right the question, the command and the answer of a decoder that follows a hand from 40 neurons" width="860">
+</p>
 
 ## What it does
 
@@ -93,7 +109,39 @@ lab sim brain rest --silence "left precentral"   # 76 regions
 | `network` | Balanced excitatory and inhibitory network | Brunel 2000 |
 | `brain` | 76 regions, each a neural mass | Jansen & Rit 1995 |
 
-`lab models adex` shows every parameter, its unit and what it means.
+`lab models adex` shows every parameter, its unit and what it means. More neurons
+(Morris-Lecar, FitzHugh-Nagumo, Wang-Buzsaki, thalamic, cortical) and networks
+(gamma and beta rhythms, a decision, working memory, learning) are included as
+text files that you can copy and change.
+
+### Understand why it fires
+
+```bash
+lab phase morris-lecar --explore      # a phase plane to play with
+lab bifurcation hh --along I=0:180    # where rest loses its hold, and how
+lab map adex --x I=0:1000 --y b=0:200 # thousands of neurons on one picture
+lab sensitivity adex                  # which parameters you have to know well
+```
+
+### Look deeper into a recording
+
+```bash
+lab data get human-neuron             # a living human neuron, from the Allen Institute
+lab analyze cell human-neuron         # resistance, time constant, rheobase, gain
+lab analyze pairs practice/links      # which neuron drives which
+lab analyze rhythm eeg-rest           # rhythms, told apart from the background
+```
+
+### Build with it: neuroengineering
+
+```bash
+lab sort practice/tetrode             # which spike came from which neuron
+lab decode eeg-imagine                # hands or feet? read from the scalp
+lab stim nerve --shape biphasic       # which pulse excites, and is its charge safe
+lab stim loop beta                    # pulses at the right moment of a rhythm
+```
+
+Every score comes from data that the method has not seen, next to what luck gives.
 
 ### Know whether to trust it
 
@@ -154,11 +202,21 @@ One web page that works without the internet. Click a region to read what it
 does, stimulate it or switch it off. Put the brain to sleep, or start a seizure
 and then cut the link between the halves.
 
-**What is real:** the anatomy (the ICBM 152 average brain with CerebrA regions)
+**What is real here:** the anatomy (the ICBM 152 average brain with CerebrA regions)
 and the equations of each region (Jansen & Rit).
-**What is a sketch:** the wiring, which follows well-known pathways and
-distances and was not measured in anyone. For research, give your own matrix:
-`lab brain --wiring my.csv`. It is not a medical tool.
+**What is a sketch:** the wiring, which follows well-known pathways and distances.
+
+### And one from measurements
+
+```bash
+lab brain build                           # wiring from MRI, tested against fMRI and EEG
+lab brain zoom "right superior parietal"  # one region, from copies of human neurons
+lab brain lesion "left thalamus"          # what changes elsewhere, beyond chance
+```
+
+This one takes the measured wiring of healthy adults (Human Connectome Project)
+and is scored against their functional MRI. It says how much of the match comes
+from the wiring alone. It is a model of an average brain, and not a medical tool.
 
 ## Your scripts and frameworks
 
@@ -191,8 +249,9 @@ Every answer names the command that repeats it, so you can check it yourself.
 
 ## Privacy
 
-NeuroLab has no account and no telemetry, and sends nothing anywhere. Reports are
-single files that open offline.
+NeuroLab has no account and no telemetry, and sends nothing anywhere. It uses the
+network only when you ask for open data with `lab data get` or `lab brain build`.
+Reports are single files that open offline.
 
 <details>
 <summary><b>All commands</b></summary>
@@ -204,11 +263,16 @@ single files that open offline.
 | `lab` | The dashboard |
 | `lab sim` · `lab models` | Simulate; list models, presets and parameters |
 | `lab open` · `lab fit` · `lab example` | Recordings: look, fit a neuron, make one to try |
+| `lab analyze` | Look deeper: `cell`, `trains`, `pairs`, `rhythm`, `trigger`, `crowd` |
 | `lab check` | Test the engine, a run or a recording |
+| `lab phase` · `bifurcation` · `map` · `sensitivity` | Understand a model |
+| `lab sort` · `lab decode` · `lab stim` | Neuroengineering |
+| `lab data` | Open measurements, and practice recordings |
 | `lab results` · `show` · `repeat` · `compare` · `export` | Saved runs |
-| `lab brain` | The 3D brain in the browser |
+| `lab brain` | The 3D brain, and the workshop: `build`, `tune`, `learn`, `zoom`, `lesion` |
 | `lab new` · `run` · `list` · `find` · `editor` | Scripts and notebooks |
 | `lab projects` · `lab doctor` | Switch project; see what is installed |
+| `lab docs` | Lessons, guides and the reference |
 | `lab shell` | The classic prompt |
 | `lab mcp` | For AI assistants |
 
@@ -234,7 +298,7 @@ The tests compare the engine with exact solutions and, when they are installed,
 with Brian 2 and Neo. They pass without any framework too.
 
 The version lives in `src/neurolab/__init__.py`. Change it, add a
-`CHANGELOG.md` entry, and push a tag such as `v0.3.0`. The release workflow
+`CHANGELOG.md` entry, and push a tag such as `v0.4.0`. The release workflow
 builds the package, creates the GitHub release and publishes to PyPI without
 stored passwords.
 

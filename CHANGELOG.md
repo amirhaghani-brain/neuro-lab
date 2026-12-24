@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-24
+
+One workbench for three groups of people: those who learn, those who test ideas
+of their own, and those who know what they need. It has 28 tools, 28 pages of
+documentation, and a new part for neuroengineering. (0.3.0 was never released.)
+
+### Added
+
+- **Documentation**: `lab docs`, or `d` in the dashboard. Eight lessons from the
+  first spike to a whole brain, ten guides, and a reference for every command,
+  model and file format. One page, with search and interactive charts, that works
+  without a network.
+- **A brain from measurements**: `lab brain build` puts the wiring of real people
+  (diffusion MRI) into the whole-brain model, looks at it with a simulated fMRI
+  scanner, and scores it against the fMRI and EEG of real people. `tune` and
+  `learn` improve it on one half of the data and test it on the other. `zoom`
+  rebuilds a region from copies of human neurons. `lesion` takes regions out and
+  tells which changes are larger than chance. Recipes are short text files.
+- **Neuroengineering**: `lab sort` (spike sorting), `lab decode` (imagined
+  movement from EEG, movement from spikes), `lab stim nerve` and `lab stim cell`
+  (which pulse excites, and is its charge safe), and `lab stim loop` (pulses at
+  the right phase of a rhythm).
+- **Neurons and networks of your own**, as equations in a text file: `lab new
+  cell` and `lab new network`. Synapses with delays, NMDA, fatigue and learning.
+  A file can only calculate: it cannot run code. All tools work with them.
+- **Tools that explain a model**: `lab phase` (also as a page to play with),
+  `lab bifurcation`, `lab map` and `lab sensitivity`.
+- **Deeper analysis**: `lab analyze cell`, `trains`, `pairs`, `rhythm`, `trigger`
+  and `crowd`. Each compares its answer with chance.
+- **Open data**: `lab data` fetches recordings, EEG, wiring and cell measurements
+  from the people who published them, with licence and citation. None of it comes
+  with NeuroLab. Practice recordings with a known answer are made on the spot.
+- **The Workbench**, a new page of the dashboard (`w`): every tool under the
+  question it answers, with a command that works.
+- `lab export` writes figures (SVG) and tables for every result, and networks as
+  Brian 2 scripts.
+- Files in EDF, BDF and the first version of NWB open.
+- `lab models NAME --equations` shows what a model calculates.
+- New extra: `pip install "neurolab-cli[files]"`.
+
+### Changed
+
+- Heavy work uses all processors.
+- Linear algebra uses one thread. On a busy computer, several threads waited for
+  each other, and decoding took 40 times as long.
+
+### Fixed
+
+- Runs saved within the same second were listed in the wrong order.
+- A brain with a silenced region reported that no regions move together.
+
 ## [0.3.0] - 2026-12-24
 
 NeuroLab now does the science itself, next to launching other tools. It opens

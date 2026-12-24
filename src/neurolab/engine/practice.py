@@ -101,8 +101,9 @@ def arm(neurons: int = 40, reaches: int = 120, *, seed: int = 1) -> Recording:
         toward = early[0] * math.cos(likes[k]) + early[1] * math.sin(likes[k])
         rate = np.maximum(0.0, base[k] * drift[k] + depth[k] * toward + 0.12 * depth[k] * np.hypot(*early))
         count = rng.poisson(rate * dt / 1000.0)
-        t = np.repeat(clock, count) + rng.uniform(0, dt, int(count.sum()))
-        times.append(np.sort(t))
+        t = np.sort(np.repeat(clock, count) + rng.uniform(0, dt, int(count.sum())))
+        t = t[np.diff(t, prepend=-np.inf) > 2.0]  # nothing fires twice within 2 ms
+        times.append(t)
         ids.append(np.full(t.size, k))
     t, i = np.concatenate(times), np.concatenate(ids)
     by = np.argsort(t, kind="stable")

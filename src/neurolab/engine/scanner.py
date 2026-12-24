@@ -92,15 +92,3 @@ def match(a: np.ndarray, b: np.ndarray, pairs: np.ndarray) -> float:
 
 
 # -- the scalp ------------------------------------------------------------------------------------------
-
-
-def band_power(signals: np.ndarray, dt: float, low: float, high: float) -> np.ndarray:
-    """Power between two frequencies, for every row."""
-    from .measure import spectrum
-
-    out = []
-    for row in signals:
-        freqs, power = spectrum(row, dt)
-        band = (freqs >= low) & (freqs < high)
-        out.append(float(power[band].sum() * (freqs[1] - freqs[0])))
-    return np.array(out)

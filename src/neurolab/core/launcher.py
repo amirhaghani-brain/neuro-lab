@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 from typing import List, Optional, Sequence
 
+from .calm import your_env
 from .deps import format_missing_report, missing_imports, script_imports
 
 
@@ -88,7 +89,7 @@ def _start_in_background(name: str, command: Optional[str], args: List[str], cwd
         return None
     log = tempfile.TemporaryFile()
     try:
-        process = subprocess.Popen([command, *args], cwd=str(cwd), stdout=log, stderr=subprocess.STDOUT,
+        process = subprocess.Popen([command, *args], cwd=str(cwd), env=your_env(), stdout=log, stderr=subprocess.STDOUT,
                                    stdin=subprocess.DEVNULL, start_new_session=True)
     except OSError as error:
         _say(f"{name} could not start: {error}", bad=True)
@@ -145,7 +146,7 @@ def compile_mechanisms(folder: Path, python: str) -> bool:
              bad=True)
         return False
     _say(f"Compiling {len(sources)} NEURON .mod file{'s' if len(sources) != 1 else ''}...")
-    done = subprocess.run([compiler], cwd=str(folder), capture_output=True, text=True)
+    done = subprocess.run([compiler], cwd=str(folder), env=your_env(), capture_output=True, text=True)
     if done.returncode != 0:
         print((done.stdout + done.stderr).strip()[-3000:])
         _say("The .mod files did not compile, so the model was not started.", bad=True)
@@ -216,7 +217,7 @@ def _run(target_file: Path, kind: str, args: List[str], workspace: Optional[Path
     _say(f"Running {target_file.name}{where}")
     started = time.monotonic()
     try:
-        code = subprocess.run(command, cwd=str(target_file.parent)).returncode
+        code = subprocess.run(command, cwd=str(target_file.parent), env=your_env()).returncode
     except KeyboardInterrupt:
         code = 130
     except OSError as error:
@@ -236,7 +237,7 @@ def open_in_editor(target_file: Path, editor_cmd: Optional[str] = None) -> int:
     if not cwd_dir.exists():
         cwd_dir.mkdir(parents=True, exist_ok=True)
     try:
-        res = subprocess.run(cmd, cwd=str(cwd_dir))
+        res = subprocess.run(cmd, cwd=str(cwd_dir), env=your_env())
         return res.returncode
     except Exception as e:
         print(f"\033[1;31m[-] Error launching editor ({editor}): {e}\033[0m")
@@ -245,7 +246,7 @@ def open_in_editor(target_file: Path, editor_cmd: Optional[str] = None) -> int:
             if shutil.which(fallback):
                 print(f"\033[1;33m[!] Falling back to {fallback}...\033[0m")
                 try:
-                    return subprocess.run([fallback, str(target_file)], cwd=str(cwd_dir)).returncode
+                    return subprocess.run([fallback, str(target_file)], cwd=str(cwd_dir), env=your_env()).returncode
                 except Exception:
                     continue
         return 1

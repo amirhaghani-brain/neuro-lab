@@ -6,7 +6,7 @@ import re
 import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -17,7 +17,7 @@ from .engine.formula import closest
 from .engine.importer import open_recording
 from .engine.recording import Recording, Trace
 from .engine.runs import rerun
-from .engine.simulate import SHAPES, Stimulus, simulate
+from .engine.simulate import Stimulus, simulate
 from .engine.trust import Check, check_data, check_fit, check_run
 
 GROUPS = ("network", "brain")
@@ -409,10 +409,6 @@ def checks_for(rec: Recording, progress: Optional[Callable[..., None]] = None) -
         except ValueError as error:
             return [Check("Repeat", False, str(error), level="warn")]
     return check_data(rec)
-
-
-def settings_text(params: Mapping[str, Any]) -> str:
-    return "  ".join(f"{k} {v:g}" if np.ndim(v) == 0 else f"{k} swept" for k, v in params.items())
 
 
 # -- fits --------------------------------------------------------------------------

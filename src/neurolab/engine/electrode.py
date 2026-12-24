@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, replace
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -164,6 +164,17 @@ def weiss(widths: np.ndarray, needed: np.ndarray) -> Tuple[float, float]:
     return float(slope), float(base / slope)
 
 
+def rheobase(widths: np.ndarray, needed: np.ndarray) -> Tuple[float, float]:
+    """What the longest pulse needs, and the pulse length that needs twice as much: rheobase and chronaxie as they are defined."""
+    ok = np.isfinite(needed)
+    w, n = np.asarray(widths, dtype=float)[ok], np.asarray(needed, dtype=float)[ok]
+    base = float(n[np.argmax(w)])
+    if n.max() < 2 * base:
+        return base, math.nan
+    order = np.argsort(-w)  # from long to short, so that the strength grows
+    return base, float(np.exp(np.interp(math.log(2 * base), np.log(np.maximum.accumulate(n[order])), np.log(w[order]))))
+
+
 SHANNON = 1.85  # the usual line between stimulation that harmed tissue and stimulation that did not
 
 
@@ -180,6 +191,9 @@ def safety(current: float, width: float, area: float) -> Dict[str, Any]:
 # -- the analyses -------------------------------------------------------------------------------------------------
 
 
+CHRONAXIE_NOTE = "The membrane of this model reacts fast: its chronaxie is at the short end of what is measured in nerves. For pulses under 0.05 ms, expect a real nerve to need more."
+
+
 def _fibre_job(job: Tuple[Fibre, Pulse]) -> float:
     return threshold(*job)
 
@@ -188,7 +202,7 @@ def nerve(fibre: Fibre, pulse: Pulse, area: float = 1.0, *, current: Optional[fl
     """Everything about exciting one fibre with one electrode."""
     from .together import run_all
 
-    widths = np.geomspace(0.02, 2.0, 12)
+    widths = np.geomspace(0.01, 2.0, 13)
     ranges = np.geomspace(max(0.05, 0.25 * fibre.distance), 4 * fibre.distance, 10)
     sizes = np.array([2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 15.0, 20.0])
     turned = {"cathodic": "anodic", "anodic": "cathodic", "biphasic": "anodic-first", "anodic-first": "biphasic"}[pulse.shape]
@@ -197,10 +211,10 @@ def nerve(fibre: Fibre, pulse: Pulse, area: float = 1.0, *, current: Optional[fl
     jobs += [(replace(fibre, diameter=float(s)), pulse) for s in sizes]
     found = np.array(run_all(_fibre_job, jobs, progress))
     need, other = found[0], found[1]
-    by_width, by_distance, by_size = found[2:14], found[14:24], found[24:32]
+    by_width, by_distance, by_size = np.split(found[2:], [widths.size, widths.size + ranges.size])
     if not np.isfinite(need):
         raise ValueError("Not even 1 A excites this fibre with this pulse. Bring the electrode closer, or make the pulse longer")
-    base, chronaxie = weiss(widths, by_width)
+    base, chronaxie = rheobase(widths, by_width)
     use = float(current) if current else 1.2 * need
     run = excite(fibre, pulse, [use], keep=True)
     speed = velocity(fibre)
@@ -220,12 +234,13 @@ def nerve(fibre: Fibre, pulse: Pulse, area: float = 1.0, *, current: Optional[fl
         said.append(f"On an electrode of {area:g} mm2, {use:.3g} mA has a Shannon number of {safe['k']:.2f}. " +
                     (f"Harm was seen from {SHANNON}, so this is below it. The line is crossed at {safe['most']:.3g} mA." if safe["safe"] else
                      f"Harm was seen from {SHANNON}, so this could damage the tissue. Stay below {safe['most']:.3g} mA, or use a larger electrode."))
-    fit_line = base * (1 + chronaxie / widths)
+    flat, bend = weiss(widths, by_width)
+    fit_line = flat * (1 + bend / widths)
     shown = [panels.heat(f"What {use:.3g} mA does along the fibre", v[::cut].T + REST, "Time (ms)", "Distance along the fibre (mm)", "mV", xs=clock[::cut], ys=where,
                          limits=(REST - 20, 40), note="The spike starts below the electrode, at 0 mm, and runs both ways." if fired else "This pulse is too weak to start a spike."),
              panels.xy("Strength needed for each pulse length", [panels.line("needed", widths, by_width, style="dots"), panels.line("Weiss's law", widths, fit_line, style="dash", color="soft")],
-                       "Length of a phase (ms)", "mA", log_x=True, log_y=True, marks=[{"x": chronaxie, "label": "chronaxie"}],
-                       note=f"Rheobase {base:.3g} mA, chronaxie {chronaxie * 1000:.0f} us."),
+                       "Length of a phase (ms)", "mA", log_x=True, log_y=True, marks=[{"x": chronaxie, "label": "chronaxie"}] if np.isfinite(chronaxie) else [],
+                       note=f"Rheobase {base:.3g} mA" + (f", chronaxie {chronaxie * 1000:.0f} us." if np.isfinite(chronaxie) else ".")),
              panels.xy("Charge needed for each pulse length", [panels.line("charge", widths, by_width * widths * 1000, style="both")], "Length of a phase (ms)", "nC", log_x=True,
                        note="Short pulses need more current but less charge."),
              panels.xy("Strength needed for each distance", [panels.line("needed", ranges, by_distance, style="both")], "Distance to the electrode (mm)", "mA", log_x=True, log_y=True),
@@ -235,20 +250,40 @@ def nerve(fibre: Fibre, pulse: Pulse, area: float = 1.0, *, current: Optional[fl
                                                                        ["Shannon number k", safe["k"], ""], ["Largest current below the line", safe["most"], "mA"]],
                           note="A rule of thumb from animal experiments, not a medical clearance.")]
     return panels.analysis(f"Exciting a nerve fibre of {fibre.diameter:g} um", said, shown,
-                           key=[["Threshold", need, "mA"], ["Chronaxie", chronaxie * 1000, "us"], ["Rheobase", base, "mA"], ["Speed", speed, "m/s"], ["Shannon number", safe["k"], ""]],
+                           key=[["Threshold", need, "mA"], *([["Chronaxie", chronaxie * 1000, "us"]] if np.isfinite(chronaxie) else []), ["Rheobase", base, "mA"], ["Speed", speed, "m/s"], ["Shannon number", safe["k"], ""]],
                            notes=["The tissue is uniform here. Real tissue, myelin and the encapsulation around an implant change the numbers.",
-                                  "A pulse with one phase leaves charge behind. Implants use two phases that cancel: --shape biphasic."] if pulse.shape in ("cathodic", "anodic") else
-                           ["The tissue is uniform here. Real tissue, myelin and the encapsulation around an implant change the numbers."],
+                                  CHRONAXIE_NOTE, "A pulse with one phase leaves charge behind. Implants use two phases that cancel: --shape biphasic."] if pulse.shape in ("cathodic", "anodic") else
+                           ["The tissue is uniform here. Real tissue, myelin and the encapsulation around an implant change the numbers.", CHRONAXIE_NOTE],
                            reference="Sweeney, Mortimer & Durand 1987; McNeal 1976, IEEE Trans. Biomed. Eng. 23:329-337; Shannon 1992, IEEE Trans. Biomed. Eng. 39:424-426; Cogan et al. 2016, J. Neural Eng. 13:021001",
                            tool="stim nerve", duration=float(clock[-1]),
                            data={"threshold": need, "turned": other, "chronaxie": chronaxie, "rheobase": base, "speed": speed, "safety": safe, "widths": widths, "by_width": by_width,
                                  "ranges": ranges, "by_distance": by_distance, "sizes": sizes, "by_size": by_size})
 
 
-def pulse_cell(model: str, preset: str = "", params: Optional[Mapping[str, float]] = None, *, widths: Sequence[float] = (), workspace: Any = None) -> Recording:
-    """How strong a pulse into one neuron has to be, for each length: any model, your own ones too."""
+def _pulse_job(job: Tuple[str, str, Mapping[str, float], float, float, Any]) -> float:
+    """The weakest pulse of one length that makes a neuron fire, or NaN."""
     from .dynamics import setting
     from .simulate import Stimulus, simulate
+
+    model, preset, rest, w, top, workspace = job
+    cell = setting(model, preset, {}, workspace).model
+    start, low, high = 60.0, 1e-4 * top, 1e3 * top
+    for _ in range(3):  # each round looks more closely between two of the 24 strengths before
+        tries = np.geomspace(low, high, 24)
+        rec = simulate(cell, start + w + 60.0, params={**rest, "I": tries.tolist()}, stimulus=Stimulus("step", start, start + w), traces=False, dt=min(cell.dt, w / 10), strict=False)
+        fired = np.array([bool((t >= start).any()) for t in rec.trains()])
+        if not fired.any():
+            return float("nan")
+        k = int(np.argmax(fired))
+        low, high = (tries[k - 1], tries[k]) if k else (tries[0] / 2, tries[0])
+    return math.sqrt(low * high)
+
+
+def pulse_cell(model: str, preset: str = "", params: Optional[Mapping[str, float]] = None, *, widths: Sequence[float] = (), workspace: Any = None, progress: Any = None) -> Recording:
+    """How strong a pulse into one neuron has to be, for each length: any model, your own ones too."""
+    from .dynamics import setting
+    from .simulate import simulate
+    from .together import run_all
 
     s = setting(model, preset, dict(params or {}), workspace)
     cell = s.model
@@ -257,31 +292,24 @@ def pulse_cell(model: str, preset: str = "", params: Optional[Mapping[str, float
     if simulate(cell, 400.0, params=rest, traces=False).spike_times.size:
         raise ValueError(f"{cell.name} fires without any input at these settings, so there is no threshold to find")
     widths = np.array(widths or np.geomspace(0.1, 100.0, 13), dtype=float)
-    start, top = 100.0, max(abs(cell.param("I").low), abs(cell.param("I").high)) or 1.0
+    top = max(abs(cell.param("I").low), abs(cell.param("I").high)) or 1.0
+    # The longest pulses take longest, so they go first.
+    order = np.argsort(-widths)
     needed = np.full(widths.size, np.nan)
-    for j, w in enumerate(widths):
-        low, high = 1e-4 * top, 1e3 * top
-        for _ in range(4):
-            tries = np.geomspace(low, high, 40)
-            rec = simulate(cell, start + w + 80.0, params={**rest, "I": tries.tolist()}, stimulus=Stimulus("step", start, start + w), traces=False, dt=min(cell.dt, w / 10), strict=False)
-            fired = np.array([bool(((t >= start) & (t < start + w + 80.0)).any()) for t in rec.trains()])
-            if not fired.any():
-                break
-            k = int(np.argmax(fired))
-            low, high = (tries[k - 1], tries[k]) if k else (tries[0] / 2, tries[0])
-        else:
-            needed[j] = math.sqrt(low * high)
+    needed[order] = run_all(_pulse_job, [(model, preset, rest, float(widths[k]), top, workspace) for k in order], progress)
     if np.isfinite(needed).sum() < 3:
         raise ValueError(f"I found no strength that makes {cell.name} fire")
-    base, chronaxie = weiss(widths, needed)
+    base, chronaxie = rheobase(widths, needed)
     energy = needed ** 2 * widths
     best = float(widths[int(np.nanargmin(energy))])
-    fit_line = base * (1 + chronaxie / widths)
-    said = [f"{cell.name} fires from {base:.3g} {unit} with a long pulse (its rheobase). At {chronaxie:.2g} ms, its chronaxie, it needs twice that.",
+    flat, bend = weiss(widths, needed)
+    fit_line = flat * (1 + bend / widths)
+    said = [f"{cell.name} fires from {base:.3g} {unit} with a pulse of {widths[np.isfinite(needed)].max():.3g} ms (its rheobase)." +
+            (f" At {chronaxie:.2g} ms, its chronaxie, it needs twice that." if np.isfinite(chronaxie) else ""),
             f"A pulse of about {best:.2g} ms costs the least energy."]
     shown = [panels.xy("Strength needed for each pulse length", [panels.line("needed", widths, needed, style="dots"), panels.line("Weiss's law", widths, fit_line, style="dash", color="soft")],
-                       "Pulse length (ms)", unit, log_x=True, log_y=True, marks=[{"x": chronaxie, "label": "chronaxie"}, {"y": base, "label": "rheobase"}]),
+                       "Pulse length (ms)", unit, log_x=True, log_y=True, marks=[*([{"x": chronaxie, "label": "chronaxie"}] if np.isfinite(chronaxie) else []), {"y": base, "label": "rheobase"}]),
              panels.xy("Charge and energy", [panels.line("charge", widths, needed * widths / np.nanmin(needed * widths), style="both"),
                                              panels.line("energy", widths, energy / np.nanmin(energy), style="both")], "Pulse length (ms)", "times the least", log_x=True, log_y=True)]
-    return panels.analysis(f"{cell.name}: strength and duration", said, shown, key=[["Rheobase", base, unit], ["Chronaxie", chronaxie, "ms"], ["Cheapest pulse", best, "ms"]],
+    return panels.analysis(f"{cell.name}: strength and duration", said, shown, key=[["Rheobase", base, unit], *([["Chronaxie", chronaxie, "ms"]] if np.isfinite(chronaxie) else []), ["Cheapest pulse", best, "ms"]],
                            reference="Lapicque 1907; Weiss 1901", tool="stim cell", data={"widths": widths, "needed": needed, "rheobase": base, "chronaxie": chronaxie})

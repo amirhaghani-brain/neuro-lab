@@ -8,6 +8,8 @@ neurons that copy real human ones.
 
 from __future__ import annotations
 
+import itertools
+import math
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -210,17 +212,17 @@ def _back_regions() -> List[int]:
 # -- the scan -------------------------------------------------------------------------------------------
 
 
-def _scan(job: Tuple[np.ndarray, str, Dict[str, float], float, int]) -> Dict[str, np.ndarray]:
-    """Simulate minutes of rest and look at it with a scanner. Runs in a process of its own."""
-    matrix, preset, params, minutes, seed = job
-    rec = brain.simulate_brain(minutes * 60_000.0, preset=preset, params=params, seed=seed, connectome=matrix, sample=STEP, rates=True)
+def _scan(job: Tuple[Any, ...]) -> Dict[str, np.ndarray]:
+    """Simulate minutes of rest and look at it with a scanner. Runs in a process of its own. A job may end with regions to switch off."""
+    matrix, preset, params, minutes, seed, *lost = job
+    rec = brain.simulate_brain(minutes * 60_000.0, preset=preset, params=params, seed=seed, connectome=matrix, sample=STEP, rates=True, lesions=lost[0] if lost else ())
     blood = scanner.bold(rec.trace("firing").data, STEP)
     activity = rec.trace("activity").data
     return {"together": scanner.together(blood), "blood": blood, "waves": activity[_back_regions()][:, : int(120_000 / STEP)],
             "size": activity.std(axis=1)}
 
 
-def scans(jobs: Sequence[Tuple[np.ndarray, str, Dict[str, float], float, int]], progress: Progress = None) -> List[Dict[str, np.ndarray]]:
+def scans(jobs: Sequence[Tuple[Any, ...]], progress: Progress = None) -> List[Dict[str, np.ndarray]]:
     """Run several scans side by side, on as many processors as there are."""
     return run_all(_scan, jobs, progress)
 
@@ -476,6 +478,83 @@ def learn(recipe: Recipe, *, rounds: int = 6, seed: int = 1, minutes: float = 3.
     return kept, result
 
 
+def lesion(recipe: Recipe, names: Sequence[str], *, repeats: int = 6, minutes: float = 4.0, seed: int = 1, progress: Progress = None) -> Recording:
+    """Cut regions out of a brain and see what changes elsewhere, beyond what changes from one scan to the next."""
+    places = brain.regions()
+    gone = sorted({brain.find_region(n).index for n in names})
+    if not gone or len(gone) > 20:
+        raise ValueError("Name between 1 and 20 regions to take out")
+    if repeats < 4:
+        raise ValueError("It takes 4 scans or more of each brain to tell a change from chance")
+    whole = wiring_of(recipe)
+    jobs = [(whole, recipe.preset, dict(recipe.params), minutes, seed + k, lost) for lost in ((), tuple(names)) for k in range(repeats)]
+    looks = scans(jobs, progress)
+    stay = np.setdiff1d(np.arange(len(places)), gone)
+    n = stay.size
+    off = ~np.eye(n, dtype=bool)
+    links = np.array([look["together"][np.ix_(stay, stay)] for look in looks])
+    z = np.arctanh(np.clip(links, -0.999, 0.999)) * off  # so that a change means the same for weak and for strong links
+
+    # Mix the two sets of scans up in every way there is. Without any effect, the true order would be one like any other.
+    tries = _mixes(repeats, seed)
+    each = np.empty((len(tries), n))
+    for k, first in enumerate(tries):
+        d = z[first].mean(axis=0) - z[~first].mean(axis=0)
+        each[k] = (d * d).sum(axis=1)
+    total = each.sum(axis=1)
+    chance = float((total >= total[0] - 1e-9).mean())
+    times = float(total[0] / total.mean())
+    score = (each - each.mean(axis=0)) / np.maximum(each.std(axis=0), 1e-12)
+    limit = float(np.quantile(score.max(axis=1), 0.95))
+    real = np.flatnonzero(score[0] > limit)
+    change = links[repeats:].mean(axis=0) - links[:repeats].mean(axis=0)
+    drift = change.sum(axis=1) / (n - 1)
+    direct = whole[np.ix_(stay, gone)].sum(axis=1) / float(whole.max())
+    titles = [places[i].title for i in stay]
+    what = " and ".join(places[i].title[0].lower() + places[i].title[1:] for i in gone)
+    order = np.argsort(-score[0])
+    sure = chance < 0.05
+    odds = f"{chance:.3f}" if chance >= 0.001 else "under 0.001"
+    said = [f"Without the {what}, the pattern of which regions move together changes {'more than chance explains' if sure else 'no more than it does by chance'} (p = {odds}).",
+            (("The change is most certain at " if sure else "Still, one place stands out: " if real.size == 1 else "Still, some places stand out: ") +
+             ", ".join(titles[i] for i in order[:3] if i in set(real)) + "." if real.size else
+             "It is spread over many regions, and none of them stands out by itself." if sure else
+             "This brain can do without it, or it takes more scans to see the loss: --repeats 12."),
+            f"{places[stay[real[0]]].title} had next to no direct link to it, so the loss came through others." if real.size == 1 and direct[real[0]] < 0.02 else ""]
+    top = order[:12]
+    at = np.unravel_index(np.argsort(-np.abs(np.triu(z[repeats:].mean(axis=0) - z[:repeats].mean(axis=0), 1)), axis=None)[:15], (n, n))
+    shown = [panels.bars("Where the change is most certain", [titles[i] for i in top], [score[0][i] for i in top], "standard deviations above chance", line_at=limit,
+                         line_label=f"the limit for {n} regions at once", note="How much the links of each region changed, compared with what changes when nothing was taken out."),
+             panels.xy("Direct links do not tell everything", [
+                 panels.line("regions", direct, score[0], style="dots", labels=titles)], "Strength of its direct links to what was lost", "Standard deviations above chance",
+                 marks=[{"y": limit, "label": "limit"}], note="Each dot is a region. Dots high up at the left changed without a direct link."),
+             panels.heat("What changed between every two regions", change, "", "", "change of the correlation", x_names=titles, y_names=titles, diverging=True,
+                         note=f"Average over {repeats} scans of each brain. Single squares are mostly chance; look for stripes."),
+             panels.table("The pairs that changed most", ["One", "Other", "Before", "After"], [
+                 [titles[a], titles[b], float(links[:repeats, a, b].mean()), float(links[repeats:, a, b].mean())] for a, b in zip(*at)],
+                 note="The largest of 2,775 differences are large by luck too. Take them as a place to look.")]
+    return panels.analysis(f"{recipe.name} without {what}", said, shown,
+                           key=[["Change against chance", times, "times"], ["Luck does that in", 100 * chance, "% of cases"], ["Regions that change for sure", int(real.size), f"of {n}"]],
+                           notes=[f"Each brain was scanned {repeats} times for {minutes:g} minutes. The test mixes the scans of both brains in {len(tries):,} ways.",
+                                  "The limit for single regions allows one false alarm in 20 studies like this one, over all regions together.",
+                                  "The rest of this brain does not learn or repair itself. A living one does, over days and months."],
+                           reference="Alstott et al. 2009, PLoS Comput. Biol. 5:e1000408 (lesions in a model of the brain); Aerts et al. 2016, Brain 139:3063-3083", tool="brain lesion", seed=seed,
+                           data={"lost": [places[i].title for i in gone], "p": chance, "times": times, "regions": titles, "score": score[0], "limit": limit, "drift": drift, "direct": direct,
+                                 "changed": [titles[i] for i in real]})
+
+
+def _mixes(repeats: int, seed: int, most: int = 2000) -> np.ndarray:
+    """Ways to put twice ``repeats`` scans into two equal sets. The first one is the true way."""
+    n = 2 * repeats
+    true = np.arange(n) >= repeats
+    if math.comb(n, repeats) <= most:
+        rows = [np.isin(np.arange(n), c) for c in itertools.combinations(range(n), repeats)]
+        rows.sort(key=lambda r: not np.array_equal(r, true))
+        return np.array(rows)
+    rng = np.random.default_rng(seed)
+    return np.array([true, *[rng.permutation(true) for _ in range(most - 1)]])
+
+
 def write_wiring(path: Path, matrix: np.ndarray) -> None:
     """A table with the names of the regions, which ``lab sim brain --wiring`` and a recipe can read."""
     ids = [r.id for r in brain.regions()]
@@ -556,7 +635,7 @@ def zoom(recipe: Recipe, region: str, *, exciting: int = 400, inhibiting: int = 
                 panels.line("input from the rest of the brain", clock[window], _standard(smooth(pushed))[window]),
                 panels.line("exciting neurons", clock[window], _standard(smooth(crowd))[window])], "Time (ms)", "size, in standard deviations",
                 note=f"Both are smoothed over 25 ms. Their correlation is {follow:.2f}."),
-            panels.xy(f"The same region in the smooth model", [panels.line("activity", clock[window], region_wave[window])], "Time (ms)", "mV",
+            panels.xy("The same region in the smooth model", [panels.line("activity", clock[window], region_wave[window])], "Time (ms)", "mV",
                       note="One circuit of equations stands for the whole region here (Jansen & Rit 1995)."),
             *human.panels(cells[True], cells[False])],
         "notes": [

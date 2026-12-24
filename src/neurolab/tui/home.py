@@ -108,6 +108,7 @@ class BrainView(Widget):
 
 JOBS = (
     ("live", "Touch a living neuron", "l"),
+    ("docs", "Learn it: lessons, guides, every command", "d"),
     ("bench", "Use a tool, from phase planes to decoding", "w"),
     ("files", "Open a recording or a script", "f"),
     ("runs", "Look at your saved runs", "r"),

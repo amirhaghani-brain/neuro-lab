@@ -13,7 +13,7 @@ Footer { background: $surface; }
 #home-right { width: 52; padding: 1 2 0 1; }
 #home-title { margin-bottom: 1; height: 1; text-wrap: nowrap; text-overflow: ellipsis; }
 #home-recent { text-wrap: nowrap; text-overflow: ellipsis; margin-top: 1; }
-#jobs { height: 6; margin-bottom: 1; }
+#jobs { height: 7; margin-bottom: 1; }
 #home-tools { margin-bottom: 1; }
 
 #live-left { width: 1fr; padding: 0 1; }

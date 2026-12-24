@@ -11,7 +11,7 @@ import csv
 import os
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -259,12 +259,12 @@ def _from_table(path: Path, kind: str, time_unit: str, rate: Optional[float], va
             raise CannotRead(
                 f"{path.name} has {data.shape[1]} columns but none looks like time. "
                 f"Say how fast it was sampled, for example --rate 10000, or use --kind spikes.")
-        step, start = 1000.0 / rate, 0.0
+        step = 1000.0 / rate
     else:
         clean = ~np.isnan(data).any(axis=1)
         data = data[clean]
         scale = _time_scale(data[:, time_at], names[time_at], time_unit, True, notes)
-        step, start = float(np.median(np.diff(data[:, time_at]))) * scale, 0.0
+        step = float(np.median(np.diff(data[:, time_at]))) * scale
     others = [j for j in range(data.shape[1]) if j != time_at]
     if variable:
         others = [j for j in others if names[j].lower() == variable.lower()]

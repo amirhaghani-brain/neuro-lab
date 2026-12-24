@@ -6,11 +6,13 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable, List, Tuple
 
 import pytest
-from textual.widgets import Input, OptionList, TabbedContent
+from textual.widgets import Input, OptionList, Static, TabbedContent
 
 from neurolab.actions import Request, run_request
 from neurolab.engine.runs import list_runs, save_run
+from neurolab.toolbox import TOOLS
 from neurolab.tui.app import Help, NeuroLabApp
+from neurolab.tui.bench import BenchPane
 from neurolab.tui.files import FilesPane, NewFile
 from neurolab.tui.live import Knob, LivePane
 from neurolab.tui.runs import RunsPane
@@ -43,7 +45,7 @@ def with_run(workspace: Path) -> Path:
 @pytest.mark.parametrize("size", [(80, 24), (120, 40), (200, 60)])
 def test_every_page_opens_with_its_key(with_run: Path, size: Tuple[int, int]) -> None:
     async def play(app: NeuroLabApp, pilot: Any) -> None:
-        for key, page in (("l", "live"), ("r", "runs"), ("f", "files"), ("c", "check"), ("h", "home")):
+        for key, page in (("l", "live"), ("w", "bench"), ("r", "runs"), ("f", "files"), ("c", "check"), ("h", "home")):
             await pilot.press(key)
             await pilot.pause(0.1)
             assert app.query_one(TabbedContent).active == page
@@ -251,5 +253,84 @@ def test_an_example_is_offered_when_there_is_nothing_to_open(workspace: Path) ->
         await pilot.press("enter")
         await until(pilot, lambda: bool(files.current and files.current[0] == "recordings"))
         assert files.current[1].is_file()
+
+    drive(workspace, play)
+
+
+# -- the workbench ------------------------------------------------------------------------------------
+
+
+def shown(app: NeuroLabApp, name: str) -> str:
+    return str(app.query_one(name, Static).content)
+
+
+@pytest.mark.parametrize("size", [(80, 24), (140, 45)])
+def test_every_tool_can_be_chosen_and_fits(workspace: Path, size: Tuple[int, int]) -> None:
+    async def play(app: NeuroLabApp, pilot: Any) -> None:
+        await pilot.press("w")
+        listing = app.query_one("#bench-list", OptionList)
+        for tool in TOOLS:
+            listing.highlighted = next(i for i in range(listing.option_count) if listing.get_option_at_index(i).id == tool.id)
+            await pilot.pause()
+            assert tool.question in shown(app, "#bench-about")
+            assert app.query_one("#bench-command", Input).value == tool.commands[0]
+        for name in ("#bench-command", "#bench-state", "#bench-scroll"):
+            region = app.query_one(name).region
+            assert region.right <= size[0] and region.bottom <= size[1] and region.height > 0, name
+
+    drive(workspace, play, size)
+
+
+def test_a_command_runs_and_its_answer_appears(workspace: Path) -> None:
+    async def play(app: NeuroLabApp, pilot: Any) -> None:
+        await pilot.press("w")
+        app.query_one("#bench-command", Input).value = "lab sim lif steady -t 100"
+        await pilot.press("enter")
+        await until(pilot, lambda: "Done in" in shown(app, "#bench-state"), 60)
+        assert "spikes" in shown(app, "#bench-view")
+        assert len(list_runs(workspace / "results")) == 1
+
+    drive(workspace, play)
+
+
+def test_a_long_command_can_be_stopped(workspace: Path) -> None:
+    async def play(app: NeuroLabApp, pilot: Any) -> None:
+        await pilot.press("w")
+        app.query_one("#bench-command", Input).value = "lab sim balance -t 60s"
+        await pilot.press("enter")
+        pane = app.query_one(BenchPane)
+        await until(pilot, lambda: pane.process is not None)
+        await pilot.press("enter")  # a second one has to wait
+        await pilot.press("escape")
+        await until(pilot, lambda: "Stopped" in shown(app, "#bench-state"))
+
+    drive(workspace, play)
+
+
+@pytest.mark.parametrize("typed, words", [
+    ("lab sort YOUR-FILE", "name of your file"), ("rm -rf /", "did not work"), ("lab tui", "You are in it"), ("lab sim 'lif", "quotation mark"), ("lab", "Type a command"),
+])
+def test_what_does_not_run_in_the_workbench_is_explained(workspace: Path, typed: str, words: str) -> None:
+    async def play(app: NeuroLabApp, pilot: Any) -> None:
+        await pilot.press("w")
+        app.query_one("#bench-command", Input).value = typed
+        await pilot.press("enter")
+        await until(pilot, lambda: words in shown(app, "#bench-state"), 30)
+
+    drive(workspace, play)
+
+
+def test_missing_data_is_offered_and_help_is_one_key_away(workspace: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pages: List[str]) -> None:
+    monkeypatch.setenv("NEUROLAB_DATA", str(tmp_path / "data"))
+
+    async def play(app: NeuroLabApp, pilot: Any) -> None:
+        await pilot.press("w")
+        listing = app.query_one("#bench-list", OptionList)
+        listing.highlighted = next(i for i in range(listing.option_count) if listing.get_option_at_index(i).id == "decode")
+        await pilot.pause()
+        assert "Press g" in shown(app, "#bench-about") and "eeg-imagine" in shown(app, "#bench-about")
+        await pilot.press("d")
+        await until(pilot, lambda: bool(pages))
+        assert 'data-start="tools-decode"' in (tmp_path / "docs.html").read_text()
 
     drive(workspace, play)

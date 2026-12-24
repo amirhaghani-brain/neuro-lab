@@ -13,7 +13,7 @@ from typing import List, Optional, Tuple
 import numpy as np
 from rich.style import Style
 
-from ..engine.brain import anatomy, mesh_bytes, regions
+from ..engine.brain import anatomy, mesh_bytes
 
 SHADES, HEATS = 14, 12
 POINTS_PER_PIXEL = 24
@@ -199,6 +199,3 @@ def glow(activity: np.ndarray) -> np.ndarray:
     waves = activity - activity.mean(axis=1, keepdims=True)
     top = np.percentile(waves, 97) or 1.0
     return np.clip(waves / top, 0.0, 1.0) ** 1.4
-
-
-REGION_COUNT = len(regions())
