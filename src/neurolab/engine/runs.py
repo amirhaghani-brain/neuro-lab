@@ -41,6 +41,11 @@ class Run:
     def report(self) -> Path:
         return self.folder / "report.html"
 
+    @property
+    def holds_data(self) -> bool:
+        """Spikes or signals to work on, and not only the answer of an analysis."""
+        return self.info.get("kind") != "analysis" or bool((self.info.get("numbers") or {}).get("units"))
+
     def load(self) -> Recording:
         return Recording.load(self.folder / "recording.npz")
 
@@ -173,8 +178,15 @@ def list_runs(results: Path) -> List[Run]:
     return sorted(found, key=lambda r: (str(r.info.get("when", "")), r.folder.name), reverse=True)
 
 
-def find_run(results: Path, text: str) -> Run:
-    """Find a run by its number in the list, its folder, or part of its name."""
+def find_run(results: Path, text: str, data: bool = False) -> Run:
+    """Find a run by its number in the list, its folder, or part of its name.
+
+    With ``data``, the newest run that holds spikes or signals goes first, so
+    that several analyses of one run can follow each other.
+    """
+    def best(found: List[Run]) -> Run:
+        return next((r for r in found if data and r.holds_data), found[0])
+
     direct = Path(text).expanduser()
     if (direct / "run.json").is_file():
         return Run(direct, json.loads((direct / "run.json").read_text(encoding="utf-8")))
@@ -182,15 +194,15 @@ def find_run(results: Path, text: str) -> Run:
     if not runs:
         raise LookupError("No saved runs yet. Make one with: lab sim izhikevich chattering")
     if text in ("last", "latest"):
-        return runs[0]
+        return best(runs)
     if text.isdigit() and len(text) < 5:
         if 1 <= int(text) <= len(runs):
             return runs[int(text) - 1]
         raise LookupError(f"There is no run {text}. The list goes from 1 to {len(runs)}.")
-    hits = [r for r in runs if text.lower() in r.folder.name.lower() or text.lower() in r.title.lower()]
+    hits = [r for r in runs if text == r.folder.name] or [r for r in runs if text.lower() in r.folder.name.lower() or text.lower() in r.title.lower()]
     if not hits:
         raise LookupError(f"No saved run matches '{text}'. See them with: lab results")
-    return hits[0]
+    return best(hits)
 
 
 def compare(a: Recording, b: Recording) -> List[Dict[str, Any]]:

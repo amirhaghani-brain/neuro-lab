@@ -3,15 +3,19 @@
 import io
 import json
 import math
+import shlex
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
 import pytest
+from click.testing import CliRunner
 from rich.console import Console
 
 from neurolab import actions
-from neurolab.engine import analyze, circuit, decode, electrode, loop, panels, sorting
+from neurolab.cli import main
+from neurolab.engine import analyze, circuit, decode, electrode, loop, panels, runs, sorting
+from neurolab.engine.importer import open_recording
 from neurolab.engine.practice import arm, links, practice, tetrode
 from neurolab.engine.recording import Recording, Trace
 from neurolab.engine.simulate import Stimulus, simulate
@@ -267,3 +271,33 @@ def test_an_axis_of_powers_has_marks_you_can_read() -> None:
     assert marks(2, 65) == ["2", "5", "10", "20", "50"]
     assert marks(0.1, 100) == ["0.1", "1", "10", "100"]
     assert len(marks(3, 4)) >= 3
+
+
+def test_one_analysis_can_follow_another(workspace: Path) -> None:
+    def lab(*words: str) -> str:
+        done = CliRunner().invoke(main, ["-w", str(workspace), *words])
+        assert done.exit_code == 0, done.output
+        return done.output
+
+    lab("sort", "practice/tetrode")
+    lab("analyze", "trains", "last")
+    said = lab("analyze", "pairs", "last", "--neuron", "0", "--neuron", "1")
+    assert "practice/tetrode: sorted" in said  # not the analysis that came in between
+    newest = runs.list_runs(workspace / "results")[0]
+    assert " last" not in newest.info["command"] and newest.info["command"].endswith("--neuron 0 --neuron 1")
+    lab(*shlex.split(newest.info["command"])[1:])  # so it can be done again at any time
+    sheet = workspace / "units.csv"
+    lab("export", "4", str(sheet))
+    assert open_recording(sheet).units == 7
+
+
+def test_the_next_step_fits_what_is_in_the_file() -> None:
+    def next_for(name: str) -> list:
+        return [c.split(" practice")[0] for c in actions.what_next(practice(name), name)]
+
+    assert next_for("practice/tetrode") == ["lab sort"]
+    assert next_for("practice/links") == ["lab analyze trains", "lab analyze pairs"]
+    assert "lab decode" in next_for("practice/arm")
+    waves = Recording("eeg", 1000.0, traces=[Trace("signal", np.zeros((4, 160)), 6.25, "uV")])
+    assert actions.what_next(waves, "a.edf") == ["lab analyze rhythm a.edf"]
+    assert actions.what_next(simulate("lif", 200), "x")[0] == "lab fit x"

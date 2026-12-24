@@ -11,13 +11,13 @@ lab show last                         # look at it again
 lab show 3 --report                   # the interactive report of number 3
 ```
 
-Wherever a command takes a run, you can write its number, `last`, or a part of its name.
+Wherever a command takes a run, you can write its number, `last`, or a part of its name. For a command that needs spikes or signals, such as `lab analyze` or `lab check`, `last` is the newest result that holds them, so you can run several analyses of one recording after another.
 
 ## Compare
 
 ```sh
 lab compare 1 2                       # two runs
-lab compare last data/example-cell.csv # a simulation and a recording
+lab compare last data/example-cell.csv  # a simulation and a recording
 ```
 
 ## Repeat

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shlex
 import sys
 import webbrowser
 from contextlib import contextmanager
@@ -109,8 +111,11 @@ def show_page(console: Any, path: Path) -> None:
         console.print(f"No browser could be opened. The page is here: {short(path)}", highlight=False, markup=False)
 
 
-def find_result(ctx: click.Context, text: str) -> Any:
-    """What TEXT names: the path of a recording, or a saved run by its number, its name or 'last'."""
+def find_result(ctx: click.Context, text: str, data: bool = True) -> Any:
+    """What TEXT names: the path of a recording, or a saved run by its number, its name or 'last'.
+
+    With DATA, runs that hold spikes or signals go before those that hold only an answer.
+    """
     from .engine.runs import find_run
 
     path = Path(text).expanduser()
@@ -123,7 +128,7 @@ def find_result(ctx: click.Context, text: str) -> Any:
         elif path.suffix and not text.isdigit() and "/" in text:
             raise click.ClickException(f"There is no file at {text}")
         else:
-            return find_run(results_folder(ctx), text)
+            return find_run(results_folder(ctx), text, data)
     return path if path.is_file() else find_run(results_folder(ctx), str(path))
 
 
@@ -163,15 +168,15 @@ def shared_sweep(text: str, sweep: str) -> str:
     return parts[part] if part else data.parts[0][1]
 
 
-def load_result(ctx: click.Context, text: str, **reading: Any) -> Any:
-    """The recording inside a saved run or a file."""
+def load_result(ctx: click.Context, text: str, data: bool = True, **reading: Any) -> Any:
+    """The recording inside a saved run or a file. For DATA, see ``find_result``."""
     from .engine import opendata
     from .engine.importer import open_recording
     from .engine.practice import is_practice, practice
 
     if is_practice(text):
         return practice(text)
-    found = find_result(ctx, text)
+    found = find_result(ctx, text, data)
     whole = opendata.DATASETS.get(text.strip().lower())
     if whole is not None and whole.one and isinstance(found, Path) and found.parent == whole.folder:
         return opendata.joined(whole.name)
@@ -181,6 +186,11 @@ def load_result(ctx: click.Context, text: str, **reading: Any) -> Any:
         if found.parent.parent == opendata.folder():
             rec.name = text
         return rec
+    if text in ("last", "latest") or text.isdigit():
+        # Tomorrow these mean another run, so the command that is kept names this one.
+        ctx.obj.setdefault("meant", {})[text] = found.folder.name
+    if data and find_result(ctx, text, False).folder != found.folder:
+        click.secho(f"The newest one that holds spikes or signals is: {found.title}", err=True, dim=True)
     rec = found.load()
     rec.name = found.title
     return rec
@@ -206,6 +216,9 @@ def keep(ctx: click.Context, console: Any, rec: Any, *, title: str = "", checks:
     """Save a run and say where it is."""
     from .engine.runs import save_run
 
+    for text, name in ctx.obj.get("meant", {}).items():
+        if rec.meta.get("command"):
+            rec.meta["command"] = re.sub(rf"(?<!\S){text}(?!\S)", name, rec.meta["command"], count=1)
     run = save_run(rec, results_folder(ctx), title=title, checks=checks, extra=extra)
     if not quiet:
         console.print()
@@ -343,6 +356,7 @@ def open_cmd(ctx, file, kind, time_unit, rate, threshold, variable, sweep, save,
     Reads CSV and text tables, NumPy, MATLAB, and every format Neo knows (ABF,
     NWB, Spike2, Blackrock, Plexon and more). It says what it had to guess.
     """
+    from . import actions
     from .engine.measure import measure
     from .engine.trust import check_data
     from .views.present import show_recording
@@ -368,7 +382,8 @@ def open_cmd(ctx, file, kind, time_unit, rate, threshold, variable, sweep, save,
             keep(ctx, console, rec, checks=checks, report=report, extra={"notes": rec.meta.get("notes") or []})
         else:
             console.print()
-            console.print(f"Next: lab fit {short(path)}   lab export {short(path)} spikes.csv   lab open {short(path)} --report",
+            name = str(file) if ours or rec.name == str(file) else shlex.quote(short(path))
+            console.print("Next: " + "   ".join([*actions.what_next(rec, name), f"lab open {name} --report"]),
                           style="grey58", markup=False, soft_wrap=True)
 
 
@@ -709,7 +724,7 @@ def export(ctx, result, output, signals, force, kind, time_unit, rate, threshold
         ending = output.suffix.lower()
         if ending not in (".csv", ".py", ".npz", ".svg"):
             raise ValueError("The new file should end in .csv (a table), .svg (a figure), .py (a Brian 2 script) or .npz (NumPy).")
-        rec = load_result(ctx, result, kind=kind, time_unit=time_unit or "", rate=rate, threshold=threshold,
+        rec = load_result(ctx, result, data=signals or ending == ".py", kind=kind, time_unit=time_unit or "", rate=rate, threshold=threshold,
                           variable=variable, sweep=sweep)
         if ending == ".py":
             output.write_text(exporter.brian2_script(rec), encoding="utf-8")
@@ -723,7 +738,7 @@ def export(ctx, result, output, signals, force, kind, time_unit, rate, threshold
         elif ending == ".npz":
             rec.save(output)
             said = "everything in the recording"
-        elif rec.meta.get("kind") == "analysis":
+        elif rec.meta.get("kind") == "analysis" and not rec.units:
             said = f"{exporter.write_figures(rec, output):,} numbers, every point of every chart"
         elif signals:
             said = f"{exporter.write_signals(rec, output):,} samples"

@@ -53,6 +53,11 @@ documentation, and a new part for neuroengineering. (0.3.0 was never released.)
 - Linear algebra uses one thread. On a busy computer, several threads waited for
   each other, and decoding took 40 times as long.
 
+- After `lab open`, NeuroLab names the tools that fit what is in the file.
+- For tools that work on data, `last` is the newest result that holds spikes or
+  signals, so several analyses of one recording can follow each other. The
+  command that is kept with a result names the run and not `last`.
+
 ### Fixed
 
 - Runs saved within the same second were listed in the wrong order.

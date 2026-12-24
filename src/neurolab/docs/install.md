@@ -16,7 +16,7 @@ pip install "neurolab-cli[files]" # opens NWB, ABF, EDF and many other formats
 pip install "neurolab-cli[all]"   # also Brian 2, NEURON, Nengo and snnTorch
 ```
 
-You need the first extra for the lessons with real recordings, from [lesson 5](#lesson-5) on.
+You need the first extra for [lesson 5](#lesson-5), the recording of a human neuron. The other lessons work without it.
 
 ## Five minutes
 

@@ -95,16 +95,16 @@ The last row is not a flaw of the program. One wire does not carry enough inform
 Then go on with the units:
 
 ```sh
+lab export last units.csv             # the spikes of each unit, as a table
 lab analyze trains last
 lab analyze pairs last
-lab export last units.csv
 ```
 
 ## Decode a signal
 
 ```sh
 lab decode eeg-imagine                       # hands or feet, from an EEG
-lab decode practice/arm --between left,right # which way, from spikes
+lab decode practice/arm --between left,right  # which way, from spikes
 lab decode practice/arm                      # follow the hand
 ```
 

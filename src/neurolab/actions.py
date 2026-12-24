@@ -394,6 +394,25 @@ def read_poke(text: str) -> brain.Poke:
                       read_number(strength) if strength else 250.0)
 
 
+# -- what to do next ----------------------------------------------------------------
+
+
+def what_next(rec: Recording, name: str) -> List[str]:
+    """Commands that fit what is in a recording, the most useful first. NAME is what the person would type."""
+    kinds = [e[2] for e in rec.meta.get("events") or []]
+    marks = ["analyze trigger"] * (len(kinds) > 4) + ["decode"] * (len({k for k in kinds if kinds.count(k) > 4}) > 1)
+    if rec.spike_times.size:
+        inside = any(t.unit == "mV" and t.data.shape[0] == rec.units for t in rec.traces)  # one neuron, or several sweeps of it
+        looks = ["fit", "analyze cell"] if inside else ["analyze trains"] + ["analyze pairs"] * (rec.units > 1) + marks
+    elif not rec.traces:
+        return []
+    elif rec.traces[0].dt < 0.2:  # sampled fast enough to see single spikes
+        looks = ["sort"]
+    else:
+        looks = ["analyze rhythm", *marks]
+    return [f"lab {look} {name}" for look in looks]
+
+
 # -- trust -------------------------------------------------------------------------
 
 
@@ -401,7 +420,7 @@ def checks_for(rec: Recording, progress: Optional[Callable[..., None]] = None) -
     """The checks that make sense for this result."""
     if rec.meta.get("kind") == "fit":
         return check_fit(rec, progress)
-    if rec.meta.get("kind") == "analysis":
+    if rec.meta.get("kind") == "analysis" and not rec.units:
         raise ValueError("This is an analysis, not a simulation. Check the run or the recording that it was made from.")
     if rec.meta.get("kind") in ("cell", "network", "brain", "circuit"):
         try:
