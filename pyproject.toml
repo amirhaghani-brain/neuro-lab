@@ -5,14 +5,14 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "neurolab-cli"
 dynamic = ["version"]
-description = "A modern terminal-native computational neuroscience workspace, dashboard, and toolchain orchestrator"
+description = "Simulate neurons, open recordings, fit models to them and check the results, from the terminal"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [
     { name = "Amir Haghani" },
 ]
-keywords = ["computational-neuroscience", "tui", "textual", "brian2", "neuron", "nengo", "snntorch", "cli"]
+keywords = ["computational-neuroscience", "electrophysiology", "spiking-neurons", "simulation", "model-fitting", "tui", "brian2", "neuron", "nengo", "snntorch", "neo", "mcp"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
@@ -22,10 +22,11 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Bio-Informatics",
 ]
 dependencies = [
+    "numpy>=1.24",
     "rich>=13.0.0",
     "click>=8.0.0",
     "prompt_toolkit>=3.0.0",
-    "textual>=0.80.0",
+    "textual>=6.0.0",
 ]
 
 [project.optional-dependencies]
@@ -43,7 +44,7 @@ all = [
     "neo",
     "jupyterlab",
     "matplotlib",
-    "numpy",
+    "scipy",
 ]
 
 [project.scripts]
@@ -59,7 +60,7 @@ where = ["src"]
 version = { attr = "neurolab.__version__" }
 
 [tool.setuptools.package-data]
-"neurolab" = ["templates/*", "templates/**/*", "tui/*.tcss"]
+"neurolab" = ["templates/*", "tui/*.tcss", "views/*.html", "views/*.js", "data/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

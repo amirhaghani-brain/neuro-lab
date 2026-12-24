@@ -1,44 +1,40 @@
 #!/usr/bin/env python3
-"""NEURON Biophysical Soma Simulation Template."""
+"""A neuron with a dendrite in NEURON: the spike starts in the soma and fades along the dendrite."""
 
-from neuron import h, gui
-import matplotlib.pyplot as plt
+from neuron import h
 
-# --- 1. Morphology & Biophysics ---
-soma = h.Section(name='soma')
-soma.L = 20.0       # Length in micrometers
-soma.diam = 20.0    # Diameter in micrometers
+import neurolab
 
-# Insert standard Hodgkin-Huxley ionic mechanisms
-soma.insert('hh')
-soma.gnabar_hh = 0.12   # Sodium conductance (S/cm2)
-soma.gkbar_hh = 0.036   # Potassium conductance (S/cm2)
-soma.gl_hh = 0.0003     # Leak conductance (S/cm2)
-soma.el_hh = -54.3      # Leak reversal potential (mV)
+h.load_file('stdrun.hoc')
 
-# --- 2. Stimulation (Current Clamp) ---
-stim = h.IClamp(soma(0.5))
-stim.delay = 10.0   # Stimulation start delay (ms)
-stim.dur = 40.0     # Pulse duration (ms)
-stim.amp = 0.5      # Amplitude (nA)
+# --- Shape (lengths in micrometres) ---
+soma, dend = h.Section(name='soma'), h.Section(name='dend')
+soma.L = soma.diam = 20
+dend.L, dend.diam, dend.nseg = 400, 2, 21
+dend.connect(soma(1))
 
-# --- 3. Instrumentation & Recording ---
-time_vec = h.Vector().record(h._ref_t)
-v_vec = h.Vector().record(soma(0.5)._ref_v)
+# --- Membrane ---
+for section in (soma, dend):
+    section.Ra, section.cm = 100, 1       # axial resistance (ohm cm), capacitance (uF/cm2)
+soma.insert('hh')                         # sodium, potassium and leak channels
+dend.insert('pas')                        # the dendrite only leaks
+for segment in dend:
+    segment.pas.g, segment.pas.e = 0.0001, -65
 
-# --- 4. Simulation Control ---
-h.finitialize(-65.0) # Initial resting voltage (mV)
-h.continuerun(70.0)  # Run simulation to t = 70 ms
+# --- Electrode: 0.3 nA into the soma for 60 ms ---
+clamp = h.IClamp(soma(0.5))
+clamp.delay, clamp.dur, clamp.amp = 10, 60, 0.3
 
-print(f"NEURON simulation finished. Recorded {len(time_vec)} time points.")
+# --- Record ---
+time = h.Vector().record(h._ref_t)
+places = {'soma': soma(0.5), 'dendrite, 200 um': dend(0.5), 'dendrite, 400 um': dend(1.0)}
+volts = [h.Vector().record(place._ref_v) for place in places.values()]
 
-# --- 5. Visualization ---
-plt.figure(figsize=(10, 4))
-plt.plot(time_vec, v_vec, color='#1f77b4', lw=2, label='Soma $V_m$')
-plt.axvspan(stim.delay, stim.delay + stim.dur, color='gold', alpha=0.2, label='Current Clamp Active')
-plt.xlabel('Time (ms)')
-plt.ylabel('Membrane Potential (mV)')
-plt.title('NEURON: Hodgkin-Huxley Action Potential Response')
-plt.legend()
-plt.tight_layout()
-plt.show()
+# --- Run ---
+h.finitialize(-65)
+h.continuerun(80)
+for name, v in zip(places, volts):
+    print(f"{name:<18} peak {v.max():6.1f} mV")
+
+# --- Keep it: `lab show last --report` opens it, `lab results` lists it ---
+print(f"Saved in {neurolab.save(time, volts[0], title='Soma with a dendrite (NEURON)').folder}")

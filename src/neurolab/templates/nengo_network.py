@@ -1,50 +1,38 @@
 #!/usr/bin/env python3
-"""Nengo Cognitive Architecture & Neural Representation Template."""
+"""Numbers carried by spikes, in Nengo: one group of neurons holds (x, y), the next one computes their squares.
+
+Run it here, or press g in the NeuroLab dashboard to open it in Nengo GUI.
+"""
 
 import nengo
 import numpy as np
-import matplotlib.pyplot as plt
 
-# Create the top-level Nengo Model
-model = nengo.Network(label="2D Representation & Transformation")
+model = nengo.Network(label="Squares", seed=1)
 
 with model:
-    # 1. Input Stimulus: Sinusoidal wave input
-    stimulus = nengo.Node(lambda t: [np.sin(t * 2 * np.pi * 0.5), np.cos(t * 2 * np.pi * 0.5)])
+    stimulus = nengo.Node(lambda t: [np.sin(np.pi * t), np.cos(np.pi * t)])
 
-    # 2. Ensembles: Populations of spiking neurons representing 2D vectors
-    ensemble_a = nengo.Ensemble(n_neurons=200, dimensions=2, radius=1.5, label="Ensemble_A")
-    ensemble_b = nengo.Ensemble(n_neurons=200, dimensions=2, radius=1.5, label="Ensemble_B")
+    # 200 spiking neurons each, together standing for a point in the plane.
+    a = nengo.Ensemble(n_neurons=200, dimensions=2, radius=1.5, label="point")
+    b = nengo.Ensemble(n_neurons=200, dimensions=2, radius=1.5, label="squares")
 
-    # 3. Connections: Pass vector and apply non-linear transformation
-    nengo.Connection(stimulus, ensemble_a)
-    # Compute element-wise square: f(x, y) = [x^2, y^2]
-    nengo.Connection(ensemble_a, ensemble_b, function=lambda x: [x[0]**2, x[1]**2])
+    nengo.Connection(stimulus, a)
+    # Nengo finds the synapses that make `b` receive the squares of what `a` holds.
+    nengo.Connection(a, b, function=lambda point: point ** 2)
 
-    # 4. Probes: Record representations and spikes
-    p_stim = nengo.Probe(stimulus)
-    p_a = nengo.Probe(ensemble_a, synapse=0.01)
-    p_b = nengo.Probe(ensemble_b, synapse=0.01)
-    p_spikes = nengo.Probe(ensemble_a.neurons)
+    sent = nengo.Probe(stimulus)
+    squares = nengo.Probe(b, synapse=0.03)
+    spikes = nengo.Probe(a.neurons)
 
-# Run with Nengo Simulator if executed directly in terminal
-if __name__ == "__main__":
+if __name__ == "__main__":  # Nengo GUI runs the model by itself
+    import neurolab
+
     with nengo.Simulator(model) as sim:
-        sim.run(3.0)
+        sim.run(2.0)
 
-    # Plot results
-    plt.figure(figsize=(10, 6))
-    plt.subplot(2, 1, 1)
-    plt.plot(sim.trange(), sim.data[p_stim], '--', label=['Input X', 'Input Y'])
-    plt.plot(sim.trange(), sim.data[p_a], label=['Decoded A[0]', 'Decoded A[1]'])
-    plt.title("Nengo: Input vs Decoded Ensemble Representation")
-    plt.legend()
+    settled = sim.trange() > 0.3
+    error = np.sqrt(np.mean((sim.data[squares] - sim.data[sent] ** 2)[settled] ** 2))
+    print(f"Typical error of the computed squares: {error:.3f} (the squares go from 0 to 1)")
 
-    plt.subplot(2, 1, 2)
-    plt.plot(sim.trange(), sim.data[p_b], label=['Decoded B[0] ($X^2$)', 'Decoded B[1] ($Y^2$)'])
-    plt.title("Non-linear Transformation: $f(x, y) = [x^2, y^2]$")
-    plt.xlabel("Time (s)")
-    plt.legend()
-
-    plt.tight_layout()
-    plt.show()
+    # Keep it: `lab show last --report` opens it, `lab results` lists it.
+    print(f"Saved in {neurolab.save(sim, spikes, title='Population code (Nengo)').folder}")

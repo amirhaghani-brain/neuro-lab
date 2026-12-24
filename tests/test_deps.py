@@ -52,8 +52,22 @@ def test_install_hint_maps_known_packages():
     assert install_hint("neuron") == "pip install neuron"
 
 
-def test_install_hint_falls_back_to_module_name():
-    assert install_hint("some_unknown_pkg") == "pip install some_unknown_pkg"
+def test_install_hint_never_guesses_a_package():
+    # A module's name is not always its package's name, and a guess can install a stranger's code.
+    assert "pip install" not in install_hint("some_unknown_pkg")
+
+
+def test_optional_and_neighbouring_imports_are_not_missing(tmp_path: Path):
+    (tmp_path / "helper_abc.py").write_text("", encoding="utf-8")
+    script = tmp_path / "model.py"
+    script.write_text(
+        "import helper_abc\n"
+        "from typing import TYPE_CHECKING\n"
+        "if TYPE_CHECKING:\n    import only_for_types_xyz\n"
+        "try:\n    import nice_to_have_xyz\nexcept ImportError:\n    nice_to_have_xyz = None\n",
+        encoding="utf-8",
+    )
+    assert missing_imports(script) == []
 
 
 def test_format_missing_report_lists_hints_and_extra(tmp_path: Path):
@@ -65,7 +79,7 @@ def test_format_missing_report_lists_hints_and_extra(tmp_path: Path):
 
 def test_format_missing_report_omits_extra_for_non_framework(tmp_path: Path):
     report = format_missing_report(tmp_path / "model.py", ["some_unknown_pkg"])
-    assert "pip install some_unknown_pkg" in report
+    assert "some_unknown_pkg" in report
     assert "neurolab-cli[all]" not in report
 
 
@@ -85,7 +99,7 @@ def test_run_script_skips_when_dependencies_missing(tmp_path: Path, monkeypatch,
     out = capsys.readouterr().out
     assert exit_code == 1
     assert "not installed" in out
-    assert "pip install definitely_not_a_real_module_xyz" in out
+    assert "definitely_not_a_real_module_xyz" in out
     assert not marker.exists()
 
 

@@ -1,180 +1,207 @@
-"""Main Textual application for Neuro-Lab."""
+"""The dashboard."""
 
+from __future__ import annotations
+
+import webbrowser
 from pathlib import Path
-from typing import Optional, Dict, Any
+from time import monotonic
+from typing import Any, Callable, Iterable, Optional
 
-from textual.app import App, ComposeResult
-from textual.containers import Vertical, Horizontal, Grid
-from textual.widgets import Header, Footer, Static, Button
+from rich.table import Table
+from rich.text import Text
+from textual import events
+from textual.app import App, ComposeResult, SuspendNotSupported, SystemCommand
 from textual.binding import Binding
+from textual.containers import VerticalScroll
+from textual.screen import ModalScreen, Screen
+from textual.theme import Theme
+from textual.widgets import Footer, OptionList, Static, TabbedContent, TabPane
 
-from ..core.workspace import TOOLS, resolve_workspace_root, ensure_workspace_dirs
-from ..core.launcher import launch_jupyter, launch_nengo_gui, run_script_interactive, open_in_editor
-from .widgets.ascii_brain import AsciiBrainWidget
-from .widgets.telemetry import TelemetryWidget
-from .widgets.daily_theory import DailyTheoryWidget
-from .widgets.tool_card import ToolCard
-from .screens.action_modal import ToolActionModal
-from .screens.new_file import NewFileModal
-from .screens.file_picker import FilePickerModal
-from .screens.doctor import DoctorModal
+from ..actions import Request, catalogue, checks_for, run_request
+from ..core.workspace import TOOLS, resolve_workspace_root
+from ..engine.runs import Run, save_run
+from ..views.term import ACCENT, soft
+from .background import aside, keep_going, tell
+from .check import CheckPane
+from .files import FilesPane
+from .home import HomePane
+from .live import LivePane
+from .runs import RunsPane
+
+DARK = Theme(name="neurolab", primary="#0ea5a0", secondary="#7c7ff2", accent="#0ea5a0", foreground="#dbe4f0", background="#070c18",
+             surface="#0b1220", panel="#131d30", success="#0ea5a0", warning="#c98a12", error="#e8637a", dark=True,
+             variables={"footer-key-foreground": "#0ea5a0", "border": "#24324a", "block-cursor-background": "#16424d",
+                        "block-cursor-foreground": "#f2f7fb", "block-cursor-text-style": "none",
+                        "block-cursor-blurred-background": "#14243a", "block-cursor-blurred-foreground": "#dbe4f0",
+                        "scrollbar": "#24324a", "scrollbar-background": "#0b1220", "scrollbar-background-hover": "#0b1220",
+                        "scrollbar-background-active": "#0b1220", "scrollbar-hover": "#0ea5a0", "scrollbar-active": "#0ea5a0"})
+LIGHT = Theme(name="neurolab-light", primary="#0d9488", secondary="#4f46e5", accent="#0d9488", foreground="#16202e",
+              background="#f7f9fc", surface="#ffffff", panel="#e9eef5", success="#0d9488", warning="#b7791f", error="#db4c6a", dark=False,
+              variables={"border": "#c9d4e2", "footer-key-foreground": "#0d9488", "block-cursor-background": "#cfeae7",
+                         "block-cursor-foreground": "#16202e", "block-cursor-text-style": "none",
+                         "block-cursor-blurred-background": "#e3ecf3", "block-cursor-blurred-foreground": "#16202e"})
+
+TABS = (("home", "h", "Home"), ("live", "l", "Live neuron"), ("runs", "r", "Runs"), ("files", "f", "Files"), ("check", "c", "Check"))
+
+KEYS = (
+    ("Anywhere", (("h l r f c", "go to a page"), ("b", "the 3D brain, in your browser"), ("1 to 6", "a framework's files"),
+                  ("ctrl+p", "type what you want, such as chattering"), ("q", "leave"))),
+    ("Live neuron", (("space", "touch it"), ("up down", "choose a knob"), ("left right", "turn it, with shift for bigger steps"),
+                     ("m  p  n", "next model, next preset, noise on or off"), ("s", "keep it as a run"), ("x", "start again"))),
+    ("Runs", (("enter", "open the interactive report"), ("m", "compare with another run"), ("a", "repeat: is it still the same?"),
+              ("t", "can I trust it?"), ("x", "write it as a Brian 2 script"))),
+    ("Files", (("enter", "run a script, or open a recording"), ("e", "edit"), ("n", "new file from a working example"),
+               ("t", "fit a neuron to a recording"))),
+)
 
 
-class NeuroLabApp(App):
-    """Neuro-Lab Computational Neuroscience Terminal Workspace."""
-
-    CSS_PATH = "styles.tcss"
-    TITLE = "NEURO-LAB"
-    SUB_TITLE = "Computational Neuroscience Workspace & Toolchain Orchestrator"
-
-    BINDINGS = [
-        Binding("1", "select_tool('jupyter')", "JupyterLab", show=True),
-        Binding("2", "select_tool('brian2')", "Brian 2", show=True),
-        Binding("3", "select_tool('neuron')", "NEURON", show=True),
-        Binding("4", "select_tool('nengo')", "Nengo GUI", show=True),
-        Binding("5", "select_tool('snntorch')", "snnTorch", show=True),
-        Binding("6", "select_tool('neo')", "Neo/Elephant", show=True),
-        Binding("d", "open_doctor", "Doctor", show=True),
-        Binding("r", "refresh_workspace", "Refresh", show=True),
-        Binding("q", "quit", "Quit", show=True),
-    ]
-
-    def __init__(self, workspace_path: Optional[Path] = None, **kwargs):
-        super().__init__(**kwargs)
-        self.workspace = (workspace_path or resolve_workspace_root()).resolve()
-        ensure_workspace_dirs(self.workspace)
+class Help(ModalScreen[None]):
+    BINDINGS = [Binding("escape,q,question_mark,enter", "dismiss(None)", "Close")]
 
     def compose(self) -> ComposeResult:
-        yield Header(show_clock=True)
+        rows = Table.grid(padding=(0, 2))
+        for place, keys in KEYS:
+            rows.add_row(Text(place, style="bold"), "")
+            for key, what in keys:
+                rows.add_row(Text("  " + key, style=ACCENT), Text(what))
+        with VerticalScroll(classes="dialog"):
+            yield Static(rows)
+            yield Static(soft("\nEverything here is also a command: lab --help"))
 
-        with Horizontal(id="main-container"):
-            # Left Panel: 2D Brain + Telemetry + Daily Theory
-            with Vertical(id="left-panel"):
-                yield AsciiBrainWidget(id="brain-widget")
-                yield TelemetryWidget(workspace=self.workspace, id="telemetry-widget")
-                yield DailyTheoryWidget(id="daily-theory-widget")
 
-            # Right Panel: Tool Hub Cards + Action Bar
-            with Vertical(id="right-panel"):
-                yield Static(
-                    " 🔬 [bold cyan]COMPUTATIONAL TOOLCHAINS & WORKSPACE BRIDGES[/bold cyan]\n"
-                    " [dim]Select a framework to scaffold standard templates or manage existing models[/dim]",
-                    id="tool-hub-header"
-                )
+class NeuroLabApp(App[None]):
+    """Neurons, runs, files and checks in one place."""
 
-                with Grid(id="tools-grid"):
-                    tool_keys = [
-                        ("jupyter", "1"),
-                        ("brian2", "2"),
-                        ("neuron", "3"),
-                        ("nengo", "4"),
-                        ("snntorch", "5"),
-                        ("neo", "6"),
-                    ]
-                    for tool_id, key in tool_keys:
-                        yield ToolCard(
-                            tool=TOOLS[tool_id],
-                            key_shortcut=key,
-                            workspace=self.workspace,
-                            classes="tool-card",
-                            id=f"card-{tool_id}"
-                        )
+    CSS_PATH = "styles.tcss"
+    TITLE = "NeuroLab"
+    HORIZONTAL_BREAKPOINTS = [(0, "-narrow"), (100, "-wide")]
+    VERTICAL_BREAKPOINTS = [(0, "-short"), (30, "-tall")]
+    BINDINGS = [
+        *[Binding(key, f"page('{page}')", title, show=False) for page, key, title in TABS],
+        *[Binding(str(k), f"tool('{tool}')", TOOLS[tool].name, show=False) for k, tool in enumerate(TOOLS, 1)],
+        Binding("b", "brain", "3D brain", show=False),
+        Binding("question_mark", "keys", "Keys", key_display="?"),
+        Binding("q", "quit", "Quit"),
+    ]
 
-                with Horizontal(id="bottom-actions"):
-                    yield Button("🩺 Toolchain Doctor [d]", variant="default", id="btn-doctor")
-                    yield Button("🔄 Refresh [r]", variant="default", id="btn-refresh")
-                    yield Button("🚪 Exit [q]", variant="error", id="btn-quit")
+    def __init__(self, workspace_path: Optional[Path] = None, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.touched_at = monotonic()
+        self.workspace = Path(workspace_path or resolve_workspace_root()).resolve()
 
-        yield Footer()
+    @property
+    def calm(self) -> bool:
+        """TEXTUAL_ANIMATIONS=none also stops the brain from turning."""
+        return self.animation_level == "none"
+
+    async def on_event(self, event: events.Event) -> None:
+        if isinstance(event, events.InputEvent):
+            self.touched_at = monotonic()
+        await super().on_event(event)
+
+    def left_alone(self, minutes: float) -> bool:
+        """True when nobody has touched the dashboard for a while, so moving pictures can rest."""
+        return monotonic() - self.touched_at > 60 * minutes
+
+    def compose(self) -> ComposeResult:
+        with TabbedContent(initial="home"):
+            for page, key, title in TABS:
+                at = title.lower().index(key)
+                with TabPane(f"{title[:at]}[u]{title[at]}[/u]{title[at + 1:]}", id=page):
+                    yield {"home": HomePane, "runs": RunsPane, "files": FilesPane}[page](self.workspace) \
+                        if page in ("home", "runs", "files") else {"live": LivePane, "check": CheckPane}[page]()
+        yield Footer(show_command_palette=False)
 
     def on_mount(self) -> None:
-        self.notify(f"Workspace loaded: {self.workspace.name}", title="Neuro-Lab Ready")
+        self.register_theme(DARK)
+        self.register_theme(LIGHT)
+        self.theme = "neurolab"
+        self.query_one("#jobs").focus()
 
-    def on_tool_card_selected(self, message: ToolCard.Selected) -> None:
-        self.action_select_tool(message.tool_id)
+    # -- moving around -------------------------------------------------------------
 
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button.id == "btn-doctor":
-            self.action_open_doctor()
-        elif event.button.id == "btn-refresh":
-            self.action_refresh_workspace()
-        elif event.button.id == "btn-quit":
-            self.exit()
+    def action_page(self, page: str) -> None:
+        self.query_one(TabbedContent).active = page
 
-    def action_open_doctor(self) -> None:
-        self.push_screen(DoctorModal())
+    def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
+        page = event.pane.id
+        # Another terminal may have added files or runs since this page was last seen.
+        if page in ("runs", "files"):
+            event.pane.query_one({"runs": RunsPane, "files": FilesPane}[page]).fill()
+        elif page == "home":
+            self.query_one(HomePane).fill()
+        target = {"live": LivePane, "check": CheckPane}.get(str(page), OptionList)
+        event.pane.query(target).first().focus()
 
-    def action_refresh_workspace(self) -> None:
-        # Refresh all tool cards and telemetry
+    def action_tool(self, tool: str) -> None:
+        self.action_page("files")
+        self.call_after_refresh(self.query_one(FilesPane).go_to, tool)
+
+    def on_home_pane_chosen(self, event: HomePane.Chosen) -> None:
+        self.action_brain() if event.job == "brain" else self.action_page(event.job)
+
+    def action_keys(self) -> None:
+        self.push_screen(Help())
+
+    def get_system_commands(self, screen: Screen) -> Iterable[SystemCommand]:
+        yield SystemCommand("Explore the 3D brain", "Opens in your browser", self.action_brain)
+        for kind in catalogue():
+            for preset in kind.presets:
+                yield SystemCommand(f"Simulate: {preset.name} ({kind.id})", preset.blurb,
+                                    lambda k=kind.id, p=preset.name: self.simulate(Request(k, p)))
+        yield SystemCommand("Light or dark", "Switch the colours", self.action_light)
+        yield SystemCommand("Keys", "What every key does", self.action_keys)
+        yield SystemCommand("Quit", "Leave the dashboard", self.action_quit)
+
+    def action_light(self) -> None:
+        self.theme = "neurolab-light" if self.theme == "neurolab" else "neurolab"
+
+    # -- shared by the pages -------------------------------------------------------
+
+    def say(self, text: str, bad: bool = False) -> None:
+        self.notify(text, severity="warning" if bad else "information", markup=False)
+
+    def outside(self, job: Callable[[], Any]) -> None:
+        """Give the terminal to another program, and take it back afterwards."""
         try:
-            self.query_one("#telemetry-widget", TelemetryWidget).refresh()
-            for tool_id in TOOLS:
-                card = self.query_one(f"#card-{tool_id}", ToolCard)
-                card.refresh()
-            self.notify("Workspace re-scanned.", title="Refreshed")
-        except Exception:
-            pass
-
-    def action_select_tool(self, tool_id: str) -> None:
-        if tool_id not in TOOLS:
-            return
-
-        def handle_action_choice(choice: Optional[str]) -> None:
-            if choice == "new":
-                self.push_screen(NewFileModal(tool_id, self.workspace), self.handle_file_result)
-            elif choice == "existing":
-                self.push_screen(FilePickerModal(tool_id, self.workspace), self.handle_file_result)
-
-        self.push_screen(ToolActionModal(tool_id, self.workspace), handle_action_choice)
-
-    def handle_file_result(self, result: Optional[Dict[str, Any]]) -> None:
-        if not result:
-            return
-
-        tool_id = result["tool_id"]
-        file_path = Path(result["file_path"])
-        mode = result["mode"]
-
-        self.action_refresh_workspace()
-
-        if mode == "jupyter":
-            proc = launch_jupyter(file_path)
-            if proc:
-                self.notify(
-                    f"Opening JupyterLab with {file_path.name}...\nCheck your browser window.",
-                    title="🪐 JupyterLab Launched",
-                    timeout=6.0
-                )
-            else:
-                self.notify(
-                    "JupyterLab not found. Install with `pip install jupyterlab`",
-                    title="[-] Launch Failed",
-                    severity="error"
-                )
-        elif mode == "nengo":
-            proc = launch_nengo_gui(file_path)
-            if proc:
-                self.notify(
-                    f"Starting Nengo GUI on http://localhost:8080 for {file_path.name}...",
-                    title="🧠 Nengo GUI Launched",
-                    timeout=6.0
-                )
-            else:
-                self.notify(
-                    "Nengo GUI not found. Install with `pip install nengo-gui`",
-                    title="[-] Launch Failed",
-                    severity="error"
-                )
-        elif mode == "run":
             with self.suspend():
-                run_script_interactive(file_path)
-            self.action_refresh_workspace()
-        elif mode == "edit":
-            with self.suspend():
-                open_in_editor(file_path)
-            self.action_refresh_workspace()
-        elif mode == "none":
-            self.notify(
-                f"File created: {file_path.relative_to(self.workspace) if file_path.is_relative_to(self.workspace) else file_path}",
-                title="✨ Template Scaffolding Complete"
-            )
+                job()
+        except SuspendNotSupported:
+            self.say("This terminal cannot hand over to another program. Use the lab command instead.", True)
+
+    def show_file(self, page: Path) -> None:
+        try:
+            opened = webbrowser.open(page.resolve().as_uri())
+        except webbrowser.Error:
+            opened = False
+        self.say(f"Opening {page.parent.name} in your browser" if opened else f"No browser could be opened. The page is {page}", not opened)
+
+    def saved(self, run: Run, report: bool = False) -> None:
+        """A page finished something worth keeping: show it."""
+        self.query_one(RunsPane).fill(run.folder)
+        self.action_page("runs")
+        if report:
+            self.show_file(run.report)
+
+    def on_live_pane_keep(self, event: LivePane.Keep) -> None:
+        self.simulate(event.ask)
+
+    @aside("work", replace=False)
+    def simulate(self, ask: Request) -> None:
+        tell(self, self.say, f"Simulating {ask.preset or ask.model}")
+        try:
+            rec = run_request(ask, progress=keep_going)
+            run = save_run(rec, self.workspace / "results", checks=checks_for(rec) if ask.model in ("lif", "izhikevich", "adex") else None)
+        except (ValueError, KeyError, FloatingPointError, OSError) as error:
+            tell(self, self.say, str(error.args[0] if error.args else error), True)
+            return
+        tell(self, self.saved, run)
+
+    @aside("brain")
+    def action_brain(self) -> None:
+        from ..views.brain_page import write_brain
+
+        page = self.workspace / "results" / "living-brain.html"
+        page.parent.mkdir(parents=True, exist_ok=True)
+        write_brain(page)
+        tell(self, self.show_file, page)

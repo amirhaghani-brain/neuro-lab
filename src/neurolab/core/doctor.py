@@ -1,36 +1,37 @@
-"""Environment and toolchain diagnostic engine."""
+"""Environment and toolchain diagnostic engine.
 
-import contextlib
-import os
+The normal check reads installed versions without importing anything, so it is
+instant and cannot be upset by a broken package. ``deep`` starts each package
+in a process of its own, which finds the ones that are installed but broken.
+"""
+
+import importlib.metadata
+import importlib.util
 import shutil
-import sys
 import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import List, Optional
+from functools import lru_cache
+from typing import List, Optional, Tuple
 
-if "MPLCONFIGDIR" not in os.environ:
-    os.environ["MPLCONFIGDIR"] = "/tmp/matplotlib"
+SCIENCE = [
+    ("numpy", "numpy", "NumPy", "The engine is built on it"),
+    ("scipy", "scipy", "SciPy", "Reads MATLAB files; used by most frameworks"),
+    ("matplotlib", "matplotlib", "Matplotlib", "Plots in the templates"),
+    ("sympy", "sympy", "SymPy", "Equations in Brian 2"),
+]
 
-
-@contextlib.contextmanager
-def _suppress_c_output():
-    """Suppress C-level and library-level noise during framework probing."""
-    try:
-        null_fd = os.open(os.devnull, os.O_WRONLY)
-        old_stdout = os.dup(1)
-        old_stderr = os.dup(2)
-        try:
-            os.dup2(null_fd, 1)
-            os.dup2(null_fd, 2)
-            yield
-        finally:
-            os.dup2(old_stdout, 1)
-            os.dup2(old_stderr, 2)
-            os.close(old_stdout)
-            os.close(old_stderr)
-            os.close(null_fd)
-    except Exception:
-        yield
+FRAMEWORKS = [
+    ("brian2", "brian2", "Brian 2", "ODE spiking neural networks and biophysics"),
+    ("neuron", "neuron", "NEURON", "Multicompartment 3D cable simulation"),
+    ("nengo", "nengo", "Nengo", "Neural Engineering Framework cognitive models"),
+    ("nengo_gui", "nengo-gui", "Nengo GUI", "Browser-based interactive architecture builder"),
+    ("snntorch", "snntorch", "snnTorch", "PyTorch-based spiking neural network training"),
+    ("neo", "neo", "Neo", "Electrophysiology file formats, such as ABF"),
+    ("elephant", "elephant", "Elephant", "Spike-train and LFP analysis"),
+    ("jupyterlab", "jupyterlab", "JupyterLab", "Interactive computational notebooks"),
+]
 
 
 @dataclass
@@ -42,119 +43,106 @@ class DiagnosticCheck:
     details: str
 
 
-def run_diagnostics() -> List[DiagnosticCheck]:
-    checks = []
+def installed_version(module: str, package: str) -> Optional[str]:
+    """The version of a package, or None. Never imports it."""
+    try:
+        if importlib.util.find_spec(module) is None:
+            return None
+    except (ImportError, ValueError):
+        return None
+    try:
+        return importlib.metadata.version(package)
+    except importlib.metadata.PackageNotFoundError:
+        return "installed"
 
-    # 1. Python Environment
+
+@lru_cache(maxsize=1)
+def gpu_name() -> Optional[str]:
+    """The NVIDIA GPU, asked from its driver. Importing torch would take seconds."""
+    tool = shutil.which("nvidia-smi")
+    if not tool:
+        return None
+    try:
+        done = subprocess.run([tool, "--query-gpu=name", "--format=csv,noheader"],
+                              capture_output=True, text=True, timeout=4)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    names = [line.strip() for line in done.stdout.splitlines() if line.strip()]
+    return names[0] if done.returncode == 0 and names else None
+
+
+def compute_status() -> Tuple[bool, str]:
+    """Whether PyTorch can use a GPU, and a sentence about it."""
+    version = installed_version("torch", "torch")
+    gpu = gpu_name()
+    if version is None:
+        return False, "PyTorch is not installed. snnTorch needs it"
+    if not gpu:
+        return False, "Runs on the CPU. No NVIDIA graphics card was found"
+    if version.endswith("+cpu"):
+        return False, f"{gpu} found, but this PyTorch is built for the CPU only"
+    return True, f"{gpu} is available"
+
+
+def _starts(module: str) -> Optional[str]:
+    """Import a module in its own process. Returns the error, or None."""
+    try:
+        done = subprocess.run([sys.executable, "-I", "-c", f"import {module}"], capture_output=True, text=True,
+                              timeout=120)
+    except subprocess.TimeoutExpired:
+        return "did not finish importing within two minutes"
+    except OSError as error:
+        return str(error)
+    if done.returncode == 0:
+        return None
+    lines = [line for line in done.stderr.strip().splitlines() if line.strip()]
+    return lines[-1][:300] if lines else f"stopped with exit code {done.returncode}"
+
+
+def run_diagnostics(deep: bool = False) -> List[DiagnosticCheck]:
+    checks: List[DiagnosticCheck] = []
+
     is_venv = sys.prefix != sys.base_prefix
-    py_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
     checks.append(DiagnosticCheck(
         name="Python Runtime",
         category="Environment",
-        status="OK" if sys.version_info >= (3, 10) else "WARN",
-        version=py_ver,
-        details=f"Executable: {sys.executable} (Virtualenv: {'Active' if is_venv else 'Inactive'})"
+        status="OK" if sys.version_info >= (3, 10) else "FAIL",
+        version=".".join(map(str, sys.version_info[:3])),
+        details=f"{sys.executable} ({'virtual environment' if is_venv else 'system Python'})",
     ))
 
-    # 2. C / C++ Compilers (for Brian2 / NEURON nrnivmodl)
-    cc_path = shutil.which("gcc") or shutil.which("clang") or shutil.which("cc")
-    if cc_path:
-        checks.append(DiagnosticCheck(
-            name="C/C++ Compiler",
-            category="System Toolchain",
-            status="OK",
-            version=cc_path,
-            details="Ready for Brian2 Cython/C++ codegen and NEURON nrnivmodl compilation"
-        ))
-    else:
-        checks.append(DiagnosticCheck(
-            name="C/C++ Compiler",
-            category="System Toolchain",
-            status="WARN",
-            version=None,
-            details="No gcc/clang found in PATH. Native compilation will fall back to numpy"
-        ))
+    cc_path = next((p for p in map(shutil.which, ("gcc", "clang", "cc")) if p), None)
+    checks.append(DiagnosticCheck(
+        name="C/C++ Compiler",
+        category="System Toolchain",
+        status="OK" if cc_path else "WARN",
+        version=cc_path,
+        details="Ready for Brian 2 code generation and NEURON .mod files" if cc_path else
+                "No gcc or clang found. NEURON .mod files cannot be compiled, and Brian 2 runs slower",
+    ))
 
-    # 3. Scientific Python Ecosystem
-    for pkg_name, label in [
-        ("numpy", "NumPy"),
-        ("scipy", "SciPy"),
-        ("matplotlib", "Matplotlib"),
-        ("sympy", "SymPy"),
-    ]:
-        try:
-            with _suppress_c_output():
-                mod = __import__(pkg_name)
-            ver = getattr(mod, "__version__", "Available")
-            checks.append(DiagnosticCheck(
-                name=label,
-                category="Core Scientific Stack",
-                status="OK",
-                version=ver,
-                details=f"Core library available"
-            ))
-        except ImportError:
-            checks.append(DiagnosticCheck(
-                name=label,
-                category="Core Scientific Stack",
-                status="FAIL",
-                version=None,
-                details=f"Missing. Run `pip install {pkg_name}`"
-            ))
+    listed = [(row, "Core Scientific Stack") for row in SCIENCE] + [(row, "Neuroscience Toolchain") for row in FRAMEWORKS]
+    versions = [installed_version(module, package) for (module, package, _, _), _ in listed]
+    errors: List[Optional[str]] = [None] * len(listed)
+    if deep:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            errors = list(pool.map(lambda pair: _starts(pair[0][0][0]) if pair[1] else None, zip(listed, versions)))
+    for ((module, package, label, purpose), category), version, error in zip(listed, versions, errors):
+        if version is None:
+            status = "FAIL" if module == "numpy" else "WARN"
+            details = f"Not installed ({purpose}). Install with `pip install {package}`"
+        elif error:
+            status, details = "FAIL", f"Installed, but does not start: {error}"
+        else:
+            status, details = "OK", purpose
+        checks.append(DiagnosticCheck(label, category, status, version, details))
 
-    # 4. Computational Neuroscience Frameworks
-    neuro_packages = [
-        ("brian2", "Brian 2", "ODE spiking neural networks and biophysics"),
-        ("neuron", "NEURON", "Multicompartment 3D cable simulation"),
-        ("nengo", "Nengo", "Neural Engineering Framework cognitive models"),
-        ("nengo_gui", "Nengo GUI", "Browser-based interactive architecture builder"),
-        ("snntorch", "snnTorch", "PyTorch-based spiking neural network training"),
-        ("neo", "Neo", "Electrophysiology multi-format data structures"),
-        ("elephant", "Elephant", "Cellular spike-train and LFP analysis"),
-        ("jupyterlab", "JupyterLab", "Interactive computational notebook environment"),
-    ]
-
-    for pkg_name, label, desc in neuro_packages:
-        try:
-            with _suppress_c_output():
-                mod = __import__(pkg_name)
-            ver = getattr(mod, "__version__", "Available")
-            checks.append(DiagnosticCheck(
-                name=label,
-                category="Neuroscience Toolchain",
-                status="OK",
-                version=ver,
-                details=desc
-            ))
-        except ImportError:
-            checks.append(DiagnosticCheck(
-                name=label,
-                category="Neuroscience Toolchain",
-                status="WARN",
-                version=None,
-                details=f"Not installed ({desc}). Install with `pip install {pkg_name}`"
-            ))
-
-    # 5. Hardware Acceleration (CUDA / PyTorch)
-    try:
-        with _suppress_c_output():
-            import torch
-        cuda_ok = torch.cuda.is_available()
-        cuda_dev = torch.cuda.get_device_name(0) if cuda_ok else "None"
-        checks.append(DiagnosticCheck(
-            name="PyTorch & CUDA",
-            category="Acceleration",
-            status="OK" if cuda_ok else "WARN",
-            version=f"PyTorch {torch.__version__}",
-            details=f"CUDA Acceleration: {'Enabled (' + cuda_dev + ')' if cuda_ok else 'CPU Mode only'}"
-        ))
-    except ImportError:
-        checks.append(DiagnosticCheck(
-            name="PyTorch & CUDA",
-            category="Acceleration",
-            status="WARN",
-            version=None,
-            details="PyTorch not installed. Needed for snnTorch and GPU acceleration"
-        ))
-
+    torch_version = installed_version("torch", "torch")
+    checks.append(DiagnosticCheck(
+        name="PyTorch & CUDA",
+        category="Acceleration",
+        status="OK" if torch_version else "WARN",  # running on the CPU is not a fault
+        version=torch_version,
+        details=compute_status()[1],
+    ))
     return checks

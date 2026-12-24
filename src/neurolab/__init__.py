@@ -1,3 +1,20 @@
-"""Neuro-Lab: Terminal-native workspace and toolchain orchestrator for computational neuroscience."""
+"""NeuroLab: simulate, record, fit and check neurons from the terminal."""
 
-__version__ = "0.1.7"
+from typing import Any
+
+__version__ = "0.3.0"
+
+_API = ("Recording", "Run", "Stimulus", "Trace", "open_recording", "recording", "save", "simulate")
+
+
+def __getattr__(name: str) -> Any:
+    # Loaded on first use, so that `lab --help` does not wait for numpy.
+    if name in _API:
+        from . import api
+
+        return getattr(api, name)
+    raise AttributeError(f"module 'neurolab' has no attribute '{name}'")
+
+
+def __dir__() -> list:
+    return sorted([*globals(), *_API])

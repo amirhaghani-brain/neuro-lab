@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/wordmark.png" alt="NeuroLab — Next-Gen Computational Neuroscience" width="600">
+  <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/wordmark.png" alt="NeuroLab" width="600">
 </p>
 
 <p align="center">
-  <b>A terminal-native workspace for computational neuroscience.</b><br>
-  Brian 2, NEURON, Nengo, snnTorch and Neo/Elephant — behind one command.
+  <b>Simulate neurons, open recordings, fit models to them, and know whether to trust the result.</b><br>
+  In the terminal, on your own computer, next to Brian 2, NEURON, Nengo, snnTorch and Neo.
 </p>
 
 <p align="center">
@@ -15,12 +15,9 @@
   <a href="https://hub.xerj.org/contributors/amirhaghani-brain"><img src="https://hub.xerj.org/contributors/amirhaghani-brain/badge.svg" alt="XERJ Corpus Hub contributor"></a>
 </p>
 
----
-
-NeuroLab turns a folder of simulation scripts into a research workspace. It
-scaffolds models from standard templates, launches the right framework, tracks
-what is installed, and tells you exactly which package is missing **before**
-your simulation dies mid-run.
+<p align="center">
+  <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/dashboard.png" alt="The dashboard: a turning anatomical brain on the left, your jobs and last runs on the right" width="860">
+</p>
 
 ## Install
 
@@ -28,120 +25,192 @@ your simulation dies mid-run.
 pip install neurolab-cli
 ```
 
-Then, from any project folder:
+Linux, Python 3.10 or newer. Nothing else is needed for the commands below. The
+other simulators are optional: `pip install "neurolab-cli[all]"` adds them.
+
+## Five minutes
 
 ```bash
-neurolab        # or simply: lab
+lab example                        # make a recording to try things with
+lab open data/example-cell.csv     # what is in it, and is it clean?
+lab fit data/example-cell.csv      # find the model neuron that behaves like it
+lab show last --report             # the interactive report, in your browser
+lab                                # the dashboard
 ```
 
-Want the whole neuroscience stack at once, instead of per-framework installs?
+## What it does
+
+### Open a recording and understand it
 
 ```bash
-pip install "neurolab-cli[all]"
+lab open cell1.abf
 ```
 
-> Linux with Python 3.10+. NEURON's `.mod` compilation also needs `gcc`/`clang`
-> — `neurolab doctor` will tell you if anything is missing.
+CSV, NumPy, MATLAB, and every format [Neo](https://neo.readthedocs.io) reads,
+such as ABF, NWB, Spike2, Blackrock and Plexon. You get the plot, a sentence
+about how each neuron fires, and a check of the recording itself: clipping,
+drift, too few spikes, more than one neuron in a unit. When NeuroLab had to
+guess a unit or a threshold, it says what it guessed.
 
-## Quick start
+### Fit a neuron to your own data
 
 ```bash
-neurolab new brian2 cortex_sim.py   # scaffold a model from a template
-neurolab run models/cortex_sim.py   # run it
-neurolab doctor                     # check compilers, CUDA and frameworks
+lab fit cell1.abf --model adex
 ```
 
-On a real terminal, `neurolab` opens a full-screen dashboard: pick a toolchain,
-browse files, run models and read today's biophysics note without leaving the
-TUI. When output is piped (CI, scripts, redirection) it falls back to the
-scriptable prompt shell instead — or ask for it explicitly with
-`neurolab shell`.
+The last 30% of the recording is kept back and used as an exam, so the score
+says how the model does on data it has never seen. The answer ends with the
+command that simulates your fitted neuron. With spike times alone, many neurons
+can explain the data, and NeuroLab tells you that instead of hiding it.
 
-## Toolchains
+<p align="center">
+  <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/report.png" alt="A report: the recorded voltage and the fitted model on top of each other" width="760">
+</p>
 
-| Key | Toolchain | Folder | What it gives you |
+### Simulate in one line
+
+```bash
+lab sim izhikevich chattering
+lab sim adex adapting --sweep I=200:900:8        # a whole f-I curve
+lab sim hh --stimulus ramp -p I=30
+lab sim network slow-waves                       # 2,500 connected neurons
+lab sim brain rest --silence "left precentral"   # 76 regions
+```
+
+| Model | What it is | From |
+| :--- | :--- | :--- |
+| `lif` | Leaky integrate-and-fire | |
+| `izhikevich` | Two equations, most cortical firing patterns | Izhikevich 2003 |
+| `adex` | Adaptive exponential, with measurable parameters | Brette & Gerstner 2005 |
+| `hh` | Hodgkin-Huxley | Hodgkin & Huxley 1952 |
+| `network` | Balanced excitatory and inhibitory network | Brunel 2000 |
+| `brain` | 76 regions, each a neural mass | Jansen & Rit 1995 |
+
+`lab models adex` shows every parameter, its unit and what it means.
+
+### Know whether to trust it
+
+```bash
+lab check         # the engine against exact solutions and published results
+lab check last    # does this run survive a finer time step and other random seeds?
+```
+
+Single `lif`, `izhikevich` and `adex` neurons are checked every time you simulate
+them. A time step that is too coarse quietly gives wrong spikes, and this catches
+it.
+
+### Repeat and compare
+
+```bash
+lab results
+lab repeat 3                  # the same, down to the last digit?
+lab repeat 3 -p I=350         # one thing changed
+lab compare 1 2               # two runs, or a run and a recording
+lab export last model.py      # the same neuron, written for Brian 2
+```
+
+Every run keeps its settings, its data and the command that made it, in a plain
+folder under `results/`.
+
+It works across simulators. Add two lines to a Brian 2, NEURON, Nengo, snnTorch
+or Neo script, and its result joins the same list:
+
+```python
+import neurolab
+neurolab.save(spike_monitor, voltage_monitor, title="My network")
+```
+
+## The dashboard
+
+`lab` opens it. Everything in it is also a command.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/live-neuron.png" alt="The live neuron: its voltage, its knobs, and voltage against its slow variable" width="860">
+</p>
+
+On the live page a neuron runs while you turn its knobs. Press space to touch it,
+`m` for another model, `n` for noise, and `s` to keep what you see as a run.
+`?` lists every key. It works from 80 x 24 up, in dark and light terminals.
+
+## A brain to learn from
+
+```bash
+lab brain
+```
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/brain.jpg" alt="The 3D brain in the browser, coloured by simulated activity" width="860">
+</p>
+
+One web page that works without the internet. Click a region to read what it
+does, stimulate it or switch it off. Put the brain to sleep, or start a seizure
+and then cut the link between the halves.
+
+**What is real:** the anatomy (the ICBM 152 average brain with CerebrA regions)
+and the equations of each region (Jansen & Rit).
+**What is a sketch:** the wiring, which follows well-known pathways and
+distances and was not measured in anyone. For research, give your own matrix:
+`lab brain --wiring my.csv`. It is not a medical tool.
+
+## Your scripts and frameworks
+
+```bash
+lab new brian2 cortex.py      # start from a working example
+lab run models/cortex.py      # run it; says what to install if something is missing
+lab doctor                    # what is installed, and does it start?
+```
+
+| Key | Framework | Folder | The example |
 | :-: | :--- | :--- | :--- |
-| `1` | **JupyterLab** | `notebooks/` | Interactive computational notebooks |
-| `2` | **Brian 2** | `models/` | ODE-based spiking neurons and networks |
-| `3` | **NEURON** | `models/` | Multicompartment cable models, `.mod` compilation |
-| `4` | **Nengo** | `models/` | Neural Engineering Framework models and GUI |
-| `5` | **snnTorch** | `models/` | Surrogate-gradient deep spiking networks |
-| `6` | **Neo / Elephant** | `analysis/` | Electrophysiology I/O, spike-train statistics |
+| `1` | JupyterLab | `notebooks/` | A neuron from scratch, checked against the exact answer |
+| `2` | Brian 2 | `models/` | A balanced network of 1,000 neurons |
+| `3` | NEURON | `models/` | A cell body with a dendrite |
+| `4` | Nengo | `models/` | One group of neurons holds two numbers, the next squares them |
+| `5` | snnTorch | `models/` | A spiking classifier that learns |
+| `6` | Neo and Elephant | `analysis/` | Spike train statistics over trials |
 
-Models sharing `models/` are attributed to the framework they actually import,
-so `neurolab list` never reports one script under every toolchain.
+## With an AI assistant
 
-## Commands
+`lab mcp` lets an assistant that speaks the
+[Model Context Protocol](https://modelcontextprotocol.io) use the same engine,
+so it measures and simulates instead of guessing. For Claude Code:
 
-| Command | What it does |
-| :--- | :--- |
-| `neurolab` · `lab` | Full-screen TUI dashboard |
-| `neurolab shell` | Classic prompt shell (`neurolab > `) with shortcuts |
-| `neurolab new <tool> [name]` | Scaffold a model from a standard template |
-| `neurolab run <file>` | Run a simulation, with a pre-flight import check |
-| `neurolab list` | List workspace models and notebooks |
-| `neurolab find` | Fuzzy-find any file in the workspace |
-| `neurolab editor [file]` | Open LazyVim/Neovim on the workspace or a file |
-| `neurolab projects` | Switch between workspaces, or scaffold a new one |
-| `neurolab doctor` | Full toolchain and environment diagnostics |
-
-Every command works on the current directory; pass `-w <path>` to target
-another workspace.
-
-**In the classic shell**, single keys do the work: `1`–`6` open toolchains,
-`r` runs, `n` scaffolds, `f` finds, `p` switches project, `d` diagnoses,
-`t` prints today's principle, `q` quits.
-
-## Workspace layout
-
-```
-my-lab/
-├── models/         # Brian 2, NEURON, Nengo, snnTorch scripts
-├── notebooks/      # JupyterLab experiments (.ipynb)
-├── analysis/       # Neo / Elephant pipelines
-├── data/           # Recordings, spike trains, stimuli
-└── results/        # Figures, rasters, traces, metrics
+```bash
+claude mcp add neurolab -- lab -w /path/to/your/project mcp
 ```
 
-## Missing dependencies, handled
+Every answer names the command that repeats it, so you can check it yourself.
 
-`neurolab run` reads the script's imports first, so a missing framework is a
-one-line fix instead of a traceback:
+## Privacy
 
-```
-[!] basal_ganglia.py needs packages that are not installed:
-      - nengo  ->  pip install nengo
-
-    Install the whole neuroscience stack with:  pip install "neurolab-cli[all]"
-```
-
-Piped runs skip and exit non-zero, so scripts and CI fail fast.
-
----
+NeuroLab has no account and no telemetry, and sends nothing anywhere. Reports are
+single files that open offline.
 
 <details>
-<summary><b>Diagnostics: what <code>doctor</code> checks</b></summary>
+<summary><b>All commands</b></summary>
 
 <br>
 
-```
-=== [ Toolchain Diagnostics ] ===
+| Command | What it does |
+| :--- | :--- |
+| `lab` | The dashboard |
+| `lab sim` · `lab models` | Simulate; list models, presets and parameters |
+| `lab open` · `lab fit` · `lab example` | Recordings: look, fit a neuron, make one to try |
+| `lab check` | Test the engine, a run or a recording |
+| `lab results` · `show` · `repeat` · `compare` · `export` | Saved runs |
+| `lab brain` | The 3D brain in the browser |
+| `lab new` · `run` · `list` · `find` · `editor` | Scripts and notebooks |
+| `lab projects` · `lab doctor` | Switch project; see what is installed |
+| `lab shell` | The classic prompt |
+| `lab mcp` | For AI assistants |
 
-  Status    Component         Category          Version         Details
-  [PASS]    Python Runtime    Environment       3.14.7          Virtualenv: Active
-  [PASS]    C/C++ Compiler    System            /usr/bin/gcc    Ready for codegen & nrnivmodl
-  [PASS]    CUDA              System            12.4            GPU acceleration available
-  [PASS]    Brian 2           Neuroscience      2.10.1          ODE spiking dynamics
-  [PASS]    NEURON            Neuroscience      9.0.2           Multicompartment 3D cable
-  [PASS]    Nengo             Neuroscience      4.1.0           Neural Engineering Framework
-  [PASS]    snnTorch          Neuroscience      0.9.4           Surrogate-gradient SNNs
-  [PASS]    Neo / Elephant    Neuroscience      0.14.5 / 1.2.1  Electrophysiology I/O & metrics
-```
+`neurolab` is the long name of `lab`. Commands work on the project you are in;
+`-w <folder>` picks another. Most take `--json`, for scripts.
 
 </details>
 
 <details>
-<summary><b>Development</b></summary>
+<summary><b>Development and releases</b></summary>
 
 <br>
 
@@ -150,41 +219,21 @@ git clone https://github.com/amirhaghani-brain/neuro-lab.git
 cd neuro-lab
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-
-pytest    # 57 tests: workspace, templates, doctor, deps, CLI, TUI
+pytest
 ```
 
-CI runs the suite on Python 3.10–3.13 for every push and pull request.
+The tests compare the engine with exact solutions and, when they are installed,
+with Brian 2 and Neo. They pass without any framework too.
+
+The version lives in `src/neurolab/__init__.py`. Change it, add a
+`CHANGELOG.md` entry, and push a tag such as `v0.3.0`. The release workflow
+builds the package, creates the GitHub release and publishes to PyPI without
+stored passwords.
 
 </details>
-
-<details>
-<summary><b>Releasing</b></summary>
-
-<br>
-
-The version lives in one place, `src/neurolab/__init__.py`; `pyproject.toml`
-reads it dynamically. Bump it, add a `CHANGELOG.md` entry, then tag:
-
-```bash
-git commit -am "release: v0.1.8"
-git tag -a v0.1.8 -m "v0.1.8"
-git push origin main v0.1.8
-```
-
-The `Release` workflow verifies the tag against `__version__`, builds and
-smoke-tests the wheel, creates the GitHub Release, and publishes to PyPI via
-OIDC trusted publishing — no tokens stored.
-
-</details>
-
----
-
-## Contributing
-
-Issues and pull requests are welcome — from neuroscientists, biophysicists and
-scientific Python developers alike. Fork, branch, `pytest`, open a PR.
 
 ## License
 
-MIT — see [LICENSE](https://github.com/amirhaghani-brain/neuro-lab/blob/main/LICENSE).
+MIT, see [LICENSE](https://github.com/amirhaghani-brain/neuro-lab/blob/main/LICENSE).
+The brain's anatomy has its own terms and authors:
+[SOURCES.md](https://github.com/amirhaghani-brain/neuro-lab/blob/main/src/neurolab/data/SOURCES.md).

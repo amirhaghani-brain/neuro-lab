@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NeuroLab living brain</title>
+<meta name="claude:search" content="An interactive 3D human brain that runs a live simulation. Pick a state such as eyes closed, deep sleep or seizure, click a region to read what it does, stimulate it, switch it off, or cut the link between the halves, and watch the brain waves change. Dark full-screen page with a turning brain, controls and wave traces.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:dark;--bg:#060a14;--panel:#0b1220;--rule:#1c2740;--ink:#e8eef7;--soft:#9fb0c8;--teal:#2dd4bf;--cyan:#22d3ee;--violet:#8b8df5;--rose:#fb7f95}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;display:grid;grid-template:auto minmax(0,1fr) auto/264px minmax(0,1fr) 316px;grid-template-areas:"head head head" "left view right" "left waves right";overflow:hidden}
+header{grid-area:head;display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid var(--rule)}header strong{font-size:16px;font-weight:650}header strong b{color:var(--cyan)}header span{color:var(--soft)}header nav{margin-left:auto;display:flex;gap:8px}
+h1{font-size:15px;font-weight:450;margin:0;color:var(--soft)}h2{font-size:14px;font-weight:600;margin:0 0 8px}h3{font-size:19px;line-height:1.25;font-weight:650;margin:0}
+aside{padding:16px 16px 20px;overflow-y:auto;background:var(--panel)}#left{grid-area:left;border-right:1px solid var(--rule)}#right{grid-area:right;border-left:1px solid var(--rule)}
+aside section+section{margin-top:20px;padding-top:18px;border-top:1px solid var(--rule)}
+button{font:inherit;font-size:14px;color:var(--ink);background:#0f1829;border:1px solid var(--rule);border-radius:8px;padding:7px 12px;cursor:pointer;min-height:36px}button:hover{border-color:#3a5078}button:focus-visible,input:focus-visible,select:focus-visible,canvas:focus-visible,summary:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+button[aria-pressed=true]{background:#0d2f38;border-color:#1f8a94;color:#d9fbff}
+.states{display:grid;gap:6px}.states button{text-align:left;padding:8px 12px}.states small{display:none;color:var(--soft);line-height:1.4;margin-top:3px;font-size:13px}.states button[aria-pressed=true] small{display:block;color:#a9d5da}
+.row{display:flex;flex-wrap:wrap;gap:6px}.grow button{flex:1 1 auto}
+label.k{display:grid;grid-template-columns:1fr auto;font-size:14px;margin:10px 0 0;color:var(--soft)}label.k output{color:var(--ink);font-variant-numeric:tabular-nums}label.k input{grid-column:1/-1;width:100%;accent-color:#14a3b0;margin:4px 0 0;height:22px}
+#view{grid-area:view;position:relative;min-height:0}#gl{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}#gl:active{cursor:grabbing}
+#hover{position:absolute;pointer-events:none;background:#e8eef7;color:#0b1220;border-radius:7px;padding:4px 9px;font-size:13px;opacity:0;transform:translate(14px,-120%);white-space:nowrap}
+#cams{position:absolute;left:14px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px}#cams button{background:rgba(11,18,32,.82);min-height:32px;padding:4px 11px;font-size:13px}
+#key{position:absolute;right:16px;bottom:14px;font-size:13px;color:var(--soft);text-align:right}#key i{display:block;width:150px;height:7px;border-radius:4px;margin:5px 0 3px auto;background:linear-gradient(90deg,#7d80f7,#26314d 50%,#2ff0d5)}
+#say{position:absolute;left:16px;top:14px;right:16px;max-width:460px;pointer-events:none}#say b{display:block;font-size:22px;line-height:1.2;font-weight:650;letter-spacing:-.01em}#say span{color:var(--soft)}
+#waves{grid-area:waves;border-top:1px solid var(--rule);padding:8px 14px 8px;background:var(--panel)}#waves canvas{width:100%;height:150px;display:block}
+.meta{color:var(--soft);font-size:14px;margin:2px 0 10px}#role{margin:0 0 12px}.facts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px}.facts div b{display:block;font-size:20px;font-weight:640}.facts div{color:var(--soft);font-size:13px}
+#trace{width:100%;height:84px;display:block;margin:0 0 12px;border-radius:8px;background:#070d19}
+ul{list-style:none;margin:0;padding:0}#links button{width:100%;text-align:left;display:flex;justify-content:space-between;gap:8px;border-color:transparent;background:none;padding:4px 6px;min-height:32px}#links button:hover{background:#0f1829}#links span{color:var(--soft);font-size:13px;text-align:right}
+select{font:inherit;font-size:15px;width:100%;background:#0f1829;color:var(--ink);border:1px solid var(--rule);border-radius:8px;padding:8px;margin:0 0 12px}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--rule);border-radius:14px;max-width:660px;padding:24px 26px}dialog::backdrop{background:rgba(3,6,14,.7)}dialog p,dialog li{color:#c5d1e3}dialog ul{list-style:disc;padding-left:20px}dialog h2{font-size:20px;margin-bottom:4px}dialog h4{margin:16px 0 2px;font-size:15px}dialog a{color:var(--cyan)}
+#try li{margin:0 0 6px}#try button{width:100%;text-align:left}summary{cursor:pointer;font-size:14px;font-weight:600}
+#oops{position:absolute;inset:0;display:none;place-content:center;text-align:center;padding:24px;color:var(--soft)}
+@media(max-width:1560px){#key{top:16px;bottom:auto}#say{max-width:min(460px,calc(100% - 200px))}}
+@media(max-width:1020px){html,body{height:auto}body{display:flex;flex-direction:column;overflow:auto}header{order:0}#view{order:1;flex:none}#waves{order:2}#left{order:3}#right{order:4}#view{height:min(62vh,560px);height:min(62svh,560px)}header{flex-wrap:wrap}#left,#right{border:0;border-top:1px solid var(--rule)}aside{overflow:visible}h1{display:none}#key i{width:90px}#say b{font-size:19px}#gl{touch-action:pan-y}}
+@media(max-width:700px){#key{display:none}#say{max-width:none}#say span{font-size:14px}}
+@media(min-width:620px) and (max-width:1020px){.states{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="10.5" fill="none" stroke="#1f3a5f" stroke-width="1.6"/><path d="M3 14h5l2-7 4 13 3-9 1.6 3H23" fill="none" stroke="#22d3ee" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg><strong>Neuro<b>Lab</b></strong><h1>Living brain: a simulation you can touch</h1>
+<nav><button id="pause" aria-pressed="false">Pause</button><button id="about">What is real here?</button></nav></header>
+<aside id="left">
+<section><h2>State of the brain</h2><div class="states" id="states"></div></section>
+<section id="trybox"><h2>Try this</h2><ul id="try"></ul></section>
+<section><h2>Whole brain</h2><div class="row grow"><button id="split" aria-pressed="false">Cut the link between halves</button><button id="reset">Start over</button></div></section>
+<section><details><summary>Fine tuning</summary><div id="knobs"></div></details></section>
+</aside>
+<div id="view"><canvas id="gl" tabindex="0" aria-label="3D brain. Drag to turn it, scroll to zoom, click a region to select it."></canvas>
+<div id="say" aria-live="polite"><b></b><span></span></div><div id="hover"></div>
+<div id="cams"></div><div id="key"><span id="speedtext"></span><i></i>below average · above</div>
+<div id="oops"><p>This browser cannot draw 3D graphics (WebGL 2), so the brain is not shown. The simulation and the waves below still run.</p></div></div>
+<div id="waves"><canvas id="strip" aria-label="Average waves of six parts of the brain"></canvas></div>
+<aside id="right">
+<section><select id="pick" aria-label="Choose a region"></select><h3 id="name"></h3><p class="meta" id="where"></p><p id="role"></p>
+<canvas id="trace" aria-label="Activity of the selected region"></canvas>
+<div class="facts"><div><b id="hz">–</b><span id="band">measuring rhythm</span></div><div><b id="size">–</b>wave size</div></div>
+<div class="row grow"><button id="zap">Stimulate</button><button id="off" aria-pressed="false">Switch off</button><button id="hot" aria-pressed="false">Make overexcitable</button></div></section>
+<section><h2>Strongest links</h2><ul id="links"></ul></section>
+<section><div class="row grow"><button id="csv">Save waves (CSV)</button><button id="png">Save picture</button></div><p class="meta" id="saved" style="margin-top:8px"></p></section>
+</aside>
+<dialog id="info"><h2>What is real here?</h2>
+<h4>Real</h4><ul><li>The shape. It is the average brain of 152 adults, measured with MRI (ICBM 152, McGill University).</li><li>The region borders, from the CerebrA atlas, which experts corrected by hand.</li><li>The equations for each region: the Jansen-Rit model of 1995, still used to study brain waves.</li></ul>
+<h4>Simplified</h4><ul><li id="wire">The wiring is a sketch, not a measurement. Close regions, mirror-image regions and regions joined by well-known pathways are linked.</li><li>Each region is one small circuit. A real one holds hundreds of millions of cells.</li><li>Deep regions use the same equations as the cortex, which is a rough stand-in. The cerebellum and brainstem are shown but not simulated.</li><li>Fatigue, chemistry and blood flow are left out, so the seizure starts and stops only when you say so.</li></ul>
+<p>Use it to learn how rhythms arise and spread. Do not use it for medical decisions.</p>
+<h4>Speed and flashing</h4><p>The brain runs in slow motion. At full speed the colours show wave size instead of single waves, so the picture never flashes quickly.</p>
+<h4>Sources</h4><p>Jansen and Rit 1995, <i>Biological Cybernetics</i> 73:357. Fonov et al. 2011, <i>NeuroImage</i> 54:313. Manera et al. 2020, <i>Scientific Data</i> 7:237. ICBM 152 template © 1993–2009 Louis Collins, McConnell Brain Imaging Centre, Montreal Neurological Institute, McGill University. Region descriptions are textbook summaries.</p>
+<form method="dialog"><button>Close</button></form></dialog>
+<script>
+/*__ENGINE__*/
+</script>
+<script type="application/json" id="data">__DATA__</script>
+<script type="text/plain" id="mesh">__MESH__</script>
+<script>
+"use strict";{
+const D=JSON.parse(document.getElementById('data').textContent),R=D.regions,NR=R.length,P=D.model.presets,$=i=>document.getElementById(i);
+const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Object.entries(a))n.startsWith('on')?e.addEventListener(n.slice(2),v):e.setAttribute(n,v);e.append(...k.filter(x=>x!=null));return e};
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(D.own_wiring)$('wire').textContent='The wiring is the matrix you supplied.';
+
+// ---- simulation ----------------------------------------------------------
+const KEEP=8000,ring=new Float32Array(KEEP*NR);            // last eight seconds, one sample per ms
+let sim=new BrainEngine(D.model,7),head=0,filled=0,fresh=KEEP,state=0,paused=false,speed=.25,chosen=R.findIndex(r=>r.id==='pericalcarine-l');
+const mean=new Float32Array(NR),env=new Float32Array(NR),shown=new Float32Array(NR);
+const tick=()=>{sim.advance();const o=head*NR;for(let i=0;i<NR;i++){const v=sim.read(i);ring[o+i]=v;mean[i]+=(v-mean[i])*.0012;env[i]+=(Math.abs(v-mean[i])-env[i])*.004}head=(head+1)%KEEP;filled=Math.min(KEEP,filled+1);fresh++};
+const warm=n=>{for(let k=0;k<n;k++)tick()};
+for(let k=0;k<1500;k++)sim.advance();for(let i=0;i<NR;i++)mean[i]=sim.read(i);warm(4000);
+const past=(i,ago)=>ring[((head-1-ago+2*KEEP)%KEEP)*NR+i];
+// Strongest rhythm of the last four seconds: a plain Fourier scan, 0.5 to 40 Hz.
+function rhythm(get){const n=Math.min(filled,fresh-150,3000),s=5,m=Math.floor(n/s);if(m<130)return null;const x=new Float32Array(m);let a=0;for(let k=0;k<m;k++){x[k]=get(k*s);a+=x[k]}a/=m;for(let k=0;k<m;k++)x[k]=(x[k]-a)*(.5-.5*Math.cos(2*Math.PI*k/m));
+  let best=0,top=0;for(let f=.5;f<=40;f+=.25){const w=2*Math.PI*f*s/1000,c=2*Math.cos(w);let p=0,q=0;for(let k=0;k<m;k++){const t=x[k]+c*p-q;q=p;p=t}const e=p*p+q*q-c*p*q;if(e>top){top=e;best=f}}return best}
+const bandOf=f=>f<4?'delta waves':f<8?'theta waves':f<13?'alpha waves':f<30?'beta waves':'gamma waves';
+
+// ---- shapes --------------------------------------------------------------
+const cv=$('gl'),gl=cv.getContext('webgl2',{antialias:true,alpha:false,preserveDrawingBuffer:true});
+let ready=false,meshes=[],draw=()=>{},pickAt=()=>-1;
+async function shapes(){
+  const raw=Uint8Array.from(atob($('mesh').textContent.trim()),c=>c.charCodeAt(0));$('mesh').remove();
+  const u=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());let at=0;
+  const split=(n,w)=>{const o=w===2?new Uint16Array(n):new Uint32Array(n);for(let b=0;b<w;b++)for(let i=0;i<n;i++)o[i]|=u[at+b*n+i]<<(8*b);at+=n*w;return o};
+  return D.meshes.map(m=>{const n=m.verts,q=split(n*3,2),pos=new Float32Array(n*3);
+    for(let a=0;a<3;a++){let v=0;for(let i=0;i<n;i++){v=(v+q[a*n+i])&65535;pos[i*3+a]=D.low[a]+v/65535*(D.high[a]-D.low[a])}}
+    const tag=u.slice(at,at+n);at+=n;const deep=u.slice(at,at+n);at+=n;const st=split(m.tris*3,4),ix=new Uint32Array(st.length);let next=0;for(let i=0;i<st.length;i++){ix[i]=next-st[i];if(ix[i]===next)next++}
+    const nor=new Float32Array(n*3);for(let i=0;i<ix.length;i+=3){const[a,b,c]=[ix[i]*3,ix[i+1]*3,ix[i+2]*3],ux=pos[b]-pos[a],uy=pos[b+1]-pos[a+1],uz=pos[b+2]-pos[a+2],vx=pos[c]-pos[a],vy=pos[c+1]-pos[a+1],vz=pos[c+2]-pos[a+2],x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;for(const k of[a,b,c]){nor[k]+=x;nor[k+1]+=y;nor[k+2]+=z}}
+    for(let i=0;i<n*3;i+=3){const l=Math.hypot(nor[i],nor[i+1],nor[i+2])||1;nor[i]/=l;nor[i+1]/=l;nor[i+2]/=l}
+    // A triangle belongs to one piece, so pieces can move apart without tearing.
+    const seen=new Map(),buf=[],out=new Uint32Array(ix.length);for(let i=0;i<ix.length;i+=3){const t=[tag[ix[i]],tag[ix[i+1]],tag[ix[i+2]]],piece=t[1]===t[2]?t[1]:t[0];for(let k=0;k<3;k++){const v=ix[i+k],key=v*256+piece;let w=seen.get(key);if(w===undefined){w=buf.length/9;seen.set(key,w);buf.push(pos[v*3],pos[v*3+1],pos[v*3+2],nor[v*3],nor[v*3+1],nor[v*3+2],tag[v],piece,deep[v]/255)}out[i+k]=w}}
+    return{...m,data:new Float32Array(buf),index:out}})}
+
+// ---- drawing -------------------------------------------------------------
+const V={yaw:2.45,pitch:.18,dist:345,spin:!calm,glass:0,burst:0,links:0};let G={glass:0,burst:0,links:0};
+const mul=(a,b)=>{const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)for(let k=0;k<4;k++)o[c*4+r]+=a[k*4+r]*b[c*4+k];return o};
+const mats=()=>{const w=cv.width/cv.height,f=1/Math.tan(.34),n=20,z=1200,reach=w<1?1/w**.7:1,p=new Float32Array([f/w,0,0,0,0,f,0,0,0,0,(z+n)/(n-z),-1,0,0,2*z*n/(n-z),0]),cy=Math.cos(V.yaw),sy=Math.sin(V.yaw),cp=Math.cos(V.pitch),sp=Math.sin(V.pitch);
+  const fw=[-sy*cp,-cy*cp,-sp],rt=[-cy,sy,0],up=[rt[1]*fw[2]-rt[2]*fw[1],rt[2]*fw[0]-rt[0]*fw[2],rt[0]*fw[1]-rt[1]*fw[0]],c=[0,-16,4],d=V.dist*reach*(1+G.burst*.5),eye=c.map((x,i)=>x-fw[i]*d),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  return{eye,vp:mul(p,new Float32Array([rt[0],up[0],-fw[0],0,rt[1],up[1],-fw[1],0,rt[2],up[2],-fw[2],0,-dot(rt,eye),-dot(up,eye),dot(fw,eye),1]))}};
+// Opening the brain swings each half outwards, like a book, and lowers the cerebellum.
+const swing=(q,h)=>{const a=h*G.burst*1.02,c=Math.cos(a),s=Math.sin(a),x=q[0],y=q[1]+16;return[x*c-y*s+h*58*G.burst,x*s+y*c-16,q[2]]};
+const place=i=>R[i].lobe==='Deep'?R[i].at:swing(R[i].at,R[i].side==='L'?-1:1);
+async function start3d(){
+  if(!gl){$('oops').style.display='grid';return}
+  meshes=await shapes();
+  const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,'#version 300 es\nprecision highp float;\n'+s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));return o};
+  const prog=(v,f)=>{const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,v));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));const u={};for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const n=gl.getActiveUniform(p,i).name.replace('[0]','');u[n]=gl.getUniformLocation(p,n)}return{p,u}};
+  const body=prog(`layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec3 t;uniform mat4 m;uniform vec4 st[${NR}];uniform float side,burst,deep;out vec3 N,W;out vec4 S;out float A;flat out int I;
+void main(){int k=int(t.x+.5),q=int(t.y+.5);S=k<${NR}?st[k]:vec4(0.,0.,1.,0.);I=q;A=t.z;N=n;W=p;if(side==0.)W.z-=46.*burst;else if(deep<.5){float a=side*burst*1.02,c=cos(a),s=sin(a);mat2 r=mat2(c,s,-s,c);W.xy=r*(p.xy+vec2(0.,16.))-vec2(0.,16.);W.x+=side*58.*burst;N.xy=r*n.xy;}gl_Position=m*vec4(W,1.);}`,
+`in vec3 N,W;in vec4 S;in float A;flat in int I;uniform vec3 eye;uniform float glass,deep,plain;out vec4 o;
+void main(){vec3 v=normalize(eye-W),n=normalize(N);if(!gl_FrontFacing)n=-n;float f=1.-max(dot(n,v),0.);vec3 r=normalize(cross(vec3(0,0,1),v)),key=normalize(v*.55+vec3(0,0,.75)-r*.45);
+float l=max(dot(n,key),0.),fill=.5+.5*n.z,ao=mix(1.,smoothstep(1.02,.12,A),.86);vec3 tissue=mix(vec3(.40,.46,.60),vec3(.52,.55,.68),fill);if(deep>.5)tissue=vec3(.55,.60,.72);if(plain>.5)tissue=vec3(.26,.31,.42);
+float a=clamp(S.x,-1.,1.);vec3 hue=a>0.?vec3(.10,.95,.82):vec3(.48,.46,1.);float g=pow(abs(a),.85);vec3 c=mix(tissue,hue*.95,g*.82)*(.16+.30*fill+.78*l)*ao;c+=hue*g*(.10+.22*ao);
+c+=vec3(.35,.80,.95)*pow(f,3.2)*.42*(.35+.65*ao);float sp=pow(max(dot(reflect(-key,n),v),0.),38.);c+=sp*.16*ao;
+c=mix(c,vec3(.055,.065,.09)*(.6+l),S.z*(plain>.5?0.:1.)*(I<${NR}?1.:.25));c+=vec3(1.,.36,.46)*S.w*(.10+.55*pow(f,1.6));c+=vec3(.95,1.,1.)*S.y*(.17+.8*pow(f,1.7));
+float al=mix(1.,.05+.62*pow(f,2.1)+.20*g+S.y*.18,glass);o=vec4(pow(c,vec3(.86)),al);}`);
+  const ids=prog(`layout(location=0)in vec3 p;layout(location=2)in vec3 t;uniform mat4 m;uniform float side,burst,deep;flat out int I;void main(){I=int(t.y+.5);vec3 W=p;if(side==0.)W.z-=46.*burst;else if(deep<.5){float a=side*burst*1.02,c=cos(a),s=sin(a);W.xy=mat2(c,s,-s,c)*(p.xy+vec2(0.,16.))-vec2(0.,16.);W.x+=side*58.*burst;}gl_Position=m*vec4(W,1.);}`,`flat in int I;out vec4 o;void main(){o=vec4(float(I)/255.,0.,0.,1.);}`);
+  const wire=prog(`layout(location=0)in vec3 p;layout(location=1)in vec3 q;layout(location=2)in vec4 k;uniform mat4 m;uniform vec2 size;uniform vec4 st[${NR}];uniform float pick;out vec2 U;out float E,Z;
+void main(){vec4 a=m*vec4(p,1.),b=m*vec4(q,1.);vec2 d=(b.xy/b.w-a.xy/a.w)*size;d=length(d)>1e-4?normalize(d):vec2(1,0);int f=int(k.z+.5),g=int(k.w+.5);bool hit=float(f)==pick||float(g)==pick;float w=hit?3.4:1.7;a.xy+=vec2(-d.y,d.x)*k.y*w*a.w/size*2.;U=vec2(k.x,k.y);E=max(st[f].x,0.);Z=(hit?1.:.42)*(1.-max(st[f].z,st[g].z));gl_Position=a;}`,
+`in vec2 U;in float E,Z;uniform float clock;out vec4 o;void main(){float w=fract(U.x-clock);float pulse=smoothstep(.72,1.,w)*(.35+E);vec3 c=mix(vec3(.30,.46,.72),vec3(.45,1.,.95),pulse);o=vec4(c,Z*(.34+pulse*.9)*(1.-U.y*U.y*.5));}`);
+  for(const m of meshes){m.vao=gl.createVertexArray();gl.bindVertexArray(m.vao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,m.data,gl.STATIC_DRAW);for(let i=0;i<3;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12)}gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.index,gl.STATIC_DRAW);m.count=m.index.length;m.data=m.index=null}
+  const wv=gl.createVertexArray(),wb=gl.createBuffer();let wn=0,wkey='';
+  const weave=()=>{const key=G.burst.toFixed(3);if(key===wkey)return;wkey=key;const out=[],SEG=20;for(const[,a,b]of D.tracts){const p=place(a),q=place(b),far=Math.hypot(...p.map((x,i)=>x-q[i])),cross=R[a].side!==R[b].side,mid=p.map((x,i)=>(x+q[i])/2);
+      // Bend inwards, as white matter does: towards the core, or over the ventricles.
+      const core=cross?[0,mid[1]*.75,Math.max(24,mid[2]*.7)]:[mid[0]*.62,mid[1]*.85-3,mid[2]*.8+4],c=mid.map((x,i)=>x+(core[i]-x)*Math.min(1,far/70)),at=t=>p.map((x,i)=>x*(1-t)*(1-t)+2*c[i]*t*(1-t)+q[i]*t*t);
+      for(let s=0;s<SEG;s++){const A=at(s/SEG),B=at((s+1)/SEG),N=at((s+2)/SEG),v=(x,y,t,k)=>[...x,...y,t,k,a,b];out.push(...v(A,B,s/SEG,-1),...v(A,B,s/SEG,1),...v(B,N,(s+1)/SEG,-1),...v(A,B,s/SEG,1),...v(B,N,(s+1)/SEG,1),...v(B,N,(s+1)/SEG,-1))}}
+    gl.bindVertexArray(wv);gl.bindBuffer(gl.ARRAY_BUFFER,wb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(out),gl.DYNAMIC_DRAW);[3,3,4].forEach((n,i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,40,[0,12,24][i])});wn=out.length/10};
+  const fit=()=>{const r=Math.min(devicePixelRatio||1,2),w=Math.round(cv.clientWidth*r),h=Math.round(cv.clientHeight*r);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}};
+  const st=new Float32Array(NR*4);let clock=0;
+  draw=(dt)=>{fit();if(!cv.width||!cv.height)return;for(const k of['glass','burst','links'])G[k]+=(V[k]-G[k])*(calm?1:Math.min(1,dt*6));for(const k of['glass','burst','links'])if(Math.abs(G[k]-V[k])<.002)G[k]=V[k];clock=(clock+dt*(paused?0:.35))%1;
+    const M=mats();for(let i=0;i<NR;i++){st[i*4]=shown[i];st[i*4+1]=i===chosen?1:0;st[i*4+2]=sim.alive[i]?0:1;st[i*4+3]=sim.hot[i]?1:0}
+    gl.viewport(0,0,cv.width,cv.height);gl.clearColor(.0235,.039,.078,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(body.p);gl.uniformMatrix4fv(body.u.m,false,M.vp);gl.uniform3fv(body.u.eye,M.eye);gl.uniform4fv(body.u.st,st);gl.uniform1f(body.u.burst,G.burst);
+    const g=Math.max(G.glass,G.links*.9),pass=(m,glass)=>{gl.uniform1f(body.u.glass,glass);gl.uniform1f(body.u.deep,m.kind==='deep'?1:0);gl.uniform1f(body.u.plain,m.kind==='context'?1:0);gl.uniform1f(body.u.side,m.side==='L'?-1:m.side==='R'?1:0);gl.bindVertexArray(m.vao);gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0)};
+    gl.disable(gl.BLEND);gl.depthMask(true);gl.disable(gl.CULL_FACE);for(const m of meshes)if(m.kind==='deep'||g<.01)pass(m,0);
+    if(g>=.01){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);const shell=meshes.filter(m=>m.kind!=='deep');
+      gl.depthMask(true);gl.colorMask(false,false,false,false);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,1);for(const m of shell)pass(m,g);gl.disable(gl.POLYGON_OFFSET_FILL);gl.colorMask(true,true,true,true);gl.depthMask(false);gl.depthFunc(gl.LEQUAL);for(const m of shell)pass(m,g);gl.depthFunc(gl.LESS);gl.depthMask(true);gl.disable(gl.BLEND)}
+    if(G.links>.01){weave();gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);gl.disable(gl.DEPTH_TEST);gl.useProgram(wire.p);gl.uniformMatrix4fv(wire.u.m,false,M.vp);gl.uniform2f(wire.u.size,cv.width,cv.height);gl.uniform4fv(wire.u.st,st);gl.uniform1f(wire.u.clock,clock);gl.uniform1f(wire.u.pick,chosen);gl.bindVertexArray(wv);const n=sim.split?D.tracts.filter(t=>t[0]!=='Corpus callosum').length*120:wn;gl.drawArrays(gl.TRIANGLES,0,n);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND)}};
+  const fb=gl.createFramebuffer(),tx=gl.createTexture(),rb=gl.createRenderbuffer();gl.bindTexture(gl.TEXTURE_2D,tx);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.bindRenderbuffer(gl.RENDERBUFFER,rb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,1,1);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tx,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,rb);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  pickAt=(x,y)=>{ // draw only the pixel under the pointer, with region numbers for colours
+    const w=cv.width,h=cv.height,r=w/cv.clientWidth,px=x*r,py=h-y*r,zoom=new Float32Array([w,0,0,0,0,h,0,0,0,0,1,0,w-2*px,h-2*py,0,1]);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,1,1);gl.clearColor(1,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);gl.useProgram(ids.p);gl.uniformMatrix4fv(ids.u.m,false,mul(zoom,mats().vp));gl.uniform1f(ids.u.burst,G.burst);
+    const through=Math.max(G.glass,G.links)>.5,hit=list=>{for(const m of list){gl.uniform1f(ids.u.side,m.side==='L'?-1:m.side==='R'?1:0);gl.uniform1f(ids.u.deep,m.kind==='deep'?1:0);gl.bindVertexArray(m.vao);gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0)}const o=new Uint8Array(4);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,o);return o[0]};
+    let id=255;if(through)id=hit(meshes.filter(m=>m.kind==='deep'));if(id>=NR)id=hit(meshes);gl.bindFramebuffer(gl.FRAMEBUFFER,null);return id<NR?id:-1};
+  ready=true}
+
+// ---- controls -------------------------------------------------------------
+const press=(b,on)=>b.setAttribute('aria-pressed',on);
+const tell=(a,b)=>{$('say').firstChild.textContent=a;$('say').lastChild.textContent=b};
+const SAVE=()=>{const cut=R.filter((_,i)=>!sim.alive[i]).map(r=>r.id),hot=R.filter((_,i)=>sim.hot[i]).map(r=>r.id);const h=P[state].name+(sim.split?'--split':'')+cut.map(x=>'--off-'+x).join('')+hot.map(x=>'--hot-'+x).join('');try{history.replaceState(null,'','#'+h)}catch{}};
+function setState(i,quiet){state=i;fresh=0;sim.set(P[i].params);[...$('states').children].forEach((b,k)=>press(b,k===i));tell(P[i].label,P[i].blurb);showKnobs();if(!quiet)SAVE()}
+P.forEach((p,i)=>$('states').append(el('button',{'aria-pressed':i===0,onclick:()=>setState(i)},p.label,el('small',{},p.blurb))));
+const showKnobs=()=>D.knobs.forEach(k=>{const e=$('k-'+k.name);if(e){e.value=sim.p[k.name];$('o-'+k.name).textContent=+(+sim.p[k.name]).toPrecision(3)}});
+D.knobs.forEach(k=>$('knobs').append(el('label',{class:'k'},k.help[0].toUpperCase()+k.help.slice(1).replace(/ \(.*\)/,''),el('output',{id:'o-'+k.name}),el('input',{type:'range',id:'k-'+k.name,min:k.low,max:k.high,step:'any',oninput:e=>{sim.set({[k.name]:+e.target.value});showKnobs()}}))));
+const camera=(y,p)=>{V.spin=false;const d=((y-V.yaw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;goal={yaw:V.yaw+d,pitch:p}};let goal=null;
+[['Left',()=>camera(Math.PI/2*3-0.12,.08)],['Right',()=>camera(Math.PI/2+.12,.08)],['Top',()=>camera(Math.PI,1.45)],['Front',()=>camera(0,.05)],['Back',()=>camera(Math.PI,.1)]].forEach(([n,f])=>$('cams').append(el('button',{onclick:f},n)));
+const modes=[['See inside','glass'],['Pathways','links'],['Open up','burst']].map(([n,k])=>{const b=el('button',{'aria-pressed':false,onclick:()=>{V[k]=V[k]?0:1;press(b,!!V[k]);if(k==='burst'&&V[k])camera(Math.PI,.42)}},n);b.dataset.k=k;$('cams').append(b);return b});
+const mode=(k,on)=>{V[k]=on?1:0;press(modes.find(b=>b.dataset.k===k),!!on)};
+const speedB=el('button',{onclick:()=>{speed={0.1:.25,.25:1,1:.1}[speed];speedText()}});$('cams').append(speedB);const speedText=()=>{speedB.textContent=speed===1?'Real speed':speed===.25?'Quarter speed':'Tenth speed';$('speedtext').textContent=speed===1?'Colour: wave size':'Colour: electrical activity'};speedText();
+$('pause').onclick=()=>{paused=!paused;press($('pause'),paused);$('pause').textContent=paused?'Resume':'Pause'};
+$('about').onclick=()=>$('info').showModal();
+$('split').onclick=()=>{sim.split=!sim.split;sim.prepare();press($('split'),sim.split);tell(sim.split?'The halves are cut apart':'The halves are joined again',sim.split?'Surgeons do this, rarely, to keep a seizure from crossing over. Give the two halves a few seconds to drift apart.':'The corpus callosum carries signals across once more.');SAVE()};
+$('reset').onclick=()=>{sim.hot.fill(0);sim.split=false;for(let i=0;i<NR;i++)if(!sim.alive[i])sim.toggle('alive',i,1);sim.push.fill(0);sim.prepare();press($('split'),false);for(const k of['glass','links','burst'])mode(k,0);setState(0);choose(R.findIndex(r=>r.id==='pericalcarine-l'))};
+const order=[...R.keys()].sort((a,b)=>R[a].name.replace(/^\S+ /,'').localeCompare(R[b].name.replace(/^\S+ /,''))||(R[a].side<R[b].side?-1:1));
+for(const i of order)$('pick').append(el('option',{value:i},R[i].name.replace(/^(\S+) (.*)$/,(_,s,n)=>n[0].toUpperCase()+n.slice(1)+', '+s.toLowerCase())));$('pick').onchange=e=>{choose(+e.target.value);if(R[chosen].lobe==='Deep')mode('glass',1)};
+const linksOf=i=>[...Array(NR).keys()].map(j=>[j,D.model.wiring[i*NR+j]]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,6);
+function choose(i){if(i<0)return;chosen=i;const r=R[i];$('pick').value=i;$('name').textContent=r.name;$('where').textContent=r.lobe==='Deep'?'Deep inside the brain':r.lobe==='Insula'?'Hidden under the side fold':r.lobe==='Cingulate'?'Inner side, around the middle':r.lobe+' lobe';$('role').textContent=r.role;press($('off'),!sim.alive[i]);$('off').textContent=sim.alive[i]?'Switch off':'Switch on';press($('hot'),!!sim.hot[i]);
+  $('links').replaceChildren(...linksOf(i).map(([j])=>{const t=D.tracts.find(t=>(t[1]===i&&t[2]===j)||(t[1]===j&&t[2]===i));return el('li',{},el('button',{onclick:()=>choose(j)},R[j].name,el('span',{},t?t[0]:'neighbour')))}));measure()}
+$('off').onclick=()=>{const on=!sim.alive[chosen];sim.toggle('alive',chosen,on);choose(chosen);tell(on?R[chosen].name+' is back':R[chosen].name+' is switched off',on?'It takes part again.':'It sends and receives nothing now, as after a lesion.');SAVE()};
+$('hot').onclick=()=>{sim.toggle('hot',chosen,!sim.hot[chosen]);choose(chosen);tell(sim.hot[chosen]?'A seizure focus':'Back to normal',sim.hot[chosen]?R[chosen].name+' now makes large seizure waves by itself. See which neighbours it disturbs.':R[chosen].name+' has normal excitation again.');SAVE()};
+let zap=0;$('zap').onclick=()=>{const i=chosen;sim.push[i]=700;zap=performance.now();clearTimeout(zap.t);tell('A pulse to '+R[i].name.toLowerCase(),'Watch its own trace jump, then the regions it is linked to.');let left=60;const stop=sim.advance.bind(sim);sim.advance=()=>{stop();if(--left===0){sim.push[i]=0;delete sim.advance}}};
+[['Open and close the eyes',()=>{choose(R.findIndex(r=>r.id==='pericalcarine-l'));camera(Math.PI+.5,.12);setState(state===1?0:1)}],['Start a seizure, then cut the halves apart',()=>{camera(Math.PI,1.2);if(state!==3){setState(3)}else $('split').click()}],['Fall asleep',()=>{setState(2);camera(Math.PI/2*3-.4,.25)}],['Look at the memory centre',()=>{mode('glass',1);choose(R.findIndex(r=>r.id==='hippocampus-l'));camera(Math.PI/2*3-.3,.1);tell('The hippocampus','It forms new memories. Try switching it off, or press Pathways to see what it talks to.')}]].forEach(([n,f])=>$('try').append(el('li',{},el('button',{onclick:f},n))));
+
+// ---- pointer and keys ------------------------------------------------------
+{let down=null,moved=0,pinch=0;const pts=new Map();cv.addEventListener('pointerdown',e=>{pts.set(e.pointerId,e);down=e;moved=0;goal=null;try{cv.setPointerCapture(e.pointerId)}catch{}});
+cv.addEventListener('pointermove',e=>{const b=cv.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;if(pts.has(e.pointerId)&&down){const o=pts.get(e.pointerId);if(pts.size===2){pts.set(e.pointerId,e);const[p,q]=[...pts.values()],d=Math.hypot(p.clientX-q.clientX,p.clientY-q.clientY);if(pinch)V.dist=Math.min(620,Math.max(170,V.dist*pinch/d));pinch=d;return}const dx=e.clientX-o.clientX,dy=e.clientY-o.clientY;moved+=Math.abs(dx)+Math.abs(dy);if(moved>4)V.spin=false;V.yaw+=dx*.008;V.pitch=Math.max(-1.5,Math.min(1.5,V.pitch+dy*.008));pts.set(e.pointerId,e);$('hover').style.opacity=0;return}
+  if(!ready||e.pointerType==='touch')return;const i=pickAt(x,y),h=$('hover');cv.style.cursor=i>=0?'pointer':'grab';h.style.opacity=i>=0?1:0;if(i>=0){h.textContent=R[i].name;h.style.left=Math.min(x,b.width-190)+'px';h.style.top=Math.max(30,y)+'px'}});
+const up=e=>{if(down&&moved<6&&ready&&e.type==='pointerup'){const b=cv.getBoundingClientRect();choose(pickAt(e.clientX-b.left,e.clientY-b.top))}pts.delete(e.pointerId);if(!pts.size)down=null;pinch=0};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('pointerleave',()=>$('hover').style.opacity=0);
+cv.addEventListener('wheel',e=>{e.preventDefault();V.dist=Math.min(620,Math.max(170,V.dist*Math.exp(e.deltaY*.001)))},{passive:false});
+addEventListener('keydown',e=>{if(/INPUT|SELECT/.test(e.target.tagName)||e.ctrlKey||e.metaKey||e.altKey||$('info').open)return;const k=e.key;if(k==='ArrowLeft'||k==='ArrowRight'){V.spin=false;goal=null;V.yaw+=k==='ArrowLeft'?-.12:.12}else if((k==='ArrowUp'||k==='ArrowDown')&&e.target===cv){e.preventDefault();V.pitch=Math.max(-1.5,Math.min(1.5,V.pitch+(k==='ArrowUp'?.1:-.1)))}else if(k>='1'&&k<='4')setState(+k-1);else if(k==='z')$('zap').click();else if(k==='x')$('off').click()})}
+
+// ---- saving ----------------------------------------------------------------
+const framed=(()=>{try{return window.top!==window}catch{return true}})();
+const table=()=>{const n=Math.min(filled,4000),rows=['time_ms,'+R.map(r=>r.id).join(',')];for(let k=n-1;k>=0;k-=4)rows.push((n-1-k)+','+R.map((_,i)=>past(i,k).toFixed(3)).join(','));return rows.join('\n')};
+const give=(name,href)=>{const a=el('a',{href,download:name});document.body.append(a);a.click();a.remove()};
+if(framed){$('csv').textContent='Copy waves (CSV)';$('png').remove()}
+$('csv').onclick=()=>{if(framed)navigator.clipboard.writeText(table()).then(()=>$('saved').textContent='Copied the last four seconds. Paste it into a file or a spreadsheet.',()=>$('saved').textContent='Copying was blocked here.');else{give('neurolab-waves.csv',URL.createObjectURL(new Blob([table()],{type:'text/csv'})));$('saved').textContent='Saved the last four seconds.'}};
+$('png').onclick=()=>{if(gl){draw(0);give('neurolab-brain.png',cv.toDataURL('image/png'))}};
+
+// ---- traces ------------------------------------------------------------------
+const PARTS=[['Left front',i=>R[i].lobe==='Frontal'&&R[i].side==='L'],['Right front',i=>R[i].lobe==='Frontal'&&R[i].side==='R'],['Left side',i=>R[i].lobe==='Temporal'&&R[i].side==='L'],['Right side',i=>R[i].lobe==='Temporal'&&R[i].side==='R'],['Left back',i=>R[i].lobe==='Occipital'&&R[i].side==='L'],['Right back',i=>R[i].lobe==='Occipital'&&R[i].side==='R']].map(([n,f])=>[n,[...R.keys()].filter(f)]);
+const sheet=c=>{const r=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight;if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);return[g,w,h]};
+const SPAN=3000;let tall=6;
+function strips(){const[g,w,h]=sheet($('strip')),x0=82,row=(h-16)/6;g.font='13px Inter,"Segoe UI",system-ui,sans-serif';g.textBaseline='middle';let peak=4;PARTS.forEach(([n,list],k)=>{const y=(k+.5)*row,live=list.filter(i=>sim.alive[i]);g.fillStyle='#9fb0c8';g.fillText(n,0,y);g.strokeStyle=k%2?'#8b8df5':'#2dd4bf';g.lineWidth=1.4;g.beginPath();const m=Math.min(filled,SPAN),st=Math.max(2,Math.floor(SPAN/(w-x0)));let base=0;for(const i of live)base+=mean[i];for(let q=m-1;q>=0;q-=st){let s=0;for(const i of live)s+=past(i,q);const v=live.length?(s-base)/live.length:0;peak=Math.max(peak,Math.abs(v));g.lineTo(x0+(1-q/SPAN)*(w-x0),y-v/tall*row*.62)}g.stroke()});tall+=(peak-tall)*.12;
+  g.fillStyle='#9fb0c8';g.textAlign='right';g.fillText(`last 3 seconds of brain time, tallest wave ${peak.toFixed(0)} mV`,w,h-5);g.textAlign='left'}
+function trace(){const[g,w,h]=sheet($('trace')),m=Math.min(filled,2000);g.strokeStyle='#1c2740';g.beginPath();g.moveTo(0,h/2);g.lineTo(w,h/2);g.stroke();g.strokeStyle=sim.hot[chosen]?'#fb7f95':'#2dd4bf';g.lineWidth=1.8;g.lineJoin='round';g.beginPath();for(let q=m-1;q>=0;q-=6)g.lineTo((1-q/2000)*w,h/2-Math.max(-1,Math.min(1,(past(chosen,q)-mean[chosen])/13))*h*.46);g.stroke()}
+function measure(){if(!sim.alive[chosen]){$('hz').textContent='–';$('band').textContent='switched off';$('size').textContent='0 mV';return}const f=rhythm(k=>past(chosen,k));$('hz').textContent=f?f.toFixed(1)+' Hz':'…';$('band').textContent=f?bandOf(f):'measuring rhythm';$('size').textContent=(env[chosen]*1.57).toFixed(1)+' mV'}
+
+// ---- the loop -------------------------------------------------------------------
+let last=performance.now(),debt=0,count=0;
+function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;if(!paused){debt+=dt*1000*speed;let n=Math.min(100,Math.floor(debt));debt-=n;if(debt>200)debt=0;while(n-->0)tick()}
+  const full=speed===1;for(let i=0;i<NR;i++){const v=sim.alive[i]?(full?env[i]*1.6/5.5:(sim.read(i)-mean[i])/5.5):0;shown[i]+=(v-shown[i])*Math.min(1,dt*(full?3:14))}
+  if(V.spin&&!paused)V.yaw+=dt*.09;if(goal){const k=calm?1:Math.min(1,dt*5);V.yaw+=(goal.yaw-V.yaw)*k;V.pitch+=(goal.pitch-V.pitch)*k;if(Math.abs(goal.yaw-V.yaw)+Math.abs(goal.pitch-V.pitch)<.002)goal=null}
+  if(ready)draw(dt);if(count%2===0){strips();trace()}if(count%40===0)measure();count++;requestAnimationFrame(frame)}
+const load=()=>{const parts=decodeURIComponent(location.hash.slice(1)).split('--'),i=P.findIndex(p=>p.name===parts[0]);for(const x of parts.slice(1)){if(x==='split'){sim.split=true;press($('split'),true)}for(const[k,w,on]of[['off-','alive',0],['hot-','hot',1]])if(x.startsWith(k)){const j=R.findIndex(r=>r.id===x.slice(4));if(j>=0)sim[w][j]=on}}sim.prepare();setState(Math.max(0,i),true)};
+load();fresh=KEEP;choose(chosen);requestAnimationFrame(frame);start3d().catch(e=>{console.error(e);$('oops').style.display='grid'});
+window.neurolab={sim,V,choose,setState,get ready(){return ready}};
+}</script>
+</body>
+</html>

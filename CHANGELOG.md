@@ -7,18 +7,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Debugging sweep across the CLI, shell, TUI, and templates — everything verified
-to work together (all 6 templates run, all commands and exit codes checked).
+## [0.3.0] - 2026-12-24
+
+NeuroLab now does the science itself, next to launching other tools. It opens
+recordings, fits neurons to them, simulates, and tells you whether to trust the
+result. (0.2.0 was built but never released.)
+
+### Added
+
+- **An engine of its own**, in NumPy: `lif`, `izhikevich`, `adex` and `hh`
+  neurons, a balanced network and a 76-region brain. `lab sim` runs them in one
+  line, with presets, sweeps, stimuli, noise and seeds. `lab models` explains
+  every parameter.
+- **`lab open`** reads CSV, NumPy, MATLAB and every format Neo knows. It says how
+  each neuron fires, how clean the recording is, and what it had to guess.
+- **`lab fit`** finds the model neuron that behaves like a recorded one. It keeps
+  the last 30% of the recording back as an exam.
+- **`lab check`** compares the engine with exact solutions and published results,
+  tests a run with a finer time step and other seeds, or checks a recording.
+- **Saved runs**: `lab results`, `show`, `repeat`, `compare` and `export` (tables,
+  or a Brian 2 script of the same neuron). Each run is a plain folder with an
+  interactive report that opens offline.
+- **`neurolab.save(...)`** puts results from Brian 2, NEURON, Nengo, snnTorch and
+  Neo scripts in the same list.
+- **`lab brain`**, a 3D brain for learning, on the ICBM 152 anatomy with CerebrA
+  regions. It says what is real and what is a sketch.
+- **`lab example`** makes a recording to try things with.
+- **`lab mcp`** lets an AI assistant use the engine through the Model Context
+  Protocol.
+
+### Changed
+
+- **New dashboard**, with five pages: Home, Live neuron, Runs, Files and Check. It
+  works from 80 x 24, has a dark and a light theme, and a command palette on
+  `ctrl+p`. Moving pictures rest when nobody is there.
+- **New starting examples**, one for each framework. Each does something worth
+  looking at and saves its result.
+- NumPy is now required. Textual must be 6.0 or newer.
+- `lab run` passes arguments to the script, runs it in its own folder, and uses
+  the project's own `.venv` when there is one.
+- A command that works in another folder than the one you are in says so.
 
 ### Fixed
 
+- The notebook example reported 839 spikes where the right answer is 7: it kept
+  integrating from the drawn peak of each spike.
+- `lab doctor` crashed when any framework was missing.
+- `lab run` could run a file of the same name from `~/neuro-lab` instead of the
+  one next to you.
+- The import check refused scripts that import a file beside them, and suggested
+  installing packages with made-up names.
+- `q` in a dialog closed the whole dashboard.
 - Also hardened in the same sweep: import-based classification is AST-based
   (comments/strings/docstrings no longer count as imports) and falls back to
   regex for unparseable or binary-blob `.py` files; `doctor` no longer bleeds
   framework import noise (NEURON/CUDA) into its output; `run`'s launcher and
-  editor launchers report a missing toolchain instead of a raw traceback; the
-  TUI file picker closes on keyboard selection and the new-file modal accepts
-  Enter; `find` and `projects` print their listing and exit when piped.
+  editor launchers report a missing toolchain instead of a raw traceback;
+  `find` and `projects` print their listing and exit when piped.
 - `neurolab new brian2 exp/model.py` crashed with a raw `FileNotFoundError`;
   scaffolding now creates subdirectories under the tool folder.
 - `neurolab new neuron cell.hoc` copied the Python template into a `.hoc` file;
@@ -109,6 +154,7 @@ Initial release: the terminal-native Neuro-Lab command center.
 - LazyVim / Neovim workspace integration.
 - Adaptive layout that scales from compact split panes to widescreen.
 
-[Unreleased]: https://github.com/amirhaghani-brain/neuro-lab/compare/v0.1.7...HEAD
+[Unreleased]: https://github.com/amirhaghani-brain/neuro-lab/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/amirhaghani-brain/neuro-lab/compare/v0.1.7...v0.3.0
 [0.1.7]: https://github.com/amirhaghani-brain/neuro-lab/compare/v0.1.0...v0.1.7
 [0.1.0]: https://github.com/amirhaghani-brain/neuro-lab/releases/tag/v0.1.0
