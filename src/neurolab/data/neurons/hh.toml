@@ -1,0 +1,56 @@
+# The Hodgkin-Huxley squid axon, written as equations.
+# NeuroLab runs its own version of it; this file is for reading and changing.
+
+name = "Hodgkin-Huxley"
+summary = "The real machinery: sodium and potassium channels opening and closing."
+reference = "Hodgkin & Huxley 1952, J. Physiol. 117"
+current_unit = "uA/cm2"
+dt = 0.025
+range = [-85, 50]
+slow = "n"
+
+equations = """
+# the channels move faster when it is warm
+speed = 3**((T - 6.3)/10)
+
+# how fast each gate opens (a) and closes (b), per ms
+a_m = 1 / exprel(-(v + 40)/10)
+b_m = 4*exp(-(v + 65)/18)
+a_h = 0.07*exp(-(v + 65)/20)
+b_h = 1 / (1 + exp(-(v + 35)/10))
+a_n = 0.1 / exprel(-(v + 55)/10)
+b_n = 0.125*exp(-(v + 65)/80)
+
+# the currents, in uA/cm2
+I_Na = g_Na*m**3*h*(v - E_Na)
+I_K  = g_K*n**4*(v - E_K)
+I_L  = g_L*(v - E_L)
+
+dv/dt = I - I_Na - I_K - I_L        # the capacitance is 1 uF/cm2
+dm/dt = speed*(a_m*(1 - m) - b_m*m)
+dh/dt = speed*(a_h*(1 - h) - b_h*h)
+dn/dt = speed*(a_n*(1 - n) - b_n*n)
+"""
+threshold = "v > 0"
+rearm = "v < -30"
+
+[start]
+v = -65
+
+[parameters]
+I    = { value = 10, range = [0, 60], unit = "uA/cm2", help = "injected current" }
+g_Na = { value = 120, range = [0, 200], unit = "mS/cm2", help = "sodium channels (0 is what tetrodotoxin does)" }
+g_K  = { value = 36, range = [0, 80], unit = "mS/cm2", help = "potassium channels" }
+g_L  = { value = 0.3, range = [0.05, 1.5], unit = "mS/cm2", help = "leak" }
+E_Na = { value = 50, range = [30, 70], unit = "mV", help = "sodium reversal" }
+E_K  = { value = -77, range = [-95, -60], unit = "mV", help = "potassium reversal" }
+E_L  = { value = -54.387, range = [-70, -45], unit = "mV", help = "leak reversal" }
+T    = { value = 6.3, range = [0, 24], unit = "C", help = "temperature" }
+
+[presets.squid]
+about = "The 1952 experiment, at 6.3 C."
+
+[presets.poisoned]
+about = "Sodium channels blocked: the neuron cannot fire at all."
+g_Na = 0
+I = 20

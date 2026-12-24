@@ -30,6 +30,7 @@ ul{list-style:none;margin:0;padding:0}#links button{width:100%;text-align:left;d
 select{font:inherit;font-size:15px;width:100%;background:#0f1829;color:var(--ink);border:1px solid var(--rule);border-radius:8px;padding:8px;margin:0 0 12px}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--rule);border-radius:14px;max-width:660px;padding:24px 26px}dialog::backdrop{background:rgba(3,6,14,.7)}dialog p,dialog li{color:#c5d1e3}dialog ul{list-style:disc;padding-left:20px}dialog h2{font-size:20px;margin-bottom:4px}dialog h4{margin:16px 0 2px;font-size:15px}dialog a{color:var(--cyan)}
 #try li{margin:0 0 6px}#try button{width:100%;text-align:left}summary{cursor:pointer;font-size:14px;font-weight:600}
+.fact{margin:0 0 12px}.fact span{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--soft)}.fact b{font-size:20px;font-weight:640;color:var(--ink);font-variant-numeric:tabular-nums}.fact small{display:block;color:var(--soft);font-size:13px;line-height:1.4}.bar{position:relative;height:8px;border-radius:4px;background:#1a2540;margin:4px 0 5px}.bar i{position:absolute;inset:0 auto 0 0;border-radius:4px;background:#14a3b0}.bar u{position:absolute;top:-3px;bottom:-3px;width:2px;background:#e8eef7}#score .meta{margin:0}
 #oops{position:absolute;inset:0;display:none;place-content:center;text-align:center;padding:24px;color:var(--soft)}
 @media(max-width:1560px){#key{top:16px;bottom:auto}#say{max-width:min(460px,calc(100% - 200px))}}
 @media(max-width:1020px){html,body{height:auto}body{display:flex;flex-direction:column;overflow:auto}header{order:0}#view{order:1;flex:none}#waves{order:2}#left{order:3}#right{order:4}#view{height:min(62vh,560px);height:min(62svh,560px)}header{flex-wrap:wrap}#left,#right{border:0;border-top:1px solid var(--rule)}aside{overflow:visible}h1{display:none}#key i{width:90px}#say b{font-size:19px}#gl{touch-action:pan-y}}
@@ -41,6 +42,7 @@ dialog{background:var(--panel);color:var(--ink);border:1px solid var(--rule);bor
 <header><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="10.5" fill="none" stroke="#1f3a5f" stroke-width="1.6"/><path d="M3 14h5l2-7 4 13 3-9 1.6 3H23" fill="none" stroke="#22d3ee" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg><strong>Neuro<b>Lab</b></strong><h1>Living brain: a simulation you can touch</h1>
 <nav><button id="pause" aria-pressed="false">Pause</button><button id="about">What is real here?</button></nav></header>
 <aside id="left">
+<section id="score" hidden><h2>How close is it to a real brain?</h2><div id="facts"></div><p class="meta" id="basis"></p></section>
 <section><h2>State of the brain</h2><div class="states" id="states"></div></section>
 <section id="trybox"><h2>Try this</h2><ul id="try"></ul></section>
 <section><h2>Whole brain</h2><div class="row grow"><button id="split" aria-pressed="false">Cut the link between halves</button><button id="reset">Start over</button></div></section>
@@ -60,11 +62,11 @@ dialog{background:var(--panel);color:var(--ink);border:1px solid var(--rule);bor
 <section><div class="row grow"><button id="csv">Save waves (CSV)</button><button id="png">Save picture</button></div><p class="meta" id="saved" style="margin-top:8px"></p></section>
 </aside>
 <dialog id="info"><h2>What is real here?</h2>
-<h4>Real</h4><ul><li>The shape. It is the average brain of 152 adults, measured with MRI (ICBM 152, McGill University).</li><li>The region borders, from the CerebrA atlas, which experts corrected by hand.</li><li>The equations for each region: the Jansen-Rit model of 1995, still used to study brain waves.</li></ul>
+<h4>Real</h4><ul id="real"><li>The shape. It is the average brain of 152 adults, measured with MRI (ICBM 152, McGill University).</li><li>The region borders, from the CerebrA atlas, which experts corrected by hand.</li><li>The equations for each region: the Jansen-Rit model of 1995, still used to study brain waves.</li></ul>
 <h4>Simplified</h4><ul><li id="wire">The wiring is a sketch, not a measurement. Close regions, mirror-image regions and regions joined by well-known pathways are linked.</li><li>Each region is one small circuit. A real one holds hundreds of millions of cells.</li><li>Deep regions use the same equations as the cortex, which is a rough stand-in. The cerebellum and brainstem are shown but not simulated.</li><li>Fatigue, chemistry and blood flow are left out, so the seizure starts and stops only when you say so.</li></ul>
 <p>Use it to learn how rhythms arise and spread. Do not use it for medical decisions.</p>
 <h4>Speed and flashing</h4><p>The brain runs in slow motion. At full speed the colours show wave size instead of single waves, so the picture never flashes quickly.</p>
-<h4>Sources</h4><p>Jansen and Rit 1995, <i>Biological Cybernetics</i> 73:357. Fonov et al. 2011, <i>NeuroImage</i> 54:313. Manera et al. 2020, <i>Scientific Data</i> 7:237. ICBM 152 template © 1993–2004 Louis Collins, McConnell Brain Imaging Centre, Montreal Neurological Institute, McGill University. Region descriptions are textbook summaries.</p>
+<h4>Sources</h4><p id="cite">Jansen and Rit 1995, <i>Biological Cybernetics</i> 73:357. Fonov et al. 2011, <i>NeuroImage</i> 54:313. Manera et al. 2020, <i>Scientific Data</i> 7:237. ICBM 152 template © 1993–2004 Louis Collins, McConnell Brain Imaging Centre, Montreal Neurological Institute, McGill University. Region descriptions are textbook summaries.</p>
 <form method="dialog"><button>Close</button></form></dialog>
 <script>
 /*__ENGINE__*/
@@ -77,6 +79,13 @@ const D=JSON.parse(document.getElementById('data').textContent),R=D.regions,NR=R
 const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Object.entries(a))n.startsWith('on')?e.addEventListener(n.slice(2),v):e.setAttribute(n,v);e.append(...k.filter(x=>x!=null));return e};
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 if(D.own_wiring)$('wire').textContent='The wiring is the matrix you supplied.';
+const T=D.story;if(T){document.title=T.title+' · NeuroLab';document.querySelector('h1').textContent=T.title;$('score').hidden=!T.facts.length;
+  for(const f of T.facts){const bar=f.part==null?null:el('div',{class:'bar'},el('i',{style:`width:${f.part*100}%`}),f.before==null?null:el('u',{style:`left:${f.before*100}%`}));
+    $('facts').append(el('div',{class:'fact'},el('span',{},f.label,el('b',{},f.value)),bar,el('small',{},f.about+(f.before==null?'':`. The white line is a brain with sketched wiring, ${f.before.toFixed(2)}.`))))}
+  $('basis').textContent=T.measured?'Its wiring was measured with MRI in healthy adults.':'';
+  $('wire').textContent=T.notes[T.measured?1:0]||'';if(!$('wire').textContent)$('wire').remove();
+  if(T.measured)$('real').append(el('li',{},T.notes[0].replace(/^Measured: w/,'The wiring: w')));
+  $('cite').append(' '+T.cite.join('. ')+'.')}
 
 // ---- simulation ----------------------------------------------------------
 const KEEP=8000,ring=new Float32Array(KEEP*NR);            // last eight seconds, one sample per ms
@@ -179,7 +188,7 @@ $('reset').onclick=()=>{sim.hot.fill(0);sim.split=false;for(let i=0;i<NR;i++)if(
 const order=[...R.keys()].sort((a,b)=>R[a].name.replace(/^\S+ /,'').localeCompare(R[b].name.replace(/^\S+ /,''))||(R[a].side<R[b].side?-1:1));
 for(const i of order)$('pick').append(el('option',{value:i},R[i].name.replace(/^(\S+) (.*)$/,(_,s,n)=>n[0].toUpperCase()+n.slice(1)+', '+s.toLowerCase())));$('pick').onchange=e=>{choose(+e.target.value);if(R[chosen].lobe==='Deep')mode('glass',1)};
 const linksOf=i=>[...Array(NR).keys()].map(j=>[j,D.model.wiring[i*NR+j]]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,6);
-function choose(i){if(i<0)return;chosen=i;const r=R[i];$('pick').value=i;$('name').textContent=r.name;$('where').textContent=r.lobe==='Deep'?'Deep inside the brain':r.lobe==='Insula'?'Hidden under the side fold':r.lobe==='Cingulate'?'Inner side, around the middle':r.lobe+' lobe';$('role').textContent=r.role;press($('off'),!sim.alive[i]);$('off').textContent=sim.alive[i]?'Switch off':'Switch on';press($('hot'),!!sim.hot[i]);
+function choose(i){if(i<0)return;chosen=i;const r=R[i];$('pick').value=i;$('name').textContent=r.name;$('where').textContent=r.lobe==='Deep'?'Deep inside the brain':r.lobe==='Insula'?'Hidden under the side fold':r.lobe==='Cingulate'?'Inner side, around the middle':r.lobe+' lobe';$('role').textContent=r.role+(T&&T.regions&&T.regions[i]!=null?` Its partners match real fMRI at ${T.regions[i].toFixed(2)}.`:'');press($('off'),!sim.alive[i]);$('off').textContent=sim.alive[i]?'Switch off':'Switch on';press($('hot'),!!sim.hot[i]);
   $('links').replaceChildren(...linksOf(i).map(([j])=>{const t=D.tracts.find(t=>(t[1]===i&&t[2]===j)||(t[1]===j&&t[2]===i));return el('li',{},el('button',{onclick:()=>choose(j)},R[j].name,el('span',{},t?t[0]:'neighbour')))}));measure()}
 $('off').onclick=()=>{const on=!sim.alive[chosen];sim.toggle('alive',chosen,on);choose(chosen);tell(on?R[chosen].name+' is back':R[chosen].name+' is switched off',on?'It takes part again.':'It sends and receives nothing now, as after a lesion.');SAVE()};
 $('hot').onclick=()=>{sim.toggle('hot',chosen,!sim.hot[chosen]);choose(chosen);tell(sim.hot[chosen]?'A seizure focus':'Back to normal',sim.hot[chosen]?R[chosen].name+' now makes large seizure waves by itself. See which neighbours it disturbs.':R[chosen].name+' has normal excitation again.');SAVE()};

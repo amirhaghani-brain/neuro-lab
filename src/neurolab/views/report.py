@@ -67,7 +67,7 @@ def report_data(rec: Recording, info: Dict[str, Any]) -> Dict[str, Any]:
     kind = rec.meta.get("kind", "")
     traces: List[Dict[str, Any]] = []
     out: Dict[str, Any] = {"info": info, "duration": rec.duration, "units": rec.units, "traces": traces}
-    for t in rec.traces:
+    for t in rec.traces if kind != "analysis" else ():  # an analysis shows what matters in its panels
         if t.name == "current" and np.ptp(t.data, axis=1).max() == 0:
             continue  # a constant current is one number; a flat line says nothing more
         if t.name == "injected" or (kind == "brain" and t.name == "activity"):
@@ -103,13 +103,46 @@ def report_data(rec: Recording, info: Dict[str, Any]) -> Dict[str, Any]:
             top = float(np.percentile(merged, 99.5)) * 1.05
             counts, edges = np.histogram(merged, bins=40, range=(0, max(top, 1.0)))
             out["intervals"] = {"counts": counts.tolist(), "edges": [0.0, float(edges[-1])], "n": int(merged.size)}
-    if kind == "network" or rec.units > 24:
+    out["panels"] = list(rec.meta.get("panels") or [])
+    if kind == "circuit":
+        out["panels"] = [*(rec.meta.get("extra_panels") or []), *circuit_panels(rec)]
+    elif kind == "network" or rec.units > 24:
         width = max(1.0, rec.duration / 600)
         counts, edges = np.histogram(rec.spike_times, bins=max(1, int(rec.duration / width)), range=(0, rec.duration))
         out["rate"] = {"dt": float(edges[1] - edges[0]),
                        "y": _pack(counts / max(rec.units, 1) / (edges[1] - edges[0]) * 1000.0)}
     if kind == "brain":
         out["brain"] = _brain_panel(rec)
+    return out
+
+
+def circuit_panels(rec: Recording) -> List[Dict[str, Any]]:
+    """What the report adds for a network from a file: rates by group, learning, and who talks to whom."""
+    from ..engine import panels
+
+    spec = rec.meta["circuit"]
+    names = [name for name, _, _ in rec.groups]
+    out = [panels.xy("Firing rate of each group", panels.group_rates(rec), "Time (ms)", "Spikes per second",
+                     note="Average over the neurons of a group.")]
+    for row in rec.meta.get("learned") or []:
+        edges = np.linspace(0, row["max"], len(row["before"]) + 1)
+        middles = [f"{(a + b) / 2:.3g}" for a, b in zip(edges, edges[1:])]
+        out.append(panels.bars(f"What the synapses learned: {row['name']}", middles, [row["before"], row["after"]], "synapses", x="weight",
+                               names=["before", "after"], note="How many synapses have each weight, at the start and at the end."))
+    edges, rows = [], []
+    for q in rec.meta.get("synapses") or []:
+        row = spec["synapses"][q["name"].split(" ")[0]]
+        # Synapses count as inhibiting when they pull below the usual threshold, or push a negative current.
+        inhibits = row["reversal"] < -60 if row["kind"] == "conductance" else row["weight"] < 0
+        listeners = spec["groups"][q["to"]]["count"]
+        edges.append({"from": names.index(q["from"]), "to": names.index(q["to"]), "inhibits": inhibits, "size": q["count"] / max(1, listeners)})
+        rows.append([q["from"], q["to"], "inhibits" if inhibits else "excites", q["count"], round(q["count"] / max(1, listeners), 1), row["weight"],
+                     row["decay"] if row["kind"] != "kick" else None, row["delay"]])
+    if edges:
+        out.append({"type": "graph", "title": "Who talks to whom", "nodes": [
+            {"name": n, "sub": f"{hi - lo:,}", "input": n in spec["inputs"]} for n, lo, hi in rec.groups], "edges": edges,
+            "note": "Arrows excite, round ends inhibit. Thicker lines bring each neuron more synapses.",
+            "columns": ["From", "To", "", "Synapses", "For each neuron", "Weight", "Decay (ms)", "Delay (ms)"], "rows": rows})
     return out
 
 
@@ -134,7 +167,7 @@ def _brain_panel(rec: Recording) -> Dict[str, Any]:
 
 
 def render_report(rec: Recording, info: Dict[str, Any]) -> str:
-    page = (HERE / "report.html").read_text(encoding="utf-8")
+    page = (HERE / "report.html").read_text(encoding="utf-8").replace("__PANELS__", (HERE / "panels.js").read_text(encoding="utf-8"))
     return page.replace("__TITLE__", _escape(str(info.get("title", rec.name)))).replace(
         "__DATA__", embed(report_data(rec, info)))
 

@@ -15,13 +15,14 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .edf import read_edf
 from .recording import Recording, Trace
 
 TEXT = {".csv", ".tsv", ".txt", ".dat", ".asc"}
 LAB_FORMATS = {
     ".abf": "Axon", ".nwb": "Neurodata Without Borders", ".nix": "NIX", ".smr": "Spike2", ".smrx": "Spike2",
     ".plx": "Plexon", ".pl2": "Plexon", ".ns5": "Blackrock", ".ns6": "Blackrock", ".nev": "Blackrock",
-    ".ncs": "Neuralynx", ".nse": "Neuralynx", ".rhd": "Intan", ".rhs": "Intan", ".edf": "EDF", ".vhdr": "BrainVision",
+    ".ncs": "Neuralynx", ".nse": "Neuralynx", ".rhd": "Intan", ".rhs": "Intan", ".edf": "EDF", ".bdf": "BDF", ".vhdr": "BrainVision",
     ".axgd": "AxoGraph", ".axgx": "AxoGraph", ".dat_heka": "HEKA", ".mcd": "MCS", ".continuous": "Open Ephys",
 }
 TIME_UNITS = {"s": 1000.0, "sec": 1000.0, "secs": 1000.0, "second": 1000.0, "seconds": 1000.0,
@@ -89,6 +90,11 @@ def open_recording(
         rec = _from_arrays(_read_mat(path), path, kind, time_unit, rate, variable)
     elif suffix in TEXT:
         rec = _from_table(path, kind, time_unit, rate, variable)
+    elif suffix in (".edf", ".bdf"):
+        try:
+            rec = read_edf(path)
+        except ValueError as error:
+            raise CannotRead(str(error)) from None
     else:
         rec = _from_neo(path)
     rec.name = path.stem

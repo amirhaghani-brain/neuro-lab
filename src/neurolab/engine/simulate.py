@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Union
 import numpy as np
 
 from .cells import CellModel, get_model
+from .custom import CustomModel
 from .recording import Recording, Trace
 
 SHAPES = ("step", "ramp", "pulses", "sine", "noise")
@@ -88,6 +89,7 @@ def simulate(
     traces: bool = True,
     waveform: Optional[Trace] = None,
     labels: Optional[List[str]] = None,
+    strict: bool = True,
     progress: Optional[Callable[[float], None]] = None,
 ) -> Recording:
     """Simulate a neuron, or one neuron per value when a parameter is a list.
@@ -96,7 +98,8 @@ def simulate(
     >>> simulate("lif", 1000, params={"I": [200, 300, 400]})   # three at once
 
     ``waveform`` injects a recorded current. ``I`` then adds a constant to it,
-    and starts at zero unless you set it.
+    and starts at zero unless you set it. ``strict`` refuses a result in which any
+    neuron ran off to infinity; without it, their numbers are in ``meta["lost"]``.
     """
     cell = get_model(model) if isinstance(model, str) else model
     if not (np.isfinite(duration) and 0 < duration <= 600_000):
@@ -124,7 +127,7 @@ def simulate(
     ids: List[np.ndarray] = []
     peak = cell.v_range[1] - 5.0
     just_fired = np.zeros(n, dtype=bool)
-    resets = cell.id != "hh"
+    resets = cell.resets
 
     for k in range(steps):
         current = p["I"] * drive[k] + injected[k]
@@ -146,7 +149,11 @@ def simulate(
             just_fired |= fired
         if progress is not None and k % 2000 == 0:
             progress(k / steps)
-    if not all(np.isfinite(x).all() for x in state.values() if x.dtype.kind == "f"):
+    lost = np.zeros(n, dtype=bool)
+    for x in state.values():
+        if x.dtype.kind == "f":
+            lost |= ~np.isfinite(x.reshape(-1, n)).all(axis=0)
+    if strict and lost.any():
         raise FloatingPointError(
             f"The {cell.name} model blew up with these values. Try a smaller current or a smaller dt."
         )
@@ -166,7 +173,8 @@ def simulate(
             "params": {k: (v if np.ndim(v) else float(v)) for k, v in values.items()},
             "stimulus": {k: getattr(stim, k) for k in ("shape", "start", "stop", "frequency", "width", "noise")},
             "waveform": waveform.name if waveform is not None else None,
-            "reference": cell.reference,
+            "reference": cell.reference, **({"lost": np.flatnonzero(lost).tolist()} if lost.any() else {}),
+            **({"definition": cell.definition.text} if isinstance(cell, CustomModel) else {}),
         },
     )
 
@@ -224,7 +232,7 @@ class LiveCell:
             when = self.cell.advance(self._state, self._p, current, dt)
             if not np.isnan(when[0]):
                 spikes.append(self.time + (k + float(when[0])) * dt)
-                if self.cell.id != "hh":
+                if self.cell.resets:
                     highest = peak
             highest = max(highest, float(self.cell.voltage(self._state)[0]))
             if (k + 1) % every == 0:

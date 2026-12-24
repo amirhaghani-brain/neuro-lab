@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">
+<title>__TITLE__</title>
+<style>
+:root{color-scheme:dark;--bg:#060a14;--panel:#0b1220;--rule:#1c2740;--ink:#e8eef7;--soft:#9fb0c8;--teal:#2dd4bf;--violet:#8b8df5;--rose:#fb7f95;--amber:#e0ac3f}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;display:grid;grid-template:auto minmax(0,1fr)/300px minmax(0,1fr);grid-template-areas:"head head" "side main";overflow:hidden}
+header{grid-area:head;display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid var(--rule)}header strong{font-size:16px;font-weight:650}header strong b{color:#22d3ee}h1{font-size:15px;font-weight:450;margin:0;color:var(--soft)}
+aside{grid-area:side;padding:16px;overflow-y:auto;background:var(--panel);border-right:1px solid var(--rule)}
+main{grid-area:main;display:grid;grid-template:minmax(0,1fr) auto auto/minmax(0,1.45fr) minmax(0,1fr);gap:1px;background:var(--rule)}
+figure{margin:0;background:var(--bg);padding:14px 16px 10px;display:flex;flex-direction:column}figcaption{font-weight:600;font-size:14px;display:flex;flex-wrap:wrap;gap:2px 16px;align-items:baseline}figcaption small{font-weight:400;color:var(--soft);font-size:13px}
+#fplane{grid-row:1}#fside{grid-row:1;overflow-y:auto}#fwave{grid-column:1/-1;grid-row:2}#bar{grid-column:1/-1;grid-row:3;background:var(--panel);padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+canvas{display:block;width:100%;flex:1;min-height:0}#plane{cursor:crosshair;touch-action:none}#wave{height:150px;flex:none}#rate{height:210px;flex:none;cursor:ew-resize}
+.state{margin:2px 0 14px}.state b{display:block;font-size:21px;line-height:1.25;font-weight:650;letter-spacing:-.01em;margin:4px 0}.state p{margin:0;color:var(--soft)}
+ul{list-style:none;padding:0;margin:0 0 16px}li{display:grid;grid-template-columns:18px 1fr;gap:6px;padding:4px 0;color:var(--soft);font-size:14px}li b{color:var(--ink);font-weight:600}li i{width:11px;height:11px;border-radius:50%;margin-top:6px;border:2px solid var(--amber)}li i.on{background:var(--amber)}
+button,select{font:inherit;font-size:14px;color:var(--ink);background:#0f1829;border:1px solid var(--rule);border-radius:8px;padding:6px 12px;min-height:36px;cursor:pointer}button:hover{border-color:#3a5078}button:focus-visible,input:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
+select{width:100%}aside p{color:var(--soft);font-size:14px;margin:8px 0 14px}h2{font-size:14px;margin:0 0 6px;font-weight:600}
+label{display:grid;grid-template-columns:1fr auto;font-size:14px;margin:0 0 11px;color:var(--soft)}label b{color:var(--ink);font-weight:600}label input[type=range]{grid-column:1/-1;width:100%;accent-color:#14a3b0;height:20px;margin:2px 0 0}label output{color:var(--ink);font-variant-numeric:tabular-nums}label.changed output{color:#5fe3d2}
+code{font:13px ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;color:#c5d1e3;margin-left:auto;overflow-x:auto;white-space:nowrap;padding:4px 0}
+.k{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+@media(max-width:1000px){html,body{height:auto}body{display:block;overflow:auto}main{display:block}figure{border-bottom:1px solid var(--rule)}#plane{height:420px;flex:none}aside{border:0}}
+</style>
+</head>
+<body>
+<header><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="10.5" fill="none" stroke="#1f3a5f" stroke-width="1.6"/><path d="M3 14h5l2-7 4 13 3-9 1.6 3H23" fill="none" stroke="#22d3ee" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg><strong>Neuro<b>Lab</b></strong><h1 id="name"></h1></header>
+<aside><select id="preset" aria-label="Preset"></select><p id="about"></p><h2>Parameters</h2><div id="knobs"></div><button id="undo">Back to the preset</button></aside>
+<main>
+<figure id="fplane"><figcaption><span id="ptitle">Phase plane</span><small id="legend"></small></figcaption><canvas id="plane" tabindex="0" aria-label="Phase plane. Click to put the neuron at a point."></canvas></figure>
+<figure id="fside"><div class="state"><p>Right now</p><b id="now"></b><p id="why"></p></div><h2 id="ptsh">Points where nothing moves</h2><ul id="points"></ul>
+<figcaption><span>Firing rate for each input</span><small>drag to change I</small></figcaption><canvas id="rate"></canvas></figure>
+<figure id="fwave"><figcaption><span>Voltage over time</span><small id="wtext"></small></figcaption><canvas id="wave"></canvas></figure>
+<div id="bar"><button id="pause">Pause</button><button id="speed"></button><button id="up">Kick up</button><button id="down">Kick down</button><button id="clear">Clear the trail</button><code id="cmd"></code></div>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+"use strict";{
+const F={...Object.fromEntries(['log','log10','sqrt','abs','sin','cos','tan','sinh','cosh','tanh','min','max'].map(n=>[n,Math[n]])),clip:(x,a,b)=>Math.min(Math.max(x,a),b),where:(c,a,b)=>c?a:b,exp:x=>Math.exp(Math.min(x,700)),exprel:x=>Math.abs(x)<1e-5?1+x/2+x*x/6:x>700?Math.exp(700)/x:Math.expm1(x)/x};
+const M=/*__MODEL__*/null,D=JSON.parse(document.getElementById('data').textContent),$=i=>document.getElementById(i);
+const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Object.entries(a))n.startsWith('on')?e.addEventListener(n.slice(2),v):e.setAttribute(n,v);e.append(...k.filter(x=>x!=null));return e};
+const N=D.states.length,iv=D.states.indexOf('v'),is=D.second?D.states.indexOf(D.second):-1,flat=is<0,P=D.params.map(p=>p.now),iI=D.params.findIndex(p=>p.name==='I');
+const num=(v,d=3)=>v==null||!isFinite(v)?'–':String(+v.toPrecision(d));
+const ceil=()=>{if(!M.reset.length||!M.level)return Infinity;return M.level(new Array(N).fill(0),P)[0]};
+
+// -- the neuron -----------------------------------------------------------------
+let x=D.start.slice(),hold=0,armed=true,time=0,spikes=[];
+const slope=(y,cap,share)=>{if(y[iv]>cap){y=y.slice();y[iv]=cap}const r=M.rates(y,P);if(share<1)r[iv]*=share;return r};
+function step(x,h,mem){const cap=ceil(),lv=M.level?M.level(x,P)[0]:Infinity,share=mem.hold>0?Math.max(0,1-mem.hold/h):1,add=(a,b,k)=>a.map((v,i)=>v+k*b[i]);
+  const a=slope(x,cap,share),b=slope(add(x,a,h/2),cap,share),c=slope(add(x,b,h/2),cap,share),d=slope(add(x,c,h),cap,share);let y=x.map((v,i)=>v+h/6*(a[i]+2*(b[i]+c[i])+d[i]));mem.hold=Math.max(0,mem.hold-h);let fired=false;
+  if(!isFinite(y[iv]))y[iv]=lv+1;
+  if(M.level){const l=M.level(y,P)[0];if(M.reset.length){if(y[iv]>=l){fired=true;y=y.map((v,i)=>isFinite(v)?v:x[i]);y[iv]=l;for(const[k,f]of M.reset)y[k]=f(y,P)[0];if(M.pause)mem.hold=M.pause(y,P)[0]}}
+    else{if(mem.armed&&x[iv]<lv&&y[iv]>=l){fired=true;mem.armed=false}if(!mem.armed)mem.armed=M.rearm?!!M.rearm(y,P)[0]:y[iv]<l}}
+  mem.fired=fired;return y}
+const mem={hold:0,armed:true};
+
+// -- where nothing moves ----------------------------------------------------------
+const settle=(v,known={})=>{const y=D.start.slice();y[iv]=v;for(const k in known)y[k]=known[k];const free=[...y.keys()].filter(i=>i!==iv&&!(i in known));for(let n=0;n<(free.length>1?25:2);n++){let worst=0;for(const i of free){const h=y[i],f0=M.rates(y,P)[i];y[i]=h+1e-3;const f1=M.rates(y,P)[i],s=(f1-f0)/1e-3,t=s<0?h-f0/s:h;y[i]=isFinite(t)?t:h;worst=Math.max(worst,Math.abs(y[i]-h)/(1+Math.abs(h)))}if(worst<1e-9)break}return y};
+const pull=v=>M.rates(settle(v),P)[iv];
+function jacobian(y){const J=y.map(()=>[]);for(let k=0;k<N;k++){const s=1e-5*(1+Math.abs(y[k])),a=y.slice(),b=y.slice();a[k]+=s;b[k]-=s;const fa=M.rates(a,P),fb=M.rates(b,P);for(let i=0;i<N;i++)J[i][k]=(fa[i]-fb[i])/(2*s)}return J}
+// Eigenvalues through the characteristic polynomial (Faddeev-LeVerrier) and its roots (Durand-Kerner).
+function eigen(A){const n=A.length,c=[1];let B=A.map(r=>r.map(()=>0));for(let k=1;k<=n;k++){const C=B.map((r,i)=>r.map((v,j)=>v+(i===j?c[k-1]:0)));B=A.map(r=>r.map((_,j)=>r.reduce((s,v,m)=>s+v*C[m][j],0)));c.push(-B.reduce((s,r,i)=>s+r[i],0)/k)}
+  if(n===1)return[[-c[1],0]];if(n===2){const d=c[1]*c[1]-4*c[2];return d>=0?[[(-c[1]+Math.sqrt(d))/2,0],[(-c[1]-Math.sqrt(d))/2,0]]:[[-c[1]/2,Math.sqrt(-d)/2],[-c[1]/2,-Math.sqrt(-d)/2]]}
+  const size=1+Math.max(...c.map(Math.abs)),R=Array.from({length:n},(_,k)=>{const a=2*Math.PI*k/n+.4,r=Math.min(size,Math.pow(Math.abs(c[n])||1e-3,1/n)+.01);return[r*Math.cos(a),r*Math.sin(a)]});const mul=(a,b)=>[a[0]*b[0]-a[1]*b[1],a[0]*b[1]+a[1]*b[0]],div=(a,b)=>{const d=b[0]*b[0]+b[1]*b[1]||1e-300;return[(a[0]*b[0]+a[1]*b[1])/d,(a[1]*b[0]-a[0]*b[1])/d]};
+  for(let it=0;it<400;it++){let w=0;for(let k=0;k<n;k++){let v=[1,0];for(let i=1;i<=n;i++){v=mul(v,R[k]);v[0]+=c[i]}let d=[1,0];for(let j=0;j<n;j++)if(j!==k)d=mul(d,[R[k][0]-R[j][0],R[k][1]-R[j][1]]);const q=div(v,d);R[k][0]-=q[0];R[k][1]-=q[1];w=Math.max(w,Math.hypot(...q))}if(w<1e-11)break}return R}
+let points=[],vlo=D.range[0]+5,vhi=D.range[1],wlo=0,whi=1,nullV=[],nullW=[],frozen={},field=[];
+function equilibria(){const span=D.range[1]-D.range[0],lo=D.range[0]-.3*span,hi=Math.min(D.range[1]+.1*span,ceil()),n=700,out=[];let a=lo,fa=pull(lo);for(let k=1;k<=n;k++){const b=lo+(hi-lo)*k/n,fb=pull(b);if(isFinite(fa)&&isFinite(fb)&&fa*fb<0){let l=a,r=b;for(let i=0;i<45;i++){const m=(l+r)/2;if(pull(m)*fa>0)l=m;else r=m}const y=settle((l+r)/2);if(Math.abs(M.rates(y,P)[iv])<1e-3*(Math.abs(fa)+Math.abs(fb))+1e-6){const e=eigen(jacobian(y)),up=e.filter(q=>q[0]>0).length,ring=e.some(q=>Math.abs(q[1])>1e-9);out.push({y,stable:!up,kind:!up?(ring?'stable focus':'stable node'):up%2&&N>1?'saddle':ring?'unstable focus':'unstable node',hz:Math.max(...e.map(q=>Math.abs(q[1])))*1000/(2*Math.PI)})}}a=b;fa=fb}return out}
+const at=(v,w)=>flat?settle(v):settle(v,{...frozen,[is]:w});
+function zero(f,nx,ny){const G=[],X=i=>vlo+(vhi-vlo)*i/nx,Y=j=>wlo+(whi-wlo)*j/ny,out=[];for(let j=0;j<=ny;j++){G.push([]);for(let i=0;i<=nx;i++)G[j].push(f(X(i),Y(j)))}
+  const cut=(a,b)=>a/(a-b);for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const a=G[j][i],b=G[j][i+1],c=G[j+1][i+1],d=G[j+1][i],p=[];if(a*b<0)p.push([X(i+cut(a,b)),Y(j)]);if(b*c<0)p.push([X(i+1),Y(j+cut(b,c))]);if(d*c<0)p.push([X(i+cut(d,c)),Y(j+1)]);if(a*d<0)p.push([X(i),Y(j+cut(a,d))]);for(let k=0;k+1<p.length;k+=2)out.push([p[k],p[k+1]])}return out}
+function survey(){points=equilibria();frozen={};
+  if(!flat){if(N>2){const y=(points[0]||{y:D.start}).y,J=jacobian(y);for(let i=0;i<N;i++)if(i!==iv&&i!==is&&-J[i][i]<-3*J[is][is])frozen[i]=y[i]}
+    const f=(i)=>(v,w)=>M.rates(at(v,w),P)[i];nullV=zero(f(iv),90,60);nullW=zero(f(is),90,60)}
+  field=[];if(!flat)for(let i=1;i<22;i++)for(let j=1;j<14;j++){const v=vlo+(vhi-vlo)*i/22,w=wlo+(whi-wlo)*j/14,r=M.rates(at(v,w),P);field.push([v,w,r[iv]/(vhi-vlo),r[is]/(whi-wlo)])}
+  const s=field.map(q=>Math.hypot(q[2],q[3])).sort((a,b)=>a-b),mid=s[s.length>>1]||1;for(const q of field){const L=Math.hypot(q[2],q[3])||1,k=Math.min(.62,Math.max(.18,.4+.2*Math.log10(L/mid+1e-9)))/L;q[2]*=k;q[3]*=k}
+  if(flat){nullV=[];const n=300;wlo=Infinity;whi=-Infinity;for(let i=0;i<=n;i++){const v=vlo+(Math.min(vhi,ceil())-vlo)*i/n,f=M.rates([v],P)[0];if(isFinite(f)){nullV.push([v,f]);wlo=Math.min(wlo,f);whi=Math.max(whi,f)}}const p=(whi-wlo)*.1||1;wlo=Math.min(-p,wlo-p);whi=Math.max(p,whi+p)}
+  tellPoints()}
+// The window of the recovery variable: wide enough for what the neuron does at this setting.
+function frame(){if(flat)return;let y=(points.find(p=>p.stable)||{y:D.start}).y.slice(),m={hold:0,armed:true},lo=y[is],hi=y[is];const h=D.dt,n=Math.min(40000,Math.round(400/h));for(let k=0;k<n;k++){y=step(y,h,m);if(!isFinite(y[is]))break;lo=Math.min(lo,y[is]);hi=Math.max(hi,y[is])}for(const p of points)if(p.y[iv]>vlo&&p.y[iv]<vhi){lo=Math.min(lo,p.y[is]);hi=Math.max(hi,p.y[is])}const s=Math.max(hi-lo,.08*(Math.abs(hi)+.1));wlo=lo-.22*s;whi=hi+.22*s}
+
+// -- how often it fires, for every input -----------------------------------------------
+let curveF=[],queue=[];
+function planRates(){curveF=[];const p=D.params[iI],n=61;queue=[...Array(n).keys()].map(k=>p.low+(p.high-p.low)*k/(n-1));queue.sort((a,b)=>Math.abs(a-P[iI])-Math.abs(b-P[iI]))}
+function rateAt(I,T=1000,skip=300){const keep=P[iI];P[iI]=I;let y=settle(D.start[iv]),m={hold:0,armed:true},n=0,first=0,last=0;y=D.start.slice();const h=M.reset.length?Math.max(D.dt,.1):Math.min(.05,D.dt*2);for(let t=0;t<T;t+=h){y=step(y,h,m);if(!isFinite(y[iv]))break;if(m.fired&&t>skip){if(!n)first=t;last=t;n++}}P[iI]=keep;return n>2?1000*(n-1)/(last-first):n*1000/(T-skip)}
+
+// -- drawing ------------------------------------------------------------------------------
+const CSS=getComputedStyle(document.documentElement),col=n=>CSS.getPropertyValue('--'+n).trim();const K={ink:col('ink'),soft:col('soft'),rule:col('rule'),teal:col('teal'),violet:col('violet'),rose:col('rose'),amber:col('amber'),bg:col('bg')};
+const sheet=c=>{const r=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight;if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);g.font='13px Inter,"Segoe UI",system-ui,sans-serif';return[g,w,h]};
+const nice=(lo,hi,n)=>{const r=(hi-lo)/n;if(!(r>0))return[];const m=10**Math.floor(Math.log10(r)),s=[1,2,2.5,5,10].find(q=>q*m>=r)*m,o=[];for(let v=Math.ceil(lo/s-1e-9)*s;v<=hi+s*1e-6;v+=s)o.push(+v.toPrecision(12));return o};
+function grid(g,b,X,Y,xl,yl){g.lineWidth=1;g.strokeStyle=K.rule;g.fillStyle=K.soft;g.textBaseline='middle';g.textAlign='right';for(const v of nice(Y[0],Y[1],4)){const y=b.y+b.h-(v-Y[0])/(Y[1]-Y[0])*b.h;g.beginPath();g.moveTo(b.x,Math.round(y)+.5);g.lineTo(b.x+b.w,Math.round(y)+.5);g.stroke();g.fillText(num(v),b.x-8,y)}g.textAlign='center';for(const v of nice(X[0],X[1],Math.max(3,b.w/90))){const x=b.x+(v-X[0])/(X[1]-X[0])*b.w;g.fillText(num(v,4),x,b.y+b.h+14)}g.fillText(xl,b.x+b.w/2,b.y+b.h+31);g.textAlign='left';g.fillText(yl,2,b.y-10)}
+let box=null,trail=[];
+function drawPlane(){const[g,w,h]=sheet($('plane'));if(w<50)return;const b=box={x:58,y:22,w:w-70,h:h-62},px=v=>b.x+(v-vlo)/(vhi-vlo)*b.w,py=v=>b.y+b.h-(v-wlo)/(whi-wlo)*b.h;
+  grid(g,b,[vlo,vhi],[wlo,whi],D.range[1]-D.range[0]<20?'v':'Voltage (mV)',flat?'dv/dt (mV per ms)':'Recovery '+D.second);g.save();g.beginPath();g.rect(b.x,b.y,b.w,b.h);g.clip();
+  const u=Math.min(b.w/22,b.h/14)*1.3;g.strokeStyle='#5f7393';g.globalAlpha=.75;g.lineWidth=1;for(const[v,q,dx,dy]of field){let a=dx*b.w,c=-dy*b.h;const L=Math.hypot(a,c)||1,R=Math.hypot(dx,dy)*u;a*=R/L;c*=R/L;const X=px(v),Y=py(q),t=Math.atan2(c,a),ex=X+a/2,ey=Y+c/2;g.beginPath();g.moveTo(X-a/2,Y-c/2);g.lineTo(ex,ey);g.lineTo(ex-Math.cos(t-.5)*4,ey-Math.sin(t-.5)*4);g.moveTo(ex,ey);g.lineTo(ex-Math.cos(t+.5)*4,ey-Math.sin(t+.5)*4);g.stroke()}g.globalAlpha=1;
+  const lines=(L,c)=>{g.strokeStyle=c;g.lineWidth=2.2;g.lineCap='round';g.beginPath();for(const[p,q]of L){g.moveTo(px(p[0]),py(p[1]));g.lineTo(px(q[0]),py(q[1]))}g.stroke()};
+  if(flat){g.strokeStyle=K.violet;g.lineWidth=2.2;g.beginPath();nullV.forEach(p=>g.lineTo(px(p[0]),py(p[1])));g.stroke();g.strokeStyle=K.soft;g.beginPath();g.moveTo(b.x,py(0));g.lineTo(b.x+b.w,py(0));g.stroke()}else{lines(nullV,K.violet);lines(nullW,K.rose)}
+  const cap=ceil();if(isFinite(cap)&&cap<vhi){g.strokeStyle=K.soft;g.setLineDash([3,4]);g.beginPath();g.moveTo(px(cap),b.y);g.lineTo(px(cap),b.y+b.h);g.stroke();g.setLineDash([])}
+  g.lineJoin='round';g.lineWidth=2;const n=trail.length;for(let k=1;k<n;k++){if(trail[k][2])continue;g.strokeStyle=K.teal;g.globalAlpha=.12+.88*(k/n)**2;g.beginPath();g.moveTo(px(trail[k-1][0]),py(trail[k-1][1]));g.lineTo(px(trail[k][0]),py(trail[k][1]));g.stroke()}g.globalAlpha=1;
+  for(const p of points){const X=px(p.y[iv]),Y=py(flat?0:p.y[is]);g.beginPath();g.arc(X,Y,6,0,7);g.fillStyle=p.stable?K.amber:K.bg;g.fill();g.strokeStyle=K.amber;g.lineWidth=2.4;g.stroke()}
+  g.beginPath();g.arc(px(x[iv]),py(flat?M.rates(x,P)[0]:x[is]),6.5,0,7);g.fillStyle=K.teal;g.fill();g.strokeStyle='#fff';g.lineWidth=2;g.stroke();g.restore()}
+const wave=[];const SPAN=()=>300*Math.max(1,rateScale);let rateScale=1;
+function drawWave(){const[g,w,h]=sheet($('wave')),b={x:58,y:8,w:w-70,h:h-34},T=SPAN(),t0=Math.max(0,time-T),Y=[vlo-3,vhi+3];g.save();const px=t=>b.x+(t-t0)/T*b.w,py=v=>b.y+b.h-(v-Y[0])/(Y[1]-Y[0])*b.h;g.strokeStyle=K.rule;g.fillStyle=K.soft;g.textBaseline='middle';for(const v of nice(Y[0],Y[1],3)){g.textAlign='right';g.fillText(num(v),b.x-8,py(v));g.beginPath();g.moveTo(b.x,Math.round(py(v))+.5);g.lineTo(b.x+b.w,Math.round(py(v))+.5);g.stroke()}g.textAlign='center';for(const v of nice(t0,t0+T,8))if(px(v)<b.x+b.w-36)g.fillText(num(v,6),px(v),b.y+b.h+15);g.textAlign='right';g.fillText('ms',b.x+b.w,b.y+b.h+15);
+  g.strokeStyle=K.teal;g.lineWidth=1.8;g.lineJoin='round';g.beginPath();for(const[t,v]of wave)if(t>=t0)g.lineTo(px(t),py(Math.min(v,vhi)));g.stroke();g.restore()}
+function drawRate(){const[g,w,h]=sheet($('rate')),p=D.params[iI],b={x:44,y:20,w:w-52,h:h-58},top=Math.max(10,...curveF.map(q=>q[1]))*1.08;grid(g,b,[p.low,p.high],[0,top],'I'+(p.unit&&p.unit!=='a.u.'?` (${p.unit})`:''),'spikes per second');const X=v=>b.x+(v-p.low)/(p.high-p.low)*b.w,Y=v=>b.y+b.h-v/top*b.h;const L=curveF.slice().sort((a,c)=>a[0]-c[0]);g.strokeStyle=K.violet;g.lineWidth=2;g.beginPath();L.forEach(q=>g.lineTo(X(q[0]),Y(q[1])));g.stroke();g.strokeStyle=K.teal;g.lineWidth=1.5;g.beginPath();g.moveTo(X(P[iI]),b.y);g.lineTo(X(P[iI]),b.y+b.h);g.stroke()}
+
+// -- words -------------------------------------------------------------------------------------
+const WORD={'stable node':'pushes die out','stable focus':'pushes die out while ringing','saddle':'a watershed between two fates','unstable node':'pushes grow','unstable focus':'pushes grow while ringing'};
+function tellPoints(){$('points').replaceChildren(...(points.length?points.map(p=>el('li',{},el('i',{class:p.stable?'on':'off'}),el('span',{},el('b',{},`${p.kind[0].toUpperCase()+p.kind.slice(1)} at ${num(p.y[iv],4)} mV`),el('br'),WORD[p.kind]+(p.kind.includes('focus')?` at ${num(p.hz,2)} Hz`:'')))):[el('li',{},el('i',{class:'off',style:'visibility:hidden'}),'There is none, so nothing can hold the neuron still.')]))}
+function tellNow(){const last=spikes.filter(t=>t>time-1000&&t>calm),r=last.length>2?1000*(last.length-1)/(last.at(-1)-last[0]):0,moving=last.length&&time-last.at(-1)<Math.max(200,3*(1000/(r||5)));$('now').textContent=moving&&r?`It fires ${num(r,3)} times a second`:moving?'It fires':time-calm<60?'…':'It rests';
+  const s=points.filter(p=>p.stable).length;$('why').textContent=moving?(s?'It could also rest at this setting: kick it, or click near the filled point.':points.length?'Its equilibrium pushes it away, so it runs around in circles.':'The two curves no longer meet at rest, so nothing stops it.'):s?'A push dies out and it comes back to the filled point.':'It is moving slowly past the place where a resting point has vanished.'}
+const command=()=>{const p=D.presets[$('preset').value]||{params:{}},ch=D.params.map((q,i)=>[q.name,P[i]]).filter(([n,v])=>Math.abs(v-(p.params[n]??NaN))>1e-9*(1+Math.abs(v)));$('cmd').textContent=['lab sim',D.id,...(p.name?[p.name]:[]),...ch.map(([n,v])=>`-p ${n}=${num(v,4)}`)].join(' ');document.querySelectorAll('#knobs label').forEach((l,i)=>l.classList.toggle('changed',ch.some(c=>c[0]===D.params[i].name)))};
+
+// -- controls ------------------------------------------------------------------------------------
+let calm=0,later=0;
+const fresh=(wide)=>{calm=time;if(wide){points=equilibria();frame()}survey();command();planRates()};
+const set=(i,v,wide)=>{P[i]=v;const q=$('k'+i);q.value=v;q.parentNode.querySelector('output').textContent=num(v)+(D.params[i].unit&&D.params[i].unit!=='a.u.'?' '+D.params[i].unit:'');if(i===iI&&curveF.length){calm=time;survey();command()}else fresh(wide)};
+D.params.forEach((p,i)=>$('knobs').append(el('label',{title:p.help},el('span',{},el('b',{},p.name),' '+p.help),el('output'),el('input',{type:'range',id:'k'+i,min:p.low,max:p.high,step:'any',oninput:e=>set(i,+e.target.value)}))));
+D.presets.forEach((p,i)=>$('preset').append(el('option',{value:i},p.label)));$('preset').append(el('option',{value:-1,hidden:''},'Your setting'));
+const load=i=>{const p=D.presets[i];$('about').textContent=p.about||D.about;D.params.forEach((q,k)=>{if(q.name in p.params){P[k]=p.params[q.name]}});curveF=[];D.params.forEach((q,k)=>{const o=$('k'+k);o.value=P[k];o.parentNode.querySelector('output').textContent=num(P[k])+(q.unit&&q.unit!=='a.u.'?' '+q.unit:'')});trail=[];fresh(true)};
+$('preset').onchange=e=>load(+e.target.value);$('undo').onclick=()=>load(Math.max(0,+$('preset').value));
+$('name').textContent=D.name+' explorer';if(flat)$('ptitle').textContent='Which way the voltage goes';
+$('legend').replaceChildren(...(flat?[['violet','speed of the voltage']]:[['violet','voltage stands still'],['rose',D.second+' stands still']]).concat([['teal','the neuron now']]).map(([c,t])=>el('span',{style:'margin-right:14px'},el('i',{class:'k',style:`background:var(--${c})`}),t)),el('span',{},'Click to put the neuron somewhere else'));
+let paused=false;const S=[.02,.1,.5,2];let si=1;const speedText=()=>{$('speed').textContent=`Speed: ${S[si]<1?'1/'+Math.round(1/S[si]):S[si]+' times'} real time`;rateScale=S[si]>=.5?4:1};speedText();$('speed').onclick=()=>{si=(si+1)%S.length;speedText()};
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause'};const kick=d=>{x[iv]+=d*(D.range[1]-D.range[0])*.12;trail.push([x[iv],flat?0:x[is],true]);calm=time};$('up').onclick=()=>kick(1);$('down').onclick=()=>kick(-1);$('clear').onclick=()=>{trail=[]};
+const put=e=>{const r=$('plane').getBoundingClientRect(),v=vlo+(e.clientX-r.left-box.x)/box.w*(vhi-vlo),w=whi-(e.clientY-r.top-box.y)/box.h*(whi-wlo);if(v<vlo||v>vhi)return;x=flat?[v]:N>2?settle(v,{[is]:w}):x.map((q,i)=>i===iv?v:w);if(isFinite(ceil()))x[iv]=Math.min(x[iv],ceil()-1e-6);trail=[];calm=time};let held=false;$('plane').addEventListener('pointerdown',e=>{held=true;put(e)});$('plane').addEventListener('pointermove',e=>{if(held)put(e)});addEventListener('pointerup',()=>held=false);
+const pull2=e=>{const r=$('rate').getBoundingClientRect(),p=D.params[iI],u=(e.clientX-r.left-44)/(r.width-52);set(iI,Math.min(p.high,Math.max(p.low,p.low+u*(p.high-p.low))))};let grip=false;$('rate').addEventListener('pointerdown',e=>{grip=true;$('rate').setPointerCapture(e.pointerId);pull2(e)});$('rate').addEventListener('pointermove',e=>{if(grip)pull2(e)});$('rate').addEventListener('pointerup',()=>grip=false);
+addEventListener('keydown',e=>{if(/INPUT|SELECT|BUTTON/.test(e.target.tagName))return;if(e.key===' '){e.preventDefault();$('pause').click()}});
+
+// -- the loop --------------------------------------------------------------------------------------
+let last=performance.now(),debt=0,count=0,note=0;
+function loop(now){const dt=Math.min(50,now-last);last=now;if(!paused){debt+=dt*S[si];const h=D.dt;let n=Math.min(6000,Math.floor(debt/h));debt-=n*h;if(debt>50)debt=0;const every=Math.max(1,Math.round(SPAN()/2400/h));while(n-->0){x=step(x,h,mem);time+=h;if(!isFinite(x[iv]))x=D.start.slice();if(mem.fired){spikes.push(time);if(spikes.length>2000)spikes.shift();if(M.reset.length)wave.push([time,Math.min(vhi,D.range[1])])}if(++count%every===0||mem.fired){wave.push([time,x[iv]]);trail.push([x[iv],flat?M.rates(x,P)[0]:x[is],mem.fired&&M.reset.length>0])}}while(wave.length&&wave[0][0]<time-SPAN()*1.1)wave.shift();if(trail.length>1500)trail.splice(0,trail.length-1500)}
+  const until=performance.now()+7;while(queue.length&&performance.now()<until)curveF.push((I=>[I,rateAt(I)])(queue.shift()));
+  drawPlane();drawWave();drawRate();if(++note%12===0)tellNow();requestAnimationFrame(loop)}
+const first=D.presets.findIndex(p=>D.params.every(q=>!(q.name in p.params)||Math.abs(p.params[q.name]-q.now)<1e-9*(1+Math.abs(q.now))));$('preset').value=first;$('about').textContent=(D.presets[first]||{}).about||D.about;D.params.forEach((q,k)=>{const o=$('k'+k);o.value=P[k];o.parentNode.querySelector('output').textContent=num(P[k])+(q.unit&&q.unit!=='a.u.'?' '+q.unit:'')});
+fresh(true);tellNow();requestAnimationFrame(loop);
+window.neurolab={get x(){return x},P,get points(){return points},rateAt,get rates(){return curveF}};
+}</script>
+</body>
+</html>

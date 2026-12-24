@@ -59,16 +59,18 @@ const SERIES=['a','b','c','d'];
 
 document.getElementById('when').textContent=I.when?new Date(I.when).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}):'';
 const lines=I.summary||[];
+if(I.kind==='circuit')I.headline=I.title;
 document.getElementById('title').textContent=I.headline||lines[0]||I.title;
 document.getElementById('lead').textContent=[...(I.headline?lines:lines.slice(1)).slice(0,3)].join(' ');
 const key=[];
 if(I.fit){for(const[k,v,u]of I.fit.key)key.push([k,num(v),u])}
+else if(N.key){key.push(...N.key.map(([k,v,u])=>[k,num(v),u]))}
 else if(N.population){const p=N.population;key.push(['Neurons',num(p.neurons)],['Average rate',num(p.rate_hz),'Hz'],['Irregularity (CV)',num(p.isi_cv,2)]);if(p.rhythm_hz)key.push(['Group rhythm',num(p.rhythm_hz),'Hz'])}
 else if(N.regions){key.push(['Regions',num(N.regions)],['Main rhythm',num(N.rhythm_hz),'Hz'],['Wave size',num(N.amplitude_mv,2),'mV'],['Moving together',num(N.coherence,2)])}
 else if(N.sweep){key.push(['Values tried',num(N.sweep.values.length)],['Highest rate',num(Math.max(...N.sweep.rates)),'Hz'])}
 else if(N.neurons&&N.neurons.length===1){const n=N.neurons[0];key.push(['Spikes',num(n.spikes)],['Rate',num(n.rate_hz),'Hz'],['Irregularity (CV)',num(n.isi_cv,2)]);if(n.adaptation)key.push(['Last gap / first gap',num(n.adaptation,2),'×'])}
 else if(N.neurons){key.push(['Neurons',num(N.neurons.length)],['Spikes',num(N.neurons.reduce((s,n)=>s+n.spikes,0))])}
-key.push(['Length',D.duration>=10000?num(D.duration/1000):num(D.duration),D.duration>=10000?'s':'ms']);
+if(I.kind!=='analysis')key.push(['Length',D.duration>=10000?num(D.duration/1000):num(D.duration),D.duration>=10000?'s':'ms']);
 document.getElementById('key').append(...key.map(([k,v,u])=>$('div',{},$('dt',{},k),$('dd',{},v,u?$('small',{},u):null))));
 
 const nice=(lo,hi,n)=>{const r=(hi-lo)/n,m=10**Math.floor(Math.log10(r)),s=[1,2,2.5,5,10].find(x=>x*m>=r)*m,o=[];for(let v=Math.ceil(lo/s-1e-9)*s;v<=hi+s*1e-6;v+=s)o.push(+v.toPrecision(12));return o};
@@ -107,7 +109,7 @@ const curve=(g,b,y,dt,start,lo,hi,ylo,yhi,colour,width=1.6)=>{
   else for(;i<=j;i++)g.lineTo(X(start+i*dt),Y(y[i]));
   g.stroke();g.restore()};
 const card=(title,sub,...k)=>{const s=$('section',{},$('h2',{},title),sub?$('p',{class:'sub'},sub):null,...k);main.append(s);return s};
-const legend=items=>$('div',{class:'legend'},...items.map(([n,c])=>{const i=$('i');i.style.background=`var(--${c})`;return $('span',{},i,n)}));
+const legend=items=>$('div',{class:'legend'},...items.map(([n,c])=>{const i=$('i');i.style.background=c[0]==='#'?c:`var(--${c})`;return $('span',{},i,n)}));
 const zoomBar=()=>$('div',{class:'bar'},$('button',{onclick:()=>{const s=(view.hi-view.lo)/4;setView(view.lo+s,view.hi-s)}},'Zoom in'),$('button',{onclick:()=>{const s=(view.hi-view.lo)/2;setView(view.lo-s,view.hi+s)}},'Zoom out'),$('button',{onclick:()=>setView(0,D.duration)},'Show all'));
 let barShown=false;const oneBar=()=>barShown?null:(barShown=true,zoomBar());
 
@@ -115,7 +117,7 @@ let barShown=false;const oneBar=()=>barShown?null:(barShown=true,zoomBar());
 const overlay=!!(I.overlay);
 for(const T of D.traces){const rows=T.rows.map(r=>({label:r.label,y:unpack(r.y)}));
   let lo=Infinity,hi=-Infinity;for(const r of rows)for(const v of r.y){if(v<lo)lo=v;if(v>hi)hi=v}if(hi-lo<1e-9){hi+=1;lo-=1}const m=(hi-lo)*.05;lo-=m;hi+=m;
-  const names={voltage:'Membrane voltage',current:'Injected current'},title=names[T.name]||T.name;
+  const names={voltage:'Membrane voltage',current:'Injected current'},title=names[T.name]||T.name[0].toUpperCase()+T.name.slice(1);
   const single=rows.length===1,over=overlay&&rows.length<=3;
   const s=card(title,(T.hidden?`Showing ${rows.length} of ${rows.length+T.hidden}. `:'')+(I.split&&(single||rows.length<=3)&&T.name!=='current'?'The model never saw the shaded part. ':'')+(barShown?'':'Drag to move, or hold Shift and scroll to zoom.'),over&&!single?legend(rows.map((r,i)=>[r.label||`line ${i+1}`,SERIES[i]])):null,oneBar());
   const small=T.name==='current';
@@ -127,6 +129,8 @@ for(const T of D.traces){const rows=T.rows.map(r=>({label:r.label,y:unpack(r.y)}
   else plot(s,rows.length*lane+34,(g,b)=>{const h=b.h/rows.length;rows.forEach((r,i)=>{const lb={x:b.x,y:b.y+i*h+4,w:b.w,h:h-10};g.strokeStyle=C.rule;g.beginPath();g.moveTo(b.x,Math.round(lb.y+lb.h+3)+.5);g.lineTo(b.x+b.w,Math.round(lb.y+lb.h+3)+.5);g.stroke();curve(g,lb,r.y,T.dt,T.start,view.lo,view.hi,lo,hi,C.a,1.4);g.fillStyle=C.soft;g.textAlign='right';g.textBaseline='middle';const t=(r.label||String(i+1));g.fillText(t.length>13?t.slice(0,12)+'…':t,b.x-8,lb.y+lb.h/2)});
       axes(g,b,view.lo,view.hi,0,1,{yt:false})},{time:true,pad:[4,10,28,104],tip:(u,v)=>{const i=Math.min(rows.length-1,Math.max(0,Math.floor(v*rows.length))),[t,k]=read(u);return[rows[i].label||`line ${i+1}`,`${num(t,5)} ms: ${num(rows[i].y[k])} ${T.unit}`]}})}
 
+// panels of an analysis
+__PANELS__
 // sweep curve
 if(N.sweep){const S=N.sweep,s=card(`Firing rate against ${S.name}`,'Each dot is one simulated neuron.');const xs=S.values,ys=S.rates,xl=Math.min(...xs),xh=Math.max(...xs),yh=Math.max(...ys,1)*1.12;
   plot(s,260,(g,b)=>{axes(g,b,xl,xh,0,yh,{unit:'Hz',xlabel:`${S.name}${S.unit?' ('+S.unit+')':''}`});const o=xs.map((x,i)=>[x,ys[i]]).sort((p,q)=>p[0]-q[0]),X=v=>b.x+(xh>xl?(v-xl)/(xh-xl):.5)*b.w,Y=v=>b.y+b.h-v/yh*b.h;g.strokeStyle=C.a;g.lineWidth=2;g.lineJoin='round';g.beginPath();o.forEach(([x,y])=>g.lineTo(X(x),Y(y)));g.stroke();for(const[x,y]of o){g.beginPath();g.arc(X(x),Y(y),5,0,7);g.fillStyle=C.a;g.fill();g.lineWidth=2;g.strokeStyle=C.card;g.stroke()}},
@@ -144,10 +148,10 @@ if(D.brain){const B=D.brain,M=unpack(B.map),R=B.rows,K=B.cols;let top=0;const me
 
 // raster and rate
 if(D.raster&&!(D.raster.of===1&&D.traces.some(t=>t.name==='voltage'))){const R=D.raster,t=new Uint32Array(bytes(R.t).buffer),id=new Uint16Array(bytes(R.i).buffer);
-  const s=card(R.of===1?'Spikes':'Spikes of every neuron',(R.rows<R.of?`${R.rows} of ${num(R.of)} neurons, evenly picked. `:'')+(D.raster_until?`Shown up to ${num(D.raster_until)} ms. `:'')+'Each mark is one spike.',R.groups.length===2&&!D.brain?legend(R.groups.map((x,i)=>[x[0][0].toUpperCase()+x[0].slice(1),SERIES[i]])):null,oneBar());
+  const s=card(R.of===1?'Spikes':'Spikes of every neuron',(R.rows<R.of?`${R.rows} of ${num(R.of)} neurons, evenly picked. `:'')+(D.raster_until?`Shown up to ${num(D.raster_until)} ms. `:'')+'Each mark is one spike.',R.groups.length>1&&!D.brain?legend(R.groups.map((x,i)=>[x[0][0].toUpperCase()+x[0].slice(1),i<4?SERIES[i]:'soft'])):null,oneBar());
   const named=R.labels.length>1&&R.labels.length<=14;
-  plot(s,R.rows===1?84:Math.min(420,Math.max(110,R.rows*(R.rows<40?20:1.1)))+32,(g,b)=>{const h=b.h/R.rows;axes(g,b,view.lo,view.hi,0,1,{yt:false});const cut=R.groups.length===2?R.groups[1][1]:Infinity;
-    for(const side of[0,1]){g.fillStyle=C[SERIES[side]];for(let k=0;k<t.length;k++){const q=t[k]/100;if(q<view.lo||q>view.hi||(id[k]>=cut)!==(side===1))continue;const x=b.x+(q-view.lo)/(view.hi-view.lo)*b.w;g.fillRect(x-.8,b.y+b.h-(id[k]+1)*h+(h>6?2:0),1.6,Math.max(1.4,h-(h>6?4:0)))}}
+  plot(s,R.rows===1?84:Math.min(420,Math.max(110,R.rows*(R.rows<40?20:1.1)))+32,(g,b)=>{const h=b.h/R.rows;axes(g,b,view.lo,view.hi,0,1,{yt:false});const G=R.groups.length&&!D.brain?R.groups:[['',0,Infinity]];
+    for(const[side,[,from,to]]of G.entries()){g.fillStyle=C[side<4?SERIES[side]:'soft'];for(let k=0;k<t.length;k++){const q=t[k]/100;if(q<view.lo||q>view.hi||id[k]<from||id[k]>=to)continue;const x=b.x+(q-view.lo)/(view.hi-view.lo)*b.w;g.fillRect(x-.8,b.y+b.h-(id[k]+1)*h+(h>6?2:0),1.6,Math.max(1.4,h-(h>6?4:0)))}}
     g.fillStyle=C.soft;g.textBaseline='middle';g.textAlign='right';if(named)R.labels.forEach((l,i)=>g.fillText(l.length>13?l.slice(0,12)+'…':l,b.x-8,b.y+b.h-(i+.5)*h))},
   {time:true,pad:[4,10,28,named?104:58],tip:(u,v)=>{const q=view.lo+u*(view.hi-view.lo),r=Math.min(R.rows-1,Math.max(0,Math.floor((1-v)*R.rows)));let near=null;for(let k=0;k<t.length;k++)if(id[k]===r&&(near===null||Math.abs(t[k]/100-q)<Math.abs(near-q)))near=t[k]/100;return[R.labels[r]&&R.of>1?R.labels[r]:`${num(q,5)} ms`,near===null?'no spikes':`nearest spike at ${num(near,6)} ms`]}})}
 if(D.rate){const y=unpack(D.rate.y),h=Math.max(...y)*1.08||1,s=card('Firing rate of the whole group',`Average over all neurons, in steps of ${num(D.rate.dt)} ms.`);plot(s,180,(g,b)=>{axes(g,b,view.lo,view.hi,0,h,{unit:'Hz',yticks:3});curve(g,b,y,D.rate.dt,D.rate.dt/2,view.lo,view.hi,0,h,C.a,1.8)},{time:true,tip:u=>{const t=view.lo+u*(view.hi-view.lo);return[`${num(t,5)} ms`,`${num(y[Math.min(y.length-1,Math.floor(t/D.rate.dt))])} Hz`]}})}

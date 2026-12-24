@@ -15,9 +15,11 @@ deep regions is a simplification.
 
 from __future__ import annotations
 
+import base64
 import csv
 import gzip
 import json
+import zlib
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -231,6 +233,16 @@ def read_connectome(path: Path) -> np.ndarray:
     return matrix
 
 
+def pack(matrix: np.ndarray) -> str:
+    """The exact numbers as text, so that a run with other wiring can be repeated."""
+    return base64.b64encode(zlib.compress(np.asarray(matrix, dtype="<f8").tobytes(), 9)).decode("ascii")
+
+
+def unpack(text: str) -> np.ndarray:
+    count = len(regions())
+    return np.frombuffer(zlib.decompress(base64.b64decode(text)), dtype="<f8").reshape(count, count).copy()
+
+
 def balance(matrix: np.ndarray) -> np.ndarray:
     """Scale the wiring so the average region receives a total weight of 1."""
     total = matrix.sum(axis=1).mean()
@@ -302,7 +314,9 @@ def simulate_brain(
     overexcited: Sequence[str] = (),
     split: bool = False,
     connectome: Optional[np.ndarray] = None,
+    wiring_name: str = "",
     sample: float = 4.0,
+    rates: bool = False,
     progress: Optional[Callable[[float], None]] = None,
 ) -> Recording:
     """Simulate every region together, with travel times between them.
@@ -310,6 +324,8 @@ def simulate_brain(
     ``lesions``      regions to switch off, as if removed
     ``overexcited``  regions whose excitation is raised to seizure level
     ``split``        cut every connection between the two halves
+    ``connectome``   76 x 76 strengths instead of the sketch, kept with the run
+    ``rates``        also record the mean firing rate of every region
     """
     p = resolve(preset, params)
     if not (np.isfinite(duration) and 0 < duration <= 600_000):
@@ -330,8 +346,14 @@ def simulate_brain(
     steps, every = int(round(duration / dt)), max(1, int(round(sample / dt)))
     lag = np.rint(distances() / p["speed"] / dt).astype(int)     # mm / (m/s) = ms
     depth = int(lag.max()) + 1
-    history = np.zeros((depth, n))
-    columns = np.broadcast_to(np.arange(n), (n, n))
+    # Most pairs of regions are not connected, so only the links are visited, listener by listener.
+    listener, sender = np.nonzero(wiring)
+    weight, late = wiring[listener, sender], lag[listener, sender]
+    # Where in the history each link reads, for every place that the clock can stand at.
+    reads = ((np.arange(depth)[:, None] - late) % depth) * n + sender
+    heard, first = np.unique(listener, return_index=True)
+    incoming = np.zeros(n)
+    history = np.zeros(depth * n)
     pushes = [(find_region(k.region).index, k.start, k.stop, k.strength) for k in pokes]
 
     # Slowing the circuit by `tempo` and its gains by the same factor keeps the
@@ -358,17 +380,26 @@ def simulate_brain(
     jolt = big_a * a * p["noise"] * np.sqrt(h * 0.001)  # noise is its spread over one millisecond
 
     def pull(state: np.ndarray, drive: np.ndarray) -> np.ndarray:
-        return gain * np.array([
-            firing(state[1] - state[2]), drive + C2 * firing(C1 * state[0]), C4 * firing(C3 * state[0])])
+        out = np.empty((3, n))
+        np.subtract(state[1], state[2], out=out[0])
+        np.multiply(state[0], C1, out=out[1])
+        np.multiply(state[0], C3, out=out[2])
+        out = firing(out)
+        out[1] = drive + C2 * out[1]
+        out[2] *= C4
+        out *= gain
+        return out
 
     settle = int(round(min(2000.0 / k, 8000.0) / dt))
     out = np.empty((n, (steps + every - 1) // every), dtype=float)
-    firing_now = firing(y[1] - y[2]) * alive
-    history[:] = firing_now
+    mean = np.zeros((n, out.shape[1])) if rates else None
+    history[:] = np.tile(firing(y[1] - y[2]) * alive, depth)
     for step in range(-settle, steps):
         slot = step % depth
-        history[slot] = firing(y[1] - y[2]) * alive
-        incoming = (wiring * history[(step - lag) % depth, columns]).sum(axis=1)
+        now_firing = firing(y[1] - y[2]) * alive
+        history[slot * n:(slot + 1) * n] = now_firing
+        if heard.size:
+            incoming[heard] = np.add.reduceat(weight * history.take(reads[slot]), first)
         drive = base + p["coupling"] * incoming
         if step >= 0:
             now = step * dt
@@ -377,6 +408,8 @@ def simulate_brain(
                     drive[who] += strength
             if step % every == 0:
                 out[:, step // every] = (y[1] - y[2]) * alive
+            if mean is not None:
+                mean[:, step // every] += now_firing
         goal = pull(y, drive)
         middle = (y - goal + (z + slow * (y - goal)) * h / 2) * half_fade + goal
         goal = pull(middle, drive)
@@ -391,12 +424,14 @@ def simulate_brain(
         raise FloatingPointError("The brain model blew up with these values. Try a smaller coupling or drive.")
     return Recording(
         "Whole brain", duration,
-        traces=[Trace("activity", out, every * dt, "mV", [r.title for r in rs])],
+        traces=[Trace("activity", out, every * dt, "mV", [r.title for r in rs])] + (
+            [Trace("firing", mean / every, every * dt, "1/s", [r.title for r in rs])] if mean is not None else []),
         groups=[(side, *_span(side)) for side in ("left", "right")],
         meta={"kind": "brain", "model": "brain", "preset": preset, "seed": seed, "dt": dt, "params": p,
               "pokes": [vars(x) for x in pokes], "lesions": [find_region(x).id for x in lesions],
               "overexcited": [find_region(x).id for x in overexcited], "split": split,
-              "wiring": "sketch" if connectome is None else "your own matrix",
+              "wiring": "sketch" if connectome is None else wiring_name or "your own matrix",
+              **({} if connectome is None else {"matrix": pack(np.asarray(connectome, dtype=float))}),
               "region_ids": [r.id for r in rs], "reference": REFERENCE},
     )
 

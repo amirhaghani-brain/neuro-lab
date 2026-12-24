@@ -189,7 +189,7 @@ def keep(ctx: click.Context, console: Any, rec: Any, *, title: str = "", checks:
 @click.option("--split", is_flag=True, help="Brain: cut the connections between the two halves.")
 @click.option("--wiring", type=FILE, help="Brain: use your own 76 x 76 connection matrix (.csv or .npy).")
 @click.option("--check/--no-check", default=None, help="Repeat with a finer time step to see if the result holds. "
-              "On by default for lif, izhikevich and adex.")
+              "On by default for single neurons, except hh.")
 @click.option("--save/--no-save", default=True, help="Keep the run in results/.", show_default=True)
 @click.option("--report", is_flag=True, help="Open the interactive report in the browser.")
 @click.option("--json", "as_json", is_flag=True, help="Print the measurements as JSON.")
@@ -205,9 +205,11 @@ def sim(ctx, model, preset, params, sweep, duration, seed, dt, stimulus, start, 
     lab sim hh --stimulus ramp -p I=30
     lab sim network slow-waves
     lab sim brain rest --silence "left lateral occipital"
+    lab sim decision -p evidence_left.rate=60
+    lab sim my-cell
 
-    MODEL is lif, izhikevich, adex, hh, network or brain. See `lab models` for
-    their presets and parameters.
+    MODEL is a name from `lab models`, or a file of your own. Make one with
+    `lab new cell` or `lab new network`.
     """
     from . import actions
     from .engine.measure import measure
@@ -222,12 +224,13 @@ def sim(ctx, model, preset, params, sweep, duration, seed, dt, stimulus, start, 
             raise ValueError(f"'{twice}' is set twice")
         ask = actions.Request(
             model, preset, dict(params), sweep, duration, seed, dt,
-            Stimulus(stimulus, start, stop, frequency, width, noise), inject, pokes, silence, overexcite, split, wiring)
-        kind = actions.find_kind(model)
+            Stimulus(stimulus, start, stop, frequency, width, noise), inject, pokes, silence, overexcite, split, wiring,
+            ctx.obj["workspace"])
+        kind = ask.kind
         with progress(f"Simulating {kind.name.lower()}") as tick:
             rec = actions.run_request(ask, tick)
         checks = None
-        if check or (check is None and kind.id in actions.QUICK and rec.units <= 50):
+        if check or (check is None and kind.quick and rec.units <= 50):
             with progress("Checking the result"):
                 checks = actions.checks_for(rec)
         numbers = measure(rec)
@@ -548,7 +551,7 @@ def repeat(ctx, run, params, seed, duration, dt, save):
         if params:
             changes["params"] = dict(params)
             unknown = [k for k, _ in params if k not in (old.meta.get("params") or {})]
-            if unknown:
+            if unknown and old.meta.get("kind") != "circuit":  # a network explains its own numbers
                 raise ValueError(f"This run has no parameter '{unknown[0]}'. It has: {', '.join(old.meta.get('params') or {})}")
         with progress(f"Repeating {found.title}"):
             new = rerun(old, **changes)
@@ -624,12 +627,13 @@ def compare(ctx, first, second, kind, time_unit, rate, threshold, variable, as_j
 @reading_options
 @click.pass_context
 def export(ctx, result, output, signals, force, kind, time_unit, rate, threshold, variable):
-    """Take a result elsewhere: a table, or a Brian 2 script.
+    """Take a result elsewhere: a table, a figure for a paper, or a Brian 2 script.
 
     \b
     lab export last spikes.csv
     lab export cell1.abf trace.csv --signals
-    lab export last model.py          the same neuron, written for Brian 2
+    lab export last figure.svg        every chart, as vectors
+    lab export last model.py          the same neuron or network, for Brian 2
     """
     from .engine import export as exporter
 
@@ -638,16 +642,24 @@ def export(ctx, result, output, signals, force, kind, time_unit, rate, threshold
         if output.exists() and not force:
             raise ValueError(f"{output} already exists. Choose another name, or add --force to replace it.")
         ending = output.suffix.lower()
-        if ending not in (".csv", ".py", ".npz"):
-            raise ValueError("The new file should end in .csv (a table), .py (a Brian 2 script) or .npz (NumPy).")
+        if ending not in (".csv", ".py", ".npz", ".svg"):
+            raise ValueError("The new file should end in .csv (a table), .svg (a figure), .py (a Brian 2 script) or .npz (NumPy).")
         rec = load_result(ctx, result, kind=kind, time_unit=time_unit or "", rate=rate, threshold=threshold,
                           variable=variable)
         if ending == ".py":
             output.write_text(exporter.brian2_script(rec), encoding="utf-8")
             said = "a Brian 2 script. Run it with: lab run " + short(output)
+        elif ending == ".svg":
+            from .engine.panels import of_recording
+            from .views.figure import write_svg
+
+            output.write_text(write_svg(of_recording(rec)), encoding="utf-8")
+            said = "a figure, 180 mm wide. Inkscape, Illustrator and browsers open it"
         elif ending == ".npz":
             rec.save(output)
             said = "everything in the recording"
+        elif rec.meta.get("kind") == "analysis":
+            said = f"{exporter.write_figures(rec, output):,} numbers, every point of every chart"
         elif signals:
             said = f"{exporter.write_signals(rec, output):,} samples"
         else:
@@ -659,37 +671,65 @@ def export(ctx, result, output, signals, force, kind, time_unit, rate, threshold
 
 @click.command()
 @click.argument("name", required=False)
+@click.option("--equations", is_flag=True, help="Print the model as a file that you can copy and change.")
 @click.option("--json", "as_json", is_flag=True)
-def models(name, as_json):
-    """List what can be simulated, with presets and parameters."""
+@click.pass_context
+def models(ctx, name, equations, as_json):
+    """List what can be simulated, with presets and parameters.
+
+    \b
+    lab models                    everything, with your own files
+    lab models adex               presets, parameters and usual ranges
+    lab models adex --equations   the same model as a text file
+    """
     from rich.text import Text
 
     from . import actions
     from .views.present import heading, table
 
-    console = screen()
+    console, workspace = screen(), ctx.obj["workspace"]
     with explained():
-        kinds = [actions.find_kind(name)] if name else actions.catalogue()
+        kinds = [actions.find_kind(name, workspace)] if name else actions.catalogue(workspace)
+        if equations:
+            if not name:
+                raise ValueError("Say which model, such as: lab models adex --equations")
+            click.echo(actions.source_of(kinds[0]).rstrip())
+            return
         if as_json:
-            print_json([{"id": k.id, "name": k.name, "summary": k.summary, "reference": k.reference,
+            print_json([{"id": k.id, "name": k.name, "sort": k.sort, "summary": k.summary, "reference": k.reference,
                          "presets": [{"name": p.name, "about": p.blurb} for p in k.presets],
                          "params": [{"name": p.name, "default": p.default, "low": p.low, "high": p.high, "unit": p.unit,
-                                     "about": p.help} for p in k.params]} for k in kinds])
+                                     "about": p.help} for p in k.params] or
+                                   [{"name": n, "default": v} for n, v in (k.numbers().items() if name else ())]} for k in kinds])
             return
         console.print()
         if not name:
-            for k in kinds:
-                console.print(heading(k.id, k.name))
-                console.print(f"  {k.summary}", markup=False)
-                console.print("  " + "  ".join(p.name for p in k.presets), style="#0ea5a0", markup=False)
+            for title, note, some in actions.shelves(kinds):
+                console.print(heading(title, note))
+                rows = []
+                for k in some:
+                    about = Text(k.summary)
+                    if k.presets:
+                        about.append("\n" + "  ".join(p.name for p in k.presets), style="#0ea5a0")
+                    rows.append([Text(k.id, style="bold"), about])
+                console.print(table(["", ""], rows))
                 console.print()
-            console.print("lab models adex shows its parameters.   lab sim adex adapting runs it.", style="grey58")
+            console.print("lab models adex   its parameters         lab sim adex adapting   run it\n"
+                          "lab new cell      write your own model   lab new network         connect neurons", style="grey58")
             return
         kind = kinds[0]
-        console.print(heading(kind.id, kind.name))
+        console.print(heading(kind.id, kind.name if kind.name != kind.id else ""))
         console.print(f"  {kind.summary}\n", markup=False)
-        console.print(table(["preset", ""], [[Text(p.name, style="#0ea5a0"), p.blurb] for p in kind.presets]))
-        console.print()
+        if kind.sort == "circuit":
+            numbers = list(kind.numbers().items())
+            console.print(table(["change with -p", "now"], [[Text(n, style="bold"), v] for n, v in numbers], (1,)))
+            console.print(f"\nSee the whole file with: lab models {kind.id} --equations", style="grey58", markup=False)
+            if kind.reference:
+                console.print(f"\n{kind.reference}", style="grey58", markup=False)
+            return
+        if kind.presets:
+            console.print(table(["preset", ""], [[Text(p.name, style="#0ea5a0"), p.blurb] for p in kind.presets]))
+            console.print()
         console.print(table(["parameter", "default", "usual range", "unit", ""], [
             [Text(p.name, style="bold"), p.default, f"{p.low:g} to {p.high:g}", p.unit, p.help] for p in kind.params], (1,)))
         if kind.id == "brain":
@@ -704,29 +744,4 @@ def models(name, as_json):
         console.print(f"\n{kind.reference}", style="grey58", markup=False)
 
 
-@click.command()
-@click.option("--wiring", type=FILE, help="Use your own 76 x 76 connection matrix (.csv or .npy).")
-@click.option("--output", type=click.Path(dir_okay=False, path_type=Path), help="Write the page here instead of results/.")
-@click.option("--browser/--no-browser", default=True, help="Open it in the browser.")
-@click.pass_context
-def brain(ctx, wiring, output, browser):
-    """Explore a living 3D brain in your browser.
-
-    Real anatomy from the ICBM 152 average brain, with a simulated rhythm in
-    each of 76 regions. Click a region to see what it does, touch it, switch it
-    off, or cut the bridge between the two halves. It works without internet.
-    """
-    from .engine.brain import read_connectome
-    from .views.brain_page import write_brain
-
-    console = screen()
-    with explained():
-        path = output or results_folder(ctx) / "living-brain.html"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        write_brain(path, read_connectome(wiring) if wiring else None)
-        console.print(f"The living brain is in {short(path)}", markup=False, soft_wrap=True)
-        if browser:
-            show_page(console, path)
-
-
-COMMANDS = (sim, open_cmd, fit, check, results, show, repeat, compare, export, models, example_cmd, brain)
+COMMANDS = (sim, open_cmd, fit, check, results, show, repeat, compare, export, models, example_cmd)

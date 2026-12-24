@@ -1,0 +1,55 @@
+# The adaptive exponential neuron, written as equations.
+# NeuroLab runs its own version of it; this file is for reading and changing.
+
+name = "Adaptive exponential"
+summary = "A realistic spike onset plus fatigue, with parameters you can measure in a real cell."
+reference = "Brette & Gerstner 2005, J. Neurophysiol. 94; presets from Naud et al. 2008, Table 1"
+current_unit = "pA"
+dt = 0.05
+range = [-80, 10]
+method = "rk2"
+
+equations = """
+dv/dt = (g_L*(E_L - v) + g_L*D_T*exp((v - V_T)/D_T) - w + I) / C     # leak, take-off, fatigue, input
+dw/dt = (a*(v - E_L) - w) / tau_w                                    # fatigue
+"""
+threshold = "v > 0"
+reset = """
+v = V_r
+w += b
+"""
+refractory = "t_ref"
+
+[start]
+v = "E_L"
+w = 0
+
+[parameters]
+I     = { value = 500, range = [0, 1000], unit = "pA", help = "injected current" }
+C     = { value = 200, range = [50, 400], unit = "pF", help = "membrane capacitance" }
+g_L   = { value = 10, range = [1, 30], unit = "nS", help = "leak conductance" }
+E_L   = { value = -70, range = [-80, -55], unit = "mV", help = "resting voltage" }
+V_T   = { value = -50, range = [-60, -40], unit = "mV", help = "where a spike starts to take off" }
+D_T   = { value = 2, range = [0.5, 6], unit = "mV", help = "sharpness of the take-off" }
+a     = { value = 2, range = [-12, 12], unit = "nS", help = "adaptation that follows voltage" }
+tau_w = { value = 30, range = [10, 400], unit = "ms", help = "how long fatigue lasts" }
+b     = { value = 0, range = [0, 150], unit = "pA", help = "fatigue added by each spike" }
+V_r   = { value = -58, range = [-75, -40], unit = "mV", help = "voltage after a spike" }
+t_ref = { value = 0, range = [0, 10], unit = "ms", help = "pause after a spike" }
+
+[presets.tonic]
+about = "An even rhythm."
+
+[presets.adapting]
+about = "Tires and slows down."
+g_L = 12
+tau_w = 300
+b = 60
+
+[presets.bursting]
+about = "Repeating bursts."
+E_L = -58
+tau_w = 120
+b = 100
+V_r = -46
+I = 210

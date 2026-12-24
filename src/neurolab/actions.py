@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -9,8 +10,10 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .engine import brain, network
+from .engine import brain, circuit, network
 from .engine.cells import MODELS, CellModel, Param, Preset, get_model
+from .engine.library import as_equations, find_model, key_of, own_files, shelf, what_is
+from .engine.formula import closest
 from .engine.importer import open_recording
 from .engine.recording import Recording, Trace
 from .engine.runs import rerun
@@ -18,10 +21,9 @@ from .engine.simulate import SHAPES, Stimulus, simulate
 from .engine.trust import Check, check_data, check_fit, check_run
 
 GROUPS = ("network", "brain")
-DEFAULT_TIME = {"lif": 300.0, "izhikevich": 500.0, "adex": 500.0, "hh": 100.0, "network": 500.0, "brain": 5000.0}
-# Checking repeats a run a few times. For these models that takes well under a second.
+DEFAULT_TIME = {"lif": 300.0, "hh": 100.0, "network": 500.0, "brain": 5000.0}  # ms; 500 for the others
+NETWORKS = Path(__file__).resolve().parent / "data" / "networks"
 SHORT = {"lif": "LIF", "adex": "AdEx"}
-QUICK = ("lif", "izhikevich", "adex")
 SOURCES = {"network": "Brunel 2000, J. Comput. Neurosci. 8:183-208", "brain": brain.REFERENCE}
 
 
@@ -35,30 +37,145 @@ class Kind:
     params: Tuple[Param, ...]
     presets: Tuple[Preset, ...]
     reference: str
+    sort: str = "cell"  # cell, network, circuit (a network from a file) or brain
+    file: Optional[Path] = None
+
+    @property
+    def time(self) -> float:
+        return DEFAULT_TIME.get(self.id, 500.0)
+
+    @property
+    def quick(self) -> bool:
+        """Checking repeats a run a few times. For these that takes about a second."""
+        return self.sort == "cell" and self.id != "hh"
+
+    def numbers(self) -> Dict[str, float]:
+        """Everything that -p can change in a network from a file, with its value."""
+        return circuit.numbers_of(circuit.read_circuit(self.file)) if self.sort == "circuit" and self.file else {}
 
 
-def catalogue() -> List[Kind]:
-    cells = [Kind(m.id, m.name, m.summary, m.params, m.presets, m.reference) for m in MODELS.values()]
-    return cells + [
+def _cell_kind(m: CellModel, name: str = "", file: Optional[Path] = None) -> Kind:
+    return Kind(name or m.id, m.name, m.summary, m.params, m.presets, m.reference, file=file)
+
+
+def _circuit_kind(path: Path, name: str = "") -> Kind:
+    """Only the words at the top, so that listing many files stays quick."""
+    from .engine.custom import read_toml
+
+    data = read_toml(path.read_text(encoding="utf-8-sig"), path.name)
+    return Kind(name or path.stem, str(data.get("name") or path.stem), str(data.get("about") or "A network from a file."), (), (),
+                str(data.get("reference") or ""), "circuit", path)
+
+
+def examples() -> Dict[str, Path]:
+    """The networks that come with NeuroLab."""
+    return {p.stem: p for p in sorted(NETWORKS.glob("*.toml"))}
+
+
+def catalogue(workspace: Optional[Path] = None) -> List[Kind]:
+    """Everything there is to simulate. With a workspace, your own files are in it too."""
+    out = [_cell_kind(m) for m in MODELS.values()]
+    out += [_cell_kind(as_equations(name)) for name in shelf() if name not in MODELS]
+    out += [
         Kind("network", "Cortical network", "2,500 neurons, four in five exciting, one in five inhibiting.",
-             network.PARAMS, network.PRESETS, SOURCES["network"]),
+             network.PARAMS, network.PRESETS, SOURCES["network"], "network"),
         Kind("brain", "Whole brain", "76 real regions, each with its own rhythm, joined by the known pathways.",
-             brain.PARAMS, brain.PRESETS, SOURCES["brain"]),
+             brain.PARAMS, brain.PRESETS, SOURCES["brain"], "brain"),
     ]
+    out += [_circuit_kind(path) for path in examples().values()]
+    if workspace:
+        for path in [*own_files(workspace), *own_files(workspace, "network")]:
+            try:
+                out.append(_kind_of_file(path, path.relative_to(Path(workspace) / "models").with_suffix("").as_posix()))
+            except (ValueError, KeyError, OSError):
+                continue  # lab sim says what is wrong with it
+    return out
 
 
-def find_kind(name: str) -> Kind:
-    """Look a model up by name. Raises KeyError with the choices."""
-    key = name.strip().lower()
-    key = key if key in GROUPS else get_kind_id(key)
-    return next(k for k in catalogue() if k.id == key)
+def _kind_of_file(path: Path, name: str = "") -> Kind:
+    what = what_is(path)
+    if what == "network":
+        return _circuit_kind(path, name)
+    if what == "brain":
+        raise ValueError(f"{path.name} is a recipe for the brain. Use it with: lab brain {path}")
+    return _cell_kind(find_model(str(path)), name, path)
 
 
-def get_kind_id(name: str) -> str:
-    try:
-        return get_model(name).id
-    except KeyError:
-        raise KeyError(f"No model called '{name}'. Choose one of: {', '.join([*MODELS, *GROUPS])}") from None
+def find_kind(name: str, workspace: Optional[Path] = None) -> Kind:
+    """Look a model up by its name or its file. Raises KeyError with the choices."""
+    key = key_of(name)
+    if key in GROUPS:
+        return next(k for k in catalogue() if k.id == key)
+    if key in MODELS:
+        return _cell_kind(MODELS[key])
+    if key in shelf():
+        return _cell_kind(as_equations(key))
+    if key in examples():
+        return _circuit_kind(examples()[key])
+    path = locate(name, workspace)
+    if path:
+        return _kind_of_file(path, name)
+    if Path(name).suffix:
+        raise KeyError(f"There is no file called {name}")
+    own = [p.stem for what in ("neuron", "network") for p in own_files(workspace, what)]
+    known = [*MODELS, *[n for n in shelf() if n not in MODELS], *GROUPS, *examples(), *own]
+    raise KeyError(f"No model called '{name}'.{closest(key, known)} Choose one of: {', '.join(known)}")
+
+
+def shelves(kinds: Sequence[Kind]) -> List[Tuple[str, str, List[Kind]]]:
+    """The models in the order a menu should show them."""
+    own = [k for k in kinds if k.file and k.file.parent != NETWORKS]
+    rest = [k for k in kinds if k not in own]
+    parts = [("Neurons", "fast, built in", [k for k in rest if k.id in MODELS]),
+             ("More neurons", "from equations that you can read and copy", [k for k in rest if k.sort == "cell" and k.id not in MODELS]),
+             ("Networks and the brain", "", [k for k in rest if k.sort in ("network", "brain")]),
+             ("Networks from a file", "to run, to read and to copy", [k for k in rest if k.sort == "circuit"]),
+             ("Your own", "in models/", own)]
+    return [p for p in parts if p[2]]
+
+
+def source_of(kind: Kind) -> str:
+    """The model as a file that can be copied and changed."""
+    if kind.sort in ("network", "brain"):
+        raise ValueError(f"The {kind.id} is built in and has no file. For a network that you can change, see: lab models starter --equations")
+    path = kind.file or shelf()[kind.id]
+    return path.read_text(encoding="utf-8-sig")
+
+
+def new_file(what: str, name: str, source: str, workspace: Path) -> Path:
+    """Write a new model file into ``models/``. An existing file is never replaced."""
+    from .engine.runs import slug
+
+    if ".." in Path(name).parts or Path(name).is_absolute():
+        raise ValueError(f"'{name}' points outside models/. Use a plain name, such as my-{what}")
+    stem = Path(name).stem if Path(name).suffix == ".toml" else Path(name).name
+    if slug(stem) == "run" or key_of(stem) in (*MODELS, *shelf(), *GROUPS, *examples()):
+        raise ValueError(f"'{stem}' is the name of a model that comes with NeuroLab, so choose another one")
+    if what == "brain" or not source:
+        text = (Path(__file__).resolve().parent / "templates" / f"{what}.toml").read_text(encoding="utf-8")
+    else:
+        kind = find_kind(source, workspace)
+        if (kind.sort == "circuit") != (what == "network"):
+            raise ValueError(f"'{source}' is not a {what}. " + ("Try: lab new network NAME --from gamma" if what == "network" else "Try: lab new cell NAME --from adex"))
+        text = source_of(kind)
+    title = stem.replace("-", " ").replace("_", " ")
+    text = re.sub(r'^name = .*$', lambda _: f'name = "{title[:1].upper()}{title[1:]}"', text, count=1, flags=re.M)
+    text = re.sub(rf"\bmy-{what}\b", lambda _: stem, text)
+    path = Path(workspace) / "models" / Path(name).parent / f"{stem}.toml"
+    if path.exists():
+        raise ValueError(f"{path.name} is there already. Choose another name")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def locate(name: str, workspace: Optional[Path] = None) -> Optional[Path]:
+    """The model file that ``name`` means: a path, or the name of a file in ``models/``."""
+    path = Path(str(name)).expanduser()
+    tries = [path]
+    if workspace:
+        tries += [Path(workspace) / path, Path(workspace) / "models" / (path if path.suffix else f"{path}.toml")]
+    return next((p for p in tries if p.suffix == ".toml" and p.is_file()), None)
 
 
 @dataclass
@@ -79,26 +196,36 @@ class Request:
     overexcite: Sequence[str] = ()
     split: bool = False
     wiring: Optional[Path] = None
+    workspace: Optional[Path] = None
+
+    @property
+    def kind(self) -> Kind:
+        return find_kind(self.model, self.workspace)
 
 
 def run_request(ask: Request, progress: Optional[Callable[[float], None]] = None) -> Recording:
     """Simulate it. Problems are raised as ValueError or KeyError, with advice in them."""
-    kind = find_kind(ask.model)
+    kind = ask.kind
     if ask.preset and ask.preset not in {p.name for p in kind.presets}:
-        raise KeyError(f"{kind.name} has no preset '{ask.preset}'. It has: {', '.join(p.name for p in kind.presets)}")
-    duration = ask.duration or DEFAULT_TIME[kind.id]
-    if kind.id in GROUPS:
+        raise KeyError(f"{kind.name} has no preset '{ask.preset}'." + (
+            f" It has: {', '.join(p.name for p in kind.presets)}" if kind.presets else " A network from a file has no presets."))
+    duration = ask.duration or kind.time
+    if kind.sort != "cell":
         if ask.sweep:
-            raise ValueError("Sweeps work for single neurons. For the network and the brain, make two runs and use lab compare.")
+            raise ValueError("Sweeps work for single neurons. To try many values in a network, use lab map.")
         if ask.inject or ask.stimulus != Stimulus():
-            raise ValueError(f"A stimulus drives a single neuron. For the {kind.id}, change its parameters with -p.")
-    if kind.id != "brain" and (ask.pokes or ask.silence or ask.overexcite or ask.split or ask.wiring):
+            raise ValueError("A stimulus drives a single neuron. " + (
+                "In a network file, add a [stimuli.name] part." if kind.sort == "circuit" else f"For the {kind.id}, change its parameters with -p."))
+    if kind.sort != "brain" and (ask.pokes or ask.silence or ask.overexcite or ask.split or ask.wiring):
         raise ValueError("--poke, --silence, --overexcite, --split and --wiring are for the brain: lab sim brain")
 
-    if kind.id == "network":
+    if kind.sort == "circuit":
+        rec = circuit.simulate_circuit(circuit.read_circuit(kind.file), params=ask.params, duration=ask.duration, seed=ask.seed, dt=ask.dt,
+                                       progress=progress)
+    elif kind.sort == "network":
         rec = network.simulate_network(duration, preset=ask.preset, params=ask.params, seed=ask.seed,
                                        dt=ask.dt or 0.1, progress=progress)
-    elif kind.id == "brain":
+    elif kind.sort == "brain":
         rec = brain.simulate_brain(
             duration, preset=ask.preset or "rest", params=ask.params, seed=ask.seed, dt=ask.dt or 1.0, pokes=ask.pokes,
             lesions=ask.silence, overexcited=ask.overexcite, split=ask.split,
@@ -106,7 +233,7 @@ def run_request(ask: Request, progress: Optional[Callable[[float], None]] = None
         if ask.wiring:
             rec.meta["wiring_file"] = Path(ask.wiring).name
     else:
-        rec = _cell(get_model(kind.id), ask, duration, progress)
+        rec = _cell(find_model(str(kind.file or kind.id)), ask, duration, progress)
     rec.name = title_of(ask)
     rec.meta["command"] = command_line(ask)
     return rec
@@ -148,7 +275,7 @@ def recorded_current(path: Path, cell: CellModel) -> Trace:
 
 
 def title_of(ask: Request) -> str:
-    text = SHORT.get(find_kind(ask.model).id) or find_kind(ask.model).name
+    text = SHORT.get(ask.kind.id) or ask.kind.name
     if ask.preset:
         text += f", {ask.preset}"
     if ask.sweep:
@@ -165,7 +292,7 @@ def title_of(ask: Request) -> str:
 def command_line(ask: Request) -> str:
     """The command that makes this run again, ready to paste."""
     s, plain = ask.stimulus, Stimulus()
-    parts = ["lab", "sim", find_kind(ask.model).id] + ([ask.preset] if ask.preset else [])
+    parts = ["lab", "sim", ask.kind.id] + ([ask.preset] if ask.preset else [])
     for k, v in ask.params.items():
         parts += ["-p", f"{k}={v:.12g}"]
     if ask.sweep:
@@ -274,7 +401,9 @@ def checks_for(rec: Recording, progress: Optional[Callable[..., None]] = None) -
     """The checks that make sense for this result."""
     if rec.meta.get("kind") == "fit":
         return check_fit(rec, progress)
-    if rec.meta.get("kind") in ("cell", "network", "brain"):
+    if rec.meta.get("kind") == "analysis":
+        raise ValueError("This is an analysis, not a simulation. Check the run or the recording that it was made from.")
+    if rec.meta.get("kind") in ("cell", "network", "brain", "circuit"):
         try:
             return check_run(rec, rerun)
         except ValueError as error:

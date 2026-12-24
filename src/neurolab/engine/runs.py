@@ -17,7 +17,9 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 from .. import __version__
-from .brain import Poke, simulate_brain
+from .brain import Poke, simulate_brain, unpack
+from .circuit import simulate_circuit
+from .library import model_of
 from .measure import describe, measure
 from .network import Light, simulate_network
 from .recording import Recording, Trace, plain
@@ -58,6 +60,8 @@ def rerun(rec: Recording, **changes: Any) -> Recording:
     """
     m = rec.meta
     kind = m.get("kind")
+    if kind == "analysis":
+        raise ValueError(f"'{rec.name}' is an analysis. Make it again with: {m.get('command') or 'the same command'}")
     params = {**(m.get("params") or {}), **changes.get("params", {})}
     duration = float(changes.get("duration", rec.duration))
     seed, dt = int(changes.get("seed", m.get("seed", 1))), float(changes.get("dt", m.get("dt", 0.1)))
@@ -68,21 +72,24 @@ def rerun(rec: Recording, **changes: Any) -> Recording:
             if wave is None:
                 raise ValueError("This run used a recorded current that was not saved with it, so it cannot be repeated.")
         volts = rec.trace("voltage")
-        out = simulate(m["model"], duration, params=params, stimulus=Stimulus(**(m.get("stimulus") or {})),
+        out = simulate(model_of(m), duration, params=params, stimulus=Stimulus(**(m.get("stimulus") or {})),
                        seed=seed, dt=dt, waveform=wave, traces=volts is not None,
                        sample=volts.dt if volts is not None else None,
                        labels=rec.unit_labels if any(np.ndim(v) for v in params.values()) else None)
         if wave is not None:
             out.traces.append(wave)
+    elif kind == "circuit":  # the run holds the whole description, with every change already in it
+        out = simulate_circuit(m["circuit"], params=changes.get("params"), duration=duration, seed=seed, dt=dt)
     elif kind == "network":
         out = simulate_network(duration, params=params, seed=seed, dt=dt,
                                lights=[Light(**x) for x in m.get("lights") or []])
     elif kind == "brain":
-        if m.get("wiring") != "sketch":
+        if m.get("wiring") != "sketch" and not m.get("matrix"):  # runs from before 0.4
             raise ValueError("This run used your own wiring matrix. Repeat it with the same --wiring file.")
         out = simulate_brain(duration, preset="", params=params, seed=seed, dt=dt,
                              pokes=[Poke(**x) for x in m.get("pokes") or []], lesions=m.get("lesions") or (),
-                             overexcited=m.get("overexcited") or (), split=bool(m.get("split")))
+                             overexcited=m.get("overexcited") or (), split=bool(m.get("split")),
+                             connectome=unpack(m["matrix"]) if m.get("matrix") else None, wiring_name=m.get("wiring", ""))
     else:
         raise ValueError(f"'{rec.name}' was not simulated by NeuroLab, so it cannot be repeated from here.")
     sweep = m.get("sweep")
@@ -142,8 +149,8 @@ def save_run(rec: Recording, results: Path, *, title: str = "", checks: Optional
         "title": title, "when": now.isoformat(timespec="seconds"), "kind": rec.meta.get("kind", ""),
         "model": rec.meta.get("model", ""), "preset": rec.meta.get("preset", ""), "duration_ms": round(rec.duration, 6),
         "command": command_for(rec), "seed": rec.meta.get("seed"), "params": rec.meta.get("params", {}),
-        "source": rec.meta.get("source"), "summary": describe(rec, numbers), "numbers": numbers,
-        "checks": [c.row for c in checks or []],
+        "source": rec.meta.get("source"), "reference": rec.meta.get("reference") or None, "summary": describe(rec, numbers), "numbers": numbers,
+        "checks": [c.row for c in checks or []], "notes": rec.meta.get("notes") or [],
         "made_with": surroundings(), **(extra or {}),
     })
     rec.save(folder / "recording.npz")
@@ -204,12 +211,20 @@ def compare(a: Recording, b: Recording) -> List[Dict[str, Any]]:
         add("Wave size", ma["amplitude_mv"], mb["amplitude_mv"], "mV")
         add("Regions moving together", ma["coherence"], mb["coherence"])
         return rows
+    if ma.get("key") or mb.get("key"):
+        left, right = ({k[0]: (k[1], k[2]) for k in m.get("key") or []} for m in (ma, mb))
+        for name in [n for n in left if n in right]:
+            add(name, left[name][0], right[name][0], left[name][1])
+        return rows
     if "population" in ma or "population" in mb:
         pa = ma.get("population") or population_of(a)
         pb = mb.get("population") or population_of(b)
         for key, name, unit in (("rate_hz", "Firing rate", "Hz"), ("isi_cv", "Irregularity (CV)", ""),
                                 ("synchrony", "Synchrony", ""), ("rhythm_hz", "Group rhythm", "Hz")):
             add(name, pa[key], pb[key], unit)
+        both = [g for g in pa.get("groups") or {} if g in (pb.get("groups") or {})]
+        for name in both if len(both) > 1 else []:
+            add(f"{name}, firing rate", pa["groups"][name], pb["groups"][name], "Hz")
         return rows
     ra, rb = ma.get("neurons") or [], mb.get("neurons") or []
     if len(ra) == len(rb) > 3:

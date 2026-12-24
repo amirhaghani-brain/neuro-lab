@@ -13,6 +13,7 @@ from rich.text import Text
 from ..engine.measure import describe, measure
 from ..engine.recording import Recording, Trace
 from ..engine.runs import Run
+from .figure import draw_panel
 from .term import ACCENT, FAINT, HOT, MUTED, SECOND, SERIES, WARM, plot_brain, plot_raster, plot_trace, plot_xy, soft
 
 MARKS = {"pass": ("✓", ACCENT), "warn": ("!", WARM), "fail": ("✗", HOT)}
@@ -62,6 +63,11 @@ def picture(rec: Recording, width: int, height: int = 9, part: Optional[Tuple[fl
     """The one or two plots that show this recording best. ``part`` sets the stretch of time for voltage."""
     kind = rec.meta.get("kind", "")
     sweep = rec.meta.get("sweep")
+    if kind == "analysis":
+        out_: List[RenderableType] = []
+        for k, panel in enumerate(rec.meta["panels"]):
+            out_ += ([Text()] if k else []) + draw_panel(panel, width, height + 2)
+        return out_
     if kind == "brain" and rec.trace("activity") is not None:
         return [plot_brain(rec, width, height + 5)]
     if sweep and rec.units == len(sweep["values"]):
@@ -72,8 +78,11 @@ def picture(rec: Recording, width: int, height: int = 9, part: Optional[Tuple[fl
             out += [Text(), plot_raster(rec, width, rec.units)]
         return out
     volts = rec.trace("voltage")
-    if kind == "network" or (rec.units > 4 and rec.spike_times.size):
-        return [plot_raster(rec, width, height + 2)]
+    if kind in ("network", "circuit") or (rec.units > 4 and rec.spike_times.size):
+        out = [plot_raster(rec, width, height + 2)]
+        for panel in rec.meta.get("extra_panels") or []:
+            out += [Text(), *draw_panel(panel, width, height + 2)]
+        return out
     if volts is None and rec.spike_times.size:
         return [plot_raster(rec, width, height)]
     out = []
@@ -108,12 +117,18 @@ def number(value: Any) -> str:
 
 
 def table(columns: Sequence[str], rows: Iterable[Sequence[Any]], right: Sequence[int] = ()) -> Table:
-    out = Table(box=None, padding=(0, 2, 0, 0), header_style=MUTED, pad_edge=False)
+    out = Table(box=None, padding=(0, 2, 0, 0), header_style=MUTED, pad_edge=False, show_header=any(columns))
     for i, name in enumerate(columns):
         out.add_column(name, justify="right" if i in right else "left", overflow="fold")
     for row in rows:
         out.add_row(*[c if isinstance(c, Text) else Text(number(c)) for c in row])
     return out
+
+
+def key_numbers(rows: Sequence[Sequence[Any]]) -> List[RenderableType]:
+    if not rows:
+        return []
+    return [table(["", "", ""], [[Text(str(r[0]), style=MUTED), Text(number(r[1]), style="bold"), str(r[2] or "")] for r in rows], (1,)), Text()]
 
 
 def neurons_table(numbers: Dict[str, Any], most: int = 12) -> Optional[Table]:
@@ -144,16 +159,25 @@ def show_recording(console: Console, rec: Recording, *, title: str = "", numbers
                    checks: Optional[Sequence[Any]] = None, height: int = 9, notes: Sequence[str] = ()) -> None:
     width = min(console.width, 120)
     numbers = numbers or measure(rec)
-    note = f"{time_text(rec.duration)}"
+    note = f"{time_text(rec.duration)}" if rec.meta.get("kind") != "analysis" else ""
     if rec.units > 1:
         note += f", {rec.units:,} neurons"
     parts: List[RenderableType] = [Text(), heading(title or rec.name, note), Text()]
-    parts += picture(rec, width, height)
-    parts += [Text(), sentences(describe(rec, numbers))]
+    if rec.meta.get("kind") == "analysis":  # an answer first, then the charts it rests on
+        parts += [sentences(describe(rec, numbers)), Text(), *key_numbers(numbers.get("key") or []), *picture(rec, width, height)]
+        notes = notes or rec.meta.get("notes") or []
+        if notes:
+            parts += [Text(), Text("\n").join(Text(n, style=MUTED) for n in notes)]
+            notes = ()
+    else:
+        parts += picture(rec, width, height)
+        parts += [Text(), sentences(describe(rec, numbers))]
     if "sweep" not in numbers:
         rows = neurons_table(numbers)
         if rows is not None:
             parts += [Text(), rows]
+    if rec.meta.get("kind") == "circuit" and rec.meta.get("notes"):
+        parts += [Text(), Text("\n").join(Text(n, style=MUTED) for n in rec.meta["notes"])]
     if notes:
         parts += [Text(), Text("How the file was read: " + "; ".join(n.rstrip(".") for n in notes) + ".", style=MUTED)]
     if checks:

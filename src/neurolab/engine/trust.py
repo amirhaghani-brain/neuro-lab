@@ -172,7 +172,7 @@ def check_run(rec: Recording, rerun: Callable[..., Recording]) -> List[Check]:
     out: List[Check] = []
     dt = float(rec.meta.get("dt", 0.1))
     stim = rec.meta.get("stimulus") or {}
-    random = kind in ("network", "brain") or bool(stim.get("noise"))
+    random = kind in ("network", "brain", "circuit") or bool(stim.get("noise"))
 
     same = identical(rerun(rec), rec)
     out.append(Check("Repeats exactly", same,
@@ -216,7 +216,9 @@ def _headline(rec: Recording) -> Dict[str, float]:
     if "regions" in m:
         return {"rhythm": m["rhythm_hz"] or 0.0, "wave size": m["amplitude_mv"]}
     if "population" in m:
-        return {"firing rate": m["population"]["rate_hz"], "irregularity": m["population"]["isi_cv"] or 0.0}
+        p = m["population"]
+        rates = {f"rate of {k}": v for k, v in p["groups"].items()} if 1 < len(p.get("groups") or {}) <= 4 else {"firing rate": p["rate_hz"]}
+        return {**rates, "irregularity": p["isi_cv"] or 0.0}
     rows = m.get("neurons", [])
     return {"firing rate": float(np.mean([r["rate_hz"] for r in rows])) if rows else 0.0}
 

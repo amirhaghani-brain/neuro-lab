@@ -1,0 +1,51 @@
+# Inhibition that learns how strong it has to be.
+
+name = "Inhibition finds the balance"
+about = "The exciting cells start far too busy. Inhibiting synapses grow until every cell fires about five times a second."
+reference = "Rule: Vogels et al. 2011, Science 334:1569-1573"
+time = 20000
+dt = 0.1
+
+[groups.E]
+neuron = "lif"
+count = 400
+params = { I = 220, tau_m = 20, R = 0.1, v_rest = -60, v_reset = -60, v_th = -50, t_ref = 5 }
+spread = { I = 20 }
+
+[groups.I]
+neuron = "lif"
+count = 100
+params = { I = 220, tau_m = 20, R = 0.1, v_rest = -60, v_reset = -60, v_th = -50, t_ref = 5 }
+
+[synapses.excite]
+from = "E"
+to = "all"
+receptor = "ampa"
+decay = 5
+chance = 0.05
+weight = 0.8
+
+[synapses.inhibit_I]
+from = "I"
+to = "I"
+receptor = "gaba"
+decay = 10
+reversal = -80
+chance = 0.1
+weight = 5
+
+[synapses.inhibit_E]
+from = "I"
+to = "E"
+receptor = "gaba"
+decay = 10
+reversal = -80
+chance = 0.2
+weight = 0.01
+
+[synapses.inhibit_E.learn]
+rule = "balance"
+target = 5                  # Hz
+speed = 0.05                # nS per pair of spikes
+tau = 20
+max = 60

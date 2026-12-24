@@ -175,7 +175,20 @@ def measure(rec: Recording) -> Dict[str, Any]:
             "strongest": [signal.labels[i] for i in np.argsort(strength)[::-1][:3]] if signal.labels else [],
         })
         return out
+    if kind == "analysis":
+        out["key"] = rec.meta.get("key") or []
+        return out
     if rec.units == 0:
+        return out
+    if kind == "circuit":
+        cells = [g for g in rec.groups if g[0] not in rec.meta["circuit"]["inputs"]]
+        last = max(hi for _, _, hi in cells)  # the inputs come after the neurons
+        keep = rec.spike_ids < last
+        core = Recording(rec.name, rec.duration, rec.spike_times[keep], rec.spike_ids[keep], last, groups=cells, unit_labels=rec.unit_labels[:last])
+        out["population"] = population(core)
+        if last <= 4:
+            out["neurons"] = [{"label": core.label(i), **measure_train(t, rec.duration)} for i, t in enumerate(core.trains())]
+        out["learned"] = [_how_it_learned(row) for row in rec.meta.get("learned") or []]
         return out
     if kind == "network" or (rec.units > 24 and not rec.meta.get("sweep")):
         out["population"] = population(rec)
@@ -189,6 +202,20 @@ def measure(rec: Recording) -> Dict[str, Any]:
                         "rates": [row["rate_hz"] for row in out["neurons"]],
                         "patterns": [row["pattern"] for row in out["neurons"]]}
     return out
+
+
+def _how_it_learned(row: Dict[str, Any]) -> Dict[str, Any]:
+    """The share of synapses that ended in the weakest and the strongest tenth of their range."""
+    def ends(counts: List[int]) -> Tuple[float, float]:
+        tenth, total = max(1, len(counts) // 10), max(1, sum(counts))
+        return sum(counts[:tenth]) / total, sum(counts[-tenth:]) / total
+
+    def middle(counts: List[int]) -> float:
+        return float((np.arange(len(counts)) + 0.5) @ np.asarray(counts, dtype=float) / max(1, sum(counts)) / len(counts))
+
+    weak, strong = ends(row["after"])
+    return {"name": row["name"], "weak": weak, "strong": strong, "mean_before": middle(row["before"]) * row["max"],
+            "mean_after": middle(row["after"]) * row["max"]}
 
 
 PATTERN_WORDS = {
@@ -206,6 +233,8 @@ PATTERN_WORDS = {
 
 def describe(rec: Recording, numbers: Optional[Dict[str, Any]] = None) -> List[str]:
     """A few sentences a newcomer can follow."""
+    if rec.meta.get("kind") == "analysis":
+        return list(rec.meta.get("summary") or [])
     m = numbers or measure(rec)
     if "regions" in m:
         lines = []
@@ -224,16 +253,27 @@ def describe(rec: Recording, numbers: Optional[Dict[str, Any]] = None) -> List[s
         lines = [f"{p['neurons']:,} neurons fire {p['rate_hz']:.1f} times a second on average."]
         if p["spikes"] == 0:
             return ["The network is silent."]
+        if rec.meta.get("kind") == "circuit":
+            rates = [f"{name} {rate:.1f}" for name, rate in (p.get("groups") or {}).items()]
+            if len(rates) > 1:
+                lines = ["Spikes per second and neuron: " + ", ".join(rates) + "."]
+            else:
+                lines = [f"{p['neurons']:,} neuron{'s fire' if p['neurons'] > 1 else ' fires'} {p['rate_hz']:.1f} times a second" + (" on average." if p["neurons"] > 1 else ".")]
         if p["isi_cv"] is not None:
             cv = p["isi_cv"]
             lines.append("Each neuron's timing is irregular, as in a waking cortex." if cv > 0.7 else
                          "Each neuron's timing wobbles around a beat." if cv > 0.3 else
                          "Each neuron keeps an almost perfect beat.")
-        lines.append("The group fires in waves." if p["synchrony"] > 0.7 else
-                     "The group's activity stays steady; there are no big waves.")
+        if p["neurons"] > 4:
+            lines.append("The group fires in waves." if p["synchrony"] > 0.7 else
+                         "The group's activity stays steady; there are no big waves.")
         if p["rhythm_hz"]:
             lines.append(f"The group as a whole has a rhythm of about {p['rhythm_hz']:.0f} Hz.")
-        return lines
+        for row in m.get("learned") or []:
+            moved = row["mean_after"] / max(row["mean_before"], 1e-12) - 1.0
+            lines.append(f"The synapses '{row['name']}' learned: their mean weight changed by {moved:+.0%}, and {row['weak'] + row['strong']:.0%} "
+                         f"of them ended near zero or near their maximum.")
+        return lines + list(rec.meta.get("extra_sentences") or [])
     if "sweep" in m:
         return _describe_sweep(m["sweep"])
     lines = []

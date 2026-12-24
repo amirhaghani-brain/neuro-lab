@@ -64,6 +64,8 @@ class CellModel:
     v_range: Tuple[float, float] = (-85.0, 40.0)
     params: Tuple[Param, ...] = ()
     presets: Tuple[Preset, ...] = ()
+    #: Does the voltage jump back after a spike, instead of coming down by itself?
+    resets: bool = True
 
     def param(self, name: str) -> Param:
         for p in self.params:
@@ -313,6 +315,7 @@ class HodgkinHuxley(CellModel):
     current_unit = "uA/cm2"
     dt = 0.025
     v_range = (-85.0, 50.0)
+    resets = False
     params = (
         Param("I", 10.0, 0.0, 60.0, "uA/cm2", "injected current"),
         Param("g_Na", 120.0, 0.0, 200.0, "mS/cm2", "sodium channels (0 is what tetrodotoxin does)"),
@@ -403,7 +406,9 @@ def get_model(name: str) -> CellModel:
     key = name.strip().lower().replace("_", "-")
     key = ALIASES.get(key, key)
     if key not in MODELS:
-        raise KeyError(f"No neuron model called '{name}'. Available: {', '.join(MODELS)}")
+        from .library import find_model
+
+        return find_model(name)
     return MODELS[key]
 
 

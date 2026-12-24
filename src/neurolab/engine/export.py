@@ -47,6 +47,18 @@ def write_signals(rec: Recording, path: Path) -> int:
     return int(first.data.shape[1])
 
 
+def write_figures(rec: Recording, path: Path) -> int:
+    """Every number behind the charts of an analysis, one row each."""
+    from .panels import as_columns, of_recording
+
+    head, rows = as_columns(of_recording(rec))
+    with Path(path).open("w", newline="", encoding="utf-8") as handle:
+        out = csv.writer(handle)
+        out.writerow(head)
+        out.writerows([[_cell(v) if isinstance(v, str) else v for v in row] for row in rows])
+    return len(rows)
+
+
 def _cell(text: str) -> str:
     """Stop a spreadsheet from running a label as a formula."""
     return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
@@ -101,8 +113,16 @@ UNITS = {
 def brian2_script(rec: Recording) -> str:
     """A Brian 2 script for the neuron in this run, with exactly its values."""
     m = rec.meta
+    if m.get("kind") == "circuit":
+        from .to_brian import circuit_script
+
+        return circuit_script(rec)
+    if m.get("kind") == "cell" and m.get("definition"):
+        from .to_brian import cell_script
+
+        return cell_script(rec)
     if m.get("model") not in RECIPES or m.get("kind") != "cell":
-        raise ValueError("Only runs of a single neuron model can be exported to Brian 2.")
+        raise ValueError("Only a neuron, or a network from a file, can be written for Brian 2.")
     if m.get("waveform"):
         raise ValueError("This run used a recorded current, which a short script cannot hold. "
                          "Export a run with a simple stimulus instead.")

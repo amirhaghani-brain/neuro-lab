@@ -11,7 +11,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from . import __version__, science
+from . import __version__, brainlab, expert, science
 from .core.doctor import DiagnosticCheck, run_diagnostics
 from .core.launcher import run_script_interactive
 from .core.workspace import (
@@ -25,11 +25,14 @@ from .core.workspace import (
 console = Console(highlight=False)
 
 SECTIONS = (
-    ("Science", ("sim", "open", "fit", "check", "models", "example", "brain")),
+    ("Simulate", ("sim", "models", "brain")),
+    ("Understand a model", ("phase", "bifurcation", "map", "sensitivity")),
+    ("Your data", ("open", "fit", "check", "example", "data")),
     ("Saved runs", ("results", "show", "repeat", "compare", "export")),
     ("Workspace", ("new", "run", "list", "find", "editor", "projects", "doctor")),
     ("Other ways in", ("tui", "shell", "mcp")),
 )
+OWN = ("cell", "network", "brain")
 REASONS = {
     "parent": "a folder above this one", "remembered": "the project you chose last", "home": "the default",
 }
@@ -78,7 +81,7 @@ def main(ctx: click.Context, workspace: Optional[Path]) -> None:
         click.echo(click.style(f"Workspace: {path} ({REASONS[found.reason]})", dim=True), err=True)
 
 
-for command in science.COMMANDS:
+for command in (*science.COMMANDS, *brainlab.COMMANDS, *expert.COMMANDS):
     main.add_command(command)
 
 
@@ -236,13 +239,34 @@ def run(ctx: click.Context, file_path: str, args: tuple) -> None:
 
 
 @main.command()
-@click.argument("tool_id", type=click.Choice(list(TOOLS), case_sensitive=False))
+@click.argument("kind", type=click.Choice([*OWN, *TOOLS], case_sensitive=False))
 @click.argument("filename", required=False)
+@click.option("--from", "source", default="", help="Start from a copy of this model, such as adex or decision.")
 @click.pass_context
-def new(ctx: click.Context, tool_id: str, filename: Optional[str]) -> None:
-    """Start a model or notebook from a working template."""
+def new(ctx: click.Context, kind: str, filename: Optional[str], source: str) -> None:
+    """Start a model of your own from a working template.
+
+    \b
+    lab new cell my-cell                    a neuron, as equations in a text file
+    lab new cell my-cell --from adex        the same, starting from a known one
+    lab new network my-net --from gamma     neurons, synapses and inputs, as a text file
+    lab new brain my-brain                  a recipe for the brain workshop
+    lab new brian2 my_model                 a script for a framework, or a notebook
+    """
     workspace: Path = ctx.obj["workspace"]
-    tool = TOOLS[tool_id.lower()]
+    if kind.lower() in OWN:
+        from . import actions
+
+        try:
+            made = actions.new_file(kind.lower(), filename or f"my-{kind.lower()}", source, workspace)
+        except (ValueError, KeyError, OSError) as error:
+            raise click.ClickException(science.message(error)) from None
+        click.echo(f"Created {science.short(made)}")
+        click.echo(f"It is a text file: change it in any editor.  Run it with: lab {'brain build' if kind.lower() == 'brain' else 'sim'} {made.relative_to(workspace / 'models').with_suffix('').as_posix()}")
+        return
+    if source:
+        raise click.ClickException("--from works with cell, network and brain.")
+    tool = TOOLS[kind.lower()]
     try:
         created = create_file_from_template(tool.id, filename or tool.default_filename, workspace)
     except (ValueError, OSError) as error:

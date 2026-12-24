@@ -1,0 +1,43 @@
+# Izhikevich's model, written as equations.
+# NeuroLab runs its own version of it; this file is for reading and changing.
+
+name = "Izhikevich"
+summary = "Two equations, four knobs, and nearly every firing pattern seen in cortex."
+reference = "Izhikevich 2003, IEEE Trans. Neural Networks 14(6)"
+current_unit = "a.u."
+dt = 0.1
+range = [-90, 35]
+
+equations = """
+dv/dt = 0.04*v**2 + 5*v + 140 - u + I     # the voltage
+du/dt = a*(b*v - u)                       # recovery: it follows the voltage slowly and pulls it down
+"""
+threshold = "v > 30"
+reset = """
+v = c
+u += d
+"""
+
+[start]
+v = -65
+u = "b*v"
+
+[parameters]
+I = { value = 10, range = [0, 40], unit = "a.u.", help = "injected current" }
+a = { value = 0.02, range = [0.005, 0.15], unit = "1/ms", help = "speed of the recovery variable" }
+b = { value = 0.2, range = [0.05, 0.3], help = "how strongly recovery follows voltage" }
+c = { value = -65, range = [-75, -40], unit = "mV", help = "voltage after a spike" }
+d = { value = 8, range = [0, 12], help = "recovery added by each spike" }
+
+[presets.regular]
+about = "Starts fast, then settles. The most common cortical neuron."
+
+[presets.chattering]
+about = "Fires in rapid repeating bursts."
+c = -50
+d = 2
+
+[presets.fast]
+about = "An inhibitory neuron that fires fast without slowing down."
+a = 0.1
+d = 2

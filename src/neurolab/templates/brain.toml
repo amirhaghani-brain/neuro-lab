@@ -1,0 +1,24 @@
+# A recipe for a brain. It says which measurements go into it, and what to compare it with.
+#
+# Build it, test it, look at it:   lab brain build my-brain
+# Search for better settings:      lab brain tune my-brain
+# Let the links learn from fMRI:   lab brain learn my-brain
+# Rebuild one region from cells:   lab brain zoom "left middle temporal" --recipe my-brain
+
+name = "My brain"
+about = "Measured wiring, set to rest with the eyes closed."
+
+[wiring]
+from = "hcp"            # measured with diffusion MRI. Or "sketch" (built in), or a file with 76 x 76 numbers
+scale = "root"          # how a count of fibres becomes a strength: "root", "log" or "count"
+bridge = 0.6            # MRI misses many fibres that cross between the halves. This gives every region
+                        # and its mirror image a link of 0.6 times the strongest one. 0 leaves them as measured.
+
+[state]                 # everything 'lab models brain' lists can go here
+preset = "rest"
+coupling = 75
+
+[compare]
+function = "hcp"        # fMRI: which regions rise and fall together
+rhythm = "eeg-rest"     # brain waves: an open data set, or your own EEG file (.edf) with the eyes closed
+minutes = 8             # of simulated time. A scan of a person usually takes as long.
