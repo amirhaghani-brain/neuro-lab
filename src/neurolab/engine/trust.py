@@ -343,8 +343,8 @@ def check_fit(rec: Recording, progress: Optional[Callable[..., None]] = None) ->
             scale = max(abs(true[name]), 0.2 * true["g_L"] if name == "a" else 0.0, 1e-9)
             said, size = f"{worst / scale:.0%}", worst / scale / 0.1
         (firm if size <= 1 else rough if size <= 3 else open_).append(f"{name} ({said})")
-    how = (f". In brackets: how far off they were at most when {COPIES} noisy copies of the fitted neuron, whose true "
-           f"values are known, were fitted again")
+    how = (f". In brackets: the furthest that {COPIES} noisy copies of the fitted neuron strayed from it when they were "
+           f"fitted again. That is the least to allow for, not an error bar, because no real neuron is exactly the model")
     for name, values, tail in (("Values pinned down", firm, ""), ("Values to treat as rough", rough, ""),
                                ("Values not pinned down", open_, ". Other values explain this recording as well, so do not "
                                                                  "report these as measurements")):

@@ -66,7 +66,9 @@ can explain the data, and NeuroLab tells you that instead of hiding it.
 A good score is not the whole answer: the spikes can be right while a value is
 not. So `lab check last` makes three noisy copies of your fitted neuron, whose
 true values are known, and fits them again. It then lists which values your
-recording pins down, which are rough, and which you should not report.
+recording pins down, which are rough, and which you should not report. The
+numbers it gives are the least to allow for, not error bars, because no real
+neuron is exactly the model.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/report.png" alt="A report: the recorded voltage and the fitted model on top of each other" width="760">
