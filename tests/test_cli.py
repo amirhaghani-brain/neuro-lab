@@ -128,6 +128,13 @@ def test_simulate_look_repeat_compare_export(workspace: Path):
     assert opened.exit_code == 0 and "spikes" in opened.output
 
 
+def test_the_answer_of_a_check_stays_with_the_run(workspace: Path):
+    lab(workspace, "sim", "hh", "--time", "40")
+    assert "Finer time step" not in lab(workspace, "show", "last").output
+    assert lab(workspace, "check", "last").exit_code == 0
+    assert "Finer time step" in lab(workspace, "show", "last").output
+
+
 def test_json_is_only_json(workspace: Path):
     import json
 

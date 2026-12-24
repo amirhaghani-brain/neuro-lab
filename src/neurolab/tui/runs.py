@@ -16,7 +16,7 @@ from textual.widgets.option_list import Option
 from ..engine.runs import Run, compare, list_runs, rerun
 from ..views.present import checks_text, comparison_table, heading, picture, same_part, sentences, time_text, verdict_mark
 from ..views.term import MUTED, WARM, soft
-from .background import aside, tell
+from .background import aside, keep_going, tell
 
 EMPTY = ("No runs yet.\n\nPress l for the live neuron and s to keep what you see,\n"
          "or press ctrl+p and type the name of a pattern, such as chattering.\n\n"
@@ -154,18 +154,12 @@ class RunsPane(Horizontal):
 
     @aside("work", replace=False)
     def check(self, run: Run) -> None:
-        import json
-
         from ..actions import checks_for
-        from ..engine.recording import plain
-        from ..views.report import write_report
 
-        tell(self.app, self.app.say, f"Checking {run.title}")
+        wait = ". It is fitted again three times, which takes about a minute." if run.info.get("kind") == "fit" else ""
+        tell(self.app, self.app.say, f"Checking {run.title}{wait}")
         rec = run.load()
-        run.info["checks"] = [{"name": c.name, "result": c.mark, "detail": c.detail} for c in checks_for(rec)]
-        # The answer belongs to the run, so keep it there and in its report.
-        (run.folder / "run.json").write_text(json.dumps(plain(run.info), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        write_report(run.report, rec, run.info)
+        run.keep_checks(checks_for(rec, keep_going))
         tell(self.app, self.fill)
 
     def action_export(self) -> None:

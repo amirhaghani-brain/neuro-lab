@@ -42,6 +42,14 @@ class Run:
     def load(self) -> Recording:
         return Recording.load(self.folder / "recording.npz")
 
+    def keep_checks(self, checks: List[Any]) -> None:
+        """The answer belongs to the run, so keep it there and in its report."""
+        from ..views.report import write_report
+
+        self.info["checks"] = [c.row for c in checks]
+        (self.folder / "run.json").write_text(_as_text(self.info), encoding="utf-8")
+        write_report(self.report, self.load(), self.info)
+
 
 def rerun(rec: Recording, **changes: Any) -> Recording:
     """Run a simulation again from its own description.
@@ -110,6 +118,10 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower())[:48].strip("-") or "run"
 
 
+def _as_text(info: Dict[str, Any]) -> str:
+    return json.dumps(plain(info), indent=2, ensure_ascii=False) + "\n"
+
+
 def save_run(rec: Recording, results: Path, *, title: str = "", checks: Optional[List[Any]] = None,
              extra: Optional[Dict[str, Any]] = None, now: Optional[datetime] = None) -> Run:
     """Write the run and its report into a new folder under ``results``."""
@@ -131,11 +143,11 @@ def save_run(rec: Recording, results: Path, *, title: str = "", checks: Optional
         "model": rec.meta.get("model", ""), "preset": rec.meta.get("preset", ""), "duration_ms": round(rec.duration, 6),
         "command": command_for(rec), "seed": rec.meta.get("seed"), "params": rec.meta.get("params", {}),
         "source": rec.meta.get("source"), "summary": describe(rec, numbers), "numbers": numbers,
-        "checks": [{"name": c.name, "result": c.mark, "detail": c.detail} for c in checks or []],
+        "checks": [c.row for c in checks or []],
         "made_with": surroundings(), **(extra or {}),
     })
     rec.save(folder / "recording.npz")
-    (folder / "run.json").write_text(json.dumps(info, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (folder / "run.json").write_text(_as_text(info), encoding="utf-8")
     write_report(folder / "report.html", rec, info)
     return Run(folder, info)
 

@@ -101,9 +101,8 @@ def show_page(console: Any, path: Path) -> None:
         console.print(f"No browser could be opened. The page is here: {short(path)}", highlight=False, markup=False)
 
 
-def load_result(ctx: click.Context, text: str, **reading: Any) -> Any:
-    """A saved run (by number, name or 'last') or a recording file."""
-    from .engine.importer import open_recording
+def find_result(ctx: click.Context, text: str) -> Any:
+    """What TEXT names: the path of a recording, or a saved run by its number, its name or 'last'."""
     from .engine.runs import find_run
 
     path = Path(text).expanduser()
@@ -114,13 +113,20 @@ def load_result(ctx: click.Context, text: str, **reading: Any) -> Any:
         elif path.suffix and not text.isdigit() and "/" in text:
             raise click.ClickException(f"There is no file at {text}")
         else:
-            run = find_run(results_folder(ctx), text)
-            rec = run.load()
-            rec.name = run.title
-            return rec
-    if path.is_file():
-        return open_recording(path, **reading)
-    return find_run(results_folder(ctx), str(path)).load()
+            return find_run(results_folder(ctx), text)
+    return path if path.is_file() else find_run(results_folder(ctx), str(path))
+
+
+def load_result(ctx: click.Context, text: str, **reading: Any) -> Any:
+    """The recording inside a saved run or a file."""
+    from .engine.importer import open_recording
+
+    found = find_result(ctx, text)
+    if isinstance(found, Path):
+        return open_recording(found, **reading)
+    rec = found.load()
+    rec.name = found.title
+    return rec
 
 
 def the_model(rec: Any) -> Any:
@@ -238,7 +244,7 @@ def sim(ctx, model, preset, params, sweep, duration, seed, dt, stimulus, start, 
 
 
 def as_rows(checks: Any) -> Any:
-    return None if checks is None else [{"name": c.name, "result": c.mark, "detail": c.detail} for c in checks]
+    return None if checks is None else [c.row for c in checks]
 
 
 READING = [
@@ -385,6 +391,8 @@ def fit(ctx, recording, model, neuron, effort, seed, kind, time_unit, rate, thre
         console.print(actions.use_fit_command(fitted), markup=False, soft_wrap=True)
         if save:
             keep(ctx, console, both, extra=extra, report=report)
+            console.print("Spikes can be right while a value is not. See which values your data pins down with: lab check last",
+                          style="grey58", markup=False, soft_wrap=True)
 
 
 @click.command()
@@ -398,9 +406,11 @@ def check(ctx, result, kind, time_unit, rate, threshold, variable, as_json):
     \b
     lab check              does the engine agree with known theory?
     lab check last         does a run survive a finer time step and other seeds?
+                           for a fit: which values does the recording pin down?
     lab check cell1.abf    is this recording clean enough to use?
 
-    Exits with code 1 when something fails, so scripts can rely on it.
+    The answer is kept with the run and in its report. Exits with code 1 when
+    something fails, so scripts can rely on it.
     """
     from . import actions
     from .engine.trust import verify
@@ -411,9 +421,11 @@ def check(ctx, result, kind, time_unit, rate, threshold, variable, as_json):
         if result:
             rec = load_result(ctx, result, kind=kind, time_unit=time_unit or "", rate=rate, threshold=threshold,
                               variable=variable)
-            with progress(f"Checking {rec.name}"):
-                found = actions.checks_for(rec)
-            title = rec.name
+            with progress(f"Checking {rec.name}") as tick:
+                found = actions.checks_for(rec, tick)
+            title, run = rec.name, find_result(ctx, result)
+            if not isinstance(run, Path):
+                run.keep_checks(found)
         else:
             title, found = "The engine against known theory", []
             if not as_json:

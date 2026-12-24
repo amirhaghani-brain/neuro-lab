@@ -1,10 +1,11 @@
 """Can this result be trusted?
 
-Three questions, each answered by running something rather than by opinion:
+Four questions, each answered by running something rather than by opinion:
 
 * :func:`verify`        Does the engine agree with known theory?
 * :func:`check_run`     Does this simulation survive a finer time step and a new seed?
 * :func:`check_data`    Is this recording clean enough to draw conclusions from?
+* :func:`check_fit`     Which values of a fitted neuron does the recording really pin down?
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ import numpy as np
 
 from .cells import get_model
 from .measure import dominant_frequency, intervals, measure, measure_train, population
-from .recording import Recording
+from .recording import Recording, Trace
 from .simulate import Stimulus, simulate
 
 
@@ -34,6 +35,11 @@ class Check:
     @property
     def mark(self) -> str:
         return "pass" if self.ok else (self.level or "fail")
+
+    @property
+    def row(self) -> Dict[str, str]:
+        """The way a check is saved and printed as JSON."""
+        return {"name": self.name, "result": self.mark, "detail": self.detail}
 
 
 # -- the engine against theory ---------------------------------------------------
@@ -280,3 +286,76 @@ def check_data(rec: Recording) -> List[Check]:
                          f"the rate of {drifting[0]} changes a lot between the first and second half. "
                          f"One average may not describe it", level="warn"))
     return out
+
+
+# -- one fit ---------------------------------------------------------------------------
+
+COPIES = 3
+
+
+def check_fit(rec: Recording, progress: Optional[Callable[..., None]] = None) -> List[Check]:
+    """Does the fitted neuron fire on time, and could this recording have told us its values at all?
+
+    Spike times can be right while the values behind them are not, because one
+    value can make up for another. So take a neuron whose true values are known,
+    namely the fitted one, record it under the same current and the same noise,
+    and fit it again. Values that do not come back cannot be read from this
+    recording, however good the fit looks. This is a parameter recovery test
+    (Wilson & Collins 2019, eLife 8:e49547).
+    """
+    from .fit import DRIVEN, FREE_SPIKES, CannotFit, coincidence, fit
+
+    cell, true = get_model(rec.meta["model"]), dict(rec.meta["params"])
+    volts, amps = rec.trace("voltage"), rec.trace("current")
+    real, model = rec.train(0), rec.train(1)
+    if volts is None or amps is None or cell.id not in DRIVEN:
+        return [Check("Values not pinned down", False, f"{', '.join(FREE_SPIKES.get(cell.id, ()))}: only spike times were known, "
+                      f"and many different neurons fire like this one. To measure these values, record the voltage and the "
+                      f"current", level="warn")]
+    cut = float(rec.meta.get("split") or 0.0)
+    score = coincidence(model[model >= cut] - cut, real[real >= cut] - cut, rec.duration - cut)
+    out = [Check("Spikes on time", score >= 0.8, f"{max(score, 0):.2f} out of 1 on the part " +
+                 ("it had never seen" if cut else "it was fitted to"), "Coincidence factor, Kistler et al. 1997",
+                 level="warn" if score >= 0.5 else "fail")]
+
+    copy = simulate(cell, rec.duration, params=true, waveform=amps)
+    clean, noise = copy.trace("voltage"), _amplifier_noise(volts.data[0])
+    off: Dict[str, List[float]] = {p.name: [] for p in cell.params if p.name != "I"}
+    for k in range(COPIES):
+        hiss = noise * np.random.default_rng(k + 1).standard_normal(clean.data[0].size)
+        again = Recording("copy", rec.duration, copy.spike_times, np.zeros(copy.spike_times.size, int), 1,
+                          [Trace("voltage", clean.data[0] + hiss, clean.dt, "mV"), amps])
+        try:
+            found = fit(again, cell.id, seed=k + 2,
+                        progress=(lambda done, *_, k=k: progress((k + done) / COPIES)) if progress else None).params
+        except CannotFit as error:
+            return [*out, Check("Values not pinned down", False, f"a copy of this neuron could not be fitted again. {error}",
+                                level="warn")]
+        for name, misses in off.items():
+            misses.append(abs(found[name] - true[name]))
+
+    firm, rough, open_ = [], [], []  # type: List[str], List[str], List[str]
+    for name, misses in off.items():
+        worst, unit = max(misses), cell.param(name).unit
+        if name == "t_ref" or unit == "mV" and name != "D_T":  # these have no natural zero to compare with
+            said, size = f"{worst:.1f} {unit}", worst / (2.0 if unit == "mV" else 1.0)
+        else:
+            scale = max(abs(true[name]), 0.2 * true["g_L"] if name == "a" else 0.0, 1e-9)
+            said, size = f"{worst / scale:.0%}", worst / scale / 0.1
+        (firm if size <= 1 else rough if size <= 3 else open_).append(f"{name} ({said})")
+    how = (f". In brackets: how far off they were at most when {COPIES} noisy copies of the fitted neuron, whose true "
+           f"values are known, were fitted again")
+    for name, values, tail in (("Values pinned down", firm, ""), ("Values to treat as rough", rough, ""),
+                               ("Values not pinned down", open_, ". Other values explain this recording as well, so do not "
+                                                                 "report these as measurements")):
+        if values:
+            out.append(Check(name, values is firm, ", ".join(values) + tail + how,
+                             "Parameter recovery, Wilson & Collins 2019", level="warn"))
+            how = ""
+    return out
+
+
+def _amplifier_noise(v: np.ndarray) -> float:
+    """The size of the sample-to-sample noise, from how much each sample leaves the line between its neighbours."""
+    bend = v[2:] - 2.0 * v[1:-1] + v[:-2]
+    return float(np.median(np.abs(bend - np.median(bend))) / 0.6745 / math.sqrt(6.0)) if v.size > 2 else 0.0

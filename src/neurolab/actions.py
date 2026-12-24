@@ -15,7 +15,7 @@ from .engine.importer import open_recording
 from .engine.recording import Recording, Trace
 from .engine.runs import rerun
 from .engine.simulate import SHAPES, Stimulus, simulate
-from .engine.trust import Check, check_data, check_run
+from .engine.trust import Check, check_data, check_fit, check_run
 
 GROUPS = ("network", "brain")
 DEFAULT_TIME = {"lif": 300.0, "izhikevich": 500.0, "adex": 500.0, "hh": 100.0, "network": 500.0, "brain": 5000.0}
@@ -270,8 +270,10 @@ def read_poke(text: str) -> brain.Poke:
 # -- trust -------------------------------------------------------------------------
 
 
-def checks_for(rec: Recording) -> List[Check]:
+def checks_for(rec: Recording, progress: Optional[Callable[..., None]] = None) -> List[Check]:
     """The checks that make sense for this result."""
+    if rec.meta.get("kind") == "fit":
+        return check_fit(rec, progress)
     if rec.meta.get("kind") in ("cell", "network", "brain"):
         try:
             return check_run(rec, rerun)
@@ -317,7 +319,8 @@ def fit_as_run(fitted: Any, source: str) -> Tuple[Recording, Dict[str, Any]]:
                 "params": [[p.name, fitted.params[p.name], p.unit, p.help] for p in cell.params
                            if p.name in fitted.params and not (p.name == "I" and fitted.mode != "spikes only")]},
         "overlay": True, "split": fitted.split, "notes": fitted.notes, "headline": fitted.verdict,
-        "summary": [f"{cell.name} was fitted to {source}, using {fitted.mode}.", *fitted.notes],
+        "summary": [f"{cell.name} was fitted to {source}, using {fitted.mode}.", *fitted.notes,
+                    "The score judges spike times, not each value. To see which values the recording pins down, use lab check."],
     }
     return rec, extra
 

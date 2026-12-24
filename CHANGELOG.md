@@ -24,7 +24,9 @@ result. (0.2.0 was built but never released.)
 - **`lab fit`** finds the model neuron that behaves like a recorded one. It keeps
   the last 30% of the recording back as an exam.
 - **`lab check`** compares the engine with exact solutions and published results,
-  tests a run with a finer time step and other seeds, or checks a recording.
+  tests a run with a finer time step and other seeds, or checks a recording. For
+  a fit it tells which values the recording pins down: it records the fitted
+  neuron again and sees which values come back (a parameter recovery test).
 - **Saved runs**: `lab results`, `show`, `repeat`, `compare` and `export` (tables,
   or a Brian 2 script of the same neuron). Each run is a plain folder with an
   interactive report that opens offline.

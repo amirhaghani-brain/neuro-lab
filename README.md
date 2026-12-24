@@ -63,6 +63,11 @@ says how the model does on data it has never seen. The answer ends with the
 command that simulates your fitted neuron. With spike times alone, many neurons
 can explain the data, and NeuroLab tells you that instead of hiding it.
 
+A good score is not the whole answer: the spikes can be right while a value is
+not. So `lab check last` makes three noisy copies of your fitted neuron, whose
+true values are known, and fits them again. It then lists which values your
+recording pins down, which are rough, and which you should not report.
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/report.png" alt="A report: the recorded voltage and the fitted model on top of each other" width="760">
 </p>
@@ -93,6 +98,7 @@ lab sim brain rest --silence "left precentral"   # 76 regions
 ```bash
 lab check         # the engine against exact solutions and published results
 lab check last    # does this run survive a finer time step and other random seeds?
+                  # for a fit: which values does the recording really pin down?
 ```
 
 Single `lif`, `izhikevich` and `adex` neurons are checked every time you simulate

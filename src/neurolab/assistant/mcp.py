@@ -101,12 +101,14 @@ TOOLS = {tool.name: tool for tool in (
          "knows). Returns spikes, rates, patterns and data-quality checks, and says what it had to guess.",
          _object({"file": _text("Path of the file.")}, ("file",)), lambda a: ["open", "--json", "--", a["file"]]),
     Tool("fit_neuron", "Fit a neuron", "Find the model neuron that behaves like a recorded one. With voltage and current, part of the "
-         "recording is kept back to test the fit, so the score is honest. Takes up to a minute. The fit is saved.",
+         "recording is kept back to test the fit, so the score is honest. Takes up to a minute. The fit is saved. The score judges spike times, not each "
+         "value: run check_result on the fit before reporting a value as a measurement.",
          _object({"recording": _text(RESULT), "model": _text("adex by default.", enum=["adex", "lif", "izhikevich", "hh"]),
                   "neuron": {"type": "integer", "minimum": 0, "description": "Which neuron, counting from 0."}}, ("recording",)),
          _fit, saves=True),
     Tool("check_result", "Check a result", "Can this result be trusted? A simulation is repeated with a finer time step and other seeds. "
-         "A recording is searched for clipping, mixed units, drift and too few spikes.",
+         "A recording is searched for clipping, mixed units, drift and too few spikes. A fit is put to a parameter "
+         "recovery test, which tells which fitted values the recording pins down. That takes up to two minutes.",
          _object({"result": _text(RESULT)}, ("result",)), lambda a: ["check", "--json", "--", a["result"]]),
     Tool("list_runs", "List runs", "Saved runs, newest first.", _object({"search": _text("Only runs with this in their name.")}),
          lambda a: ["results", "--json", "--", *([a["search"]] if a.get("search") else [])]),

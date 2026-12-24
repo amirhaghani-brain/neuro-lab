@@ -173,6 +173,10 @@ def _solve_membrane(v: np.ndarray, i: np.ndarray, dt: float, spikes: np.ndarray,
     fatigue time constant and the sharpness of the take-off are chosen, ``w`` and
     the take-off are known shapes with unknown sizes, so everything else follows
     from one linear solve. A small grid covers the two that are left.
+
+    A slope read from a sampled voltage is an average over a short window, so
+    current and voltage are averaged over that same window. Without this the
+    capacitance comes out a few percent too large, and ``a`` far too large.
     """
     calm = np.ones(v.size, dtype=bool)
     clean = v.copy()
@@ -203,36 +207,49 @@ def _solve_membrane(v: np.ndarray, i: np.ndarray, dt: float, spikes: np.ndarray,
             out[k] = level_now
         return out
 
-    rows = [im[edges][use], vm[edges][use], np.ones(int(use.sum()))]
-    best: Tuple[float, Dict[str, float]] = (np.inf, {})
+    def seen(x: np.ndarray) -> np.ndarray:
+        """What the slope sees of a signal: the same weights as the difference above."""
+        return (0.25 * x[:-2] + 0.5 * x[1:-1] + 0.25 * x[2:])[use]
+
+    here = seen(vm)
+    rows = [seen(im), here, np.ones(here.size)]
     base = float(np.median(clean))
-    here = vm[edges][use]
-    grid: List[Tuple[float, float]] = [(100.0, 1.0)]
-    if tired:
-        grid = [(tau, sharp) for tau in np.geomspace(4.0, 400.0, 18) for sharp in np.geomspace(0.4, 6.0, 9)]
-        slow = {tau: (smooth(mean(clean) - base, tau)[edges][use], smooth(mean(marks) * block * tau / (block * dt), tau)[edges][use])
-                for tau, _ in grid[::9]}
-    for tau, sharp in grid:
-        extra = [*slow[tau], np.exp((here - level) / sharp)] if tired else []
+    slow: Dict[float, List[np.ndarray]] = {}
+
+    def solve(tau: float, sharp: float) -> Tuple[float, Dict[str, float]]:
+        extra: List[np.ndarray] = []
+        if tired:
+            if tau not in slow:
+                slow[tau] = [seen(smooth(mean(clean) - base, tau)), seen(smooth(mean(marks) * tau / dt, tau)),
+                             seen(np.exp(-np.arange(count) * block * dt / tau))]  # fatigue left from before
+            extra = [*slow[tau], np.exp((here - level) / sharp)]
         x = np.column_stack(rows + extra)
         scale = np.abs(x).max(axis=0) + 1e-12
         answer, *_ = np.linalg.lstsq(x / scale, slope, rcond=None)
         answer = answer / scale
         miss = float(((x @ answer - slope) ** 2).mean())
         gain, leak, const = answer[0], -answer[1], answer[2]
-        if gain <= 0 or leak <= 0 or miss >= best[0]:
-            continue
+        if gain <= 0 or leak <= 0:
+            return np.inf, {}
         cap = 1.0 / gain
         found = {"C": cap, "g_L": leak * cap, "E_L": const / leak}
         if tired:
-            follow, jump, lift = -answer[3] * cap, -answer[4] * cap, answer[5] * cap
+            follow, jump, lift = -answer[3] * cap, -answer[4] * cap, answer[6] * cap
             if lift <= 0 or leak * cap + follow <= 0:
-                continue
+                return np.inf, {}
             # w also has a constant part, a * (base - E_L); put it back where it belongs.
             found["E_L"] = (const * cap + follow * base) / (leak * cap + follow)
             found.update(a=follow, b=max(jump, 0.0), tau_w=float(tau), D_T=float(sharp),
                          V_T=float(level - sharp * np.log(lift / (leak * cap * sharp))))
-        best = (miss, found)
+        return miss, found
+
+    if tired:
+        rough = [(solve(tau, sharp), tau, sharp) for tau in np.geomspace(4.0, 400.0, 18) for sharp in np.geomspace(0.4, 6.0, 9)]
+        best, tau, sharp = min(rough, key=lambda one: one[0][0])
+        near = np.geomspace(0.77, 1.3, 9)
+        best = min([best] + [solve(tau * p, sharp * q) for p in near for q in near], key=lambda one: one[0])
+    else:
+        best = solve(100.0, 1.0)
     if not best[1]:
         raise CannotFit("The voltage does not respond to the current as a membrane should. "
                         "Check that the voltage and current columns belong together, and their units.")
@@ -310,7 +327,14 @@ def _fit_driven(cell: CellModel, volts: Trace, amps: Trace, spikes: np.ndarray, 
             out["v_reset"] = np.minimum(out["v_reset"], out["v_th"] - 0.5)
         return out
 
-    def score(x: np.ndarray) -> np.ndarray:
+    # The membrane equation already gave good values for some of these, so the search
+    # leaves them only as far as the spikes ask for it.
+    start = np.clip((np.array([guess[k] for k in names]) - low) / span, 0.02, 0.98)
+    loose = {"V_T": 0.5, "D_T": 0.15 * solved["D_T"], "b": 0.1 * solved["b"] + 1.0} if tired else {}
+    held = np.array([k for k, name in enumerate(names) if name in loose], dtype=int)
+    slack = np.array([loose[names[k]] for k in held])
+
+    def miss(x: np.ndarray) -> np.ndarray:
         p, n = parameters(x), len(x)
         state = cell.init(p, n)
         gap, cost = np.zeros(n), np.zeros(n)
@@ -320,10 +344,22 @@ def _fit_driven(cell: CellModel, volts: Trace, amps: Trace, spikes: np.ndarray, 
             cost += gap * gap
         return np.nan_to_num(cost * dt / tau / max(wanted.size, 1), nan=1e6, posinf=1e6)
 
+    def near(x: np.ndarray) -> np.ndarray:
+        return miss(x) + 0.005 * (((x - start)[:, held] * span[held] / slack) ** 2).sum(axis=1)
+
     rounds = max(4, int(11 * effort))
-    start = np.clip((np.array([guess[k] for k in names]) - low) / span, 0.02, 0.98)
-    best, _, history = cma_es(score, start, 0.18, rounds, 56, np.random.default_rng(seed),
-                              (lambda r, b: progress(r / rounds, b)) if progress else None)
+
+    def search_for(goal: Callable[[np.ndarray], np.ndarray], done: float, share: float):
+        return cma_es(goal, start, 0.18, rounds, 56, np.random.default_rng(seed),
+                      (lambda r, b: progress(done + share * r / rounds, b)) if progress else None)
+
+    best, loss, history = search_for(near if held.size else miss, 0.0, 0.5 if held.size else 1.0)
+    if held.size and loss > 0.1:
+        # A real spike need not have the shape this model gives it. Then the best stand-in
+        # has other values than the membrane suggests, so search without holding on to them.
+        free, free_loss, more = search_for(miss, 0.5, 0.5)
+        if free_loss < float(miss(best[None])[0]):
+            best, history = free, more
     params = {k: float(value[0]) for k, value in parameters(best[None]).items()}
     result = simulate(cell, duration, params=params, waveform=amps, dt=dt)
     result.name = f"{cell.name}, fitted"

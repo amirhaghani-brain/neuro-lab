@@ -9,9 +9,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from neurolab.actions import Request, fit_as_run, read_number, read_sweep, read_time, run_request
+from neurolab.actions import Request, checks_for, fit_as_run, read_number, read_sweep, read_time, run_request
+from neurolab.engine.example import TRUTH, write_example
 from neurolab.engine.export import brian2_script, write_signals, write_spikes
-from neurolab.engine.fit import CannotFit, coincidence, fit
+from neurolab.engine.fit import CannotFit, _read_spike_shape, _solve_membrane, coincidence, fit
 from neurolab.engine.importer import CannotRead, list_recordings, open_recording
 from neurolab.engine.recording import Recording, Trace
 from neurolab.engine.runs import compare, find_run, list_runs, rerun, save_run
@@ -94,6 +95,33 @@ def test_a_known_neuron_is_found_again() -> None:
     assert found.scores["exam"] > 0.8
     saved, extra = fit_as_run(found, "cell.csv")
     assert saved.units == 2 and extra["split"] == found.split
+
+
+def test_the_membrane_of_an_adapting_neuron_is_measured_well(tmp_path: Path) -> None:
+    """Fatigue is the hard part: it once came out up to three times too strong."""
+    rec = open_recording(write_example(tmp_path / "cell.csv"))
+    v, i = rec.trace("voltage"), rec.trace("current").data[0]
+    shape = _read_spike_shape(v.data[0], v.dt, rec.spike_times)
+    found = _solve_membrane(v.data[0], i, v.dt, rec.spike_times, *shape, True)
+    for name, within in {"C": 0.03, "g_L": 0.05, "a": 0.15, "tau_w": 0.1, "b": 0.05}.items():
+        assert found[name] == pytest.approx(TRUTH[name], rel=within), name
+    for name in ("E_L", "V_T"):
+        assert found[name] == pytest.approx(TRUTH[name], abs=1.0), name
+
+
+def test_a_perfect_fit_to_a_dull_recording_is_not_trusted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Under a constant current the spikes are easy to copy, and say little about the neuron."""
+    monkeypatch.setattr("neurolab.engine.trust.COPIES", 1)
+    dull = simulate("adex", 700, params={**TRUTH, "I": 600.0})
+    saved, _ = fit_as_run(fit(dull, "adex", effort=0.4), "dull.csv")
+    marks = {c.name: c for c in checks_for(saved)}
+    assert marks["Spikes on time"].ok
+    assert not marks["Values not pinned down"].ok
+
+
+def test_spike_times_alone_never_pin_down_a_neuron() -> None:
+    saved, _ = fit_as_run(fit(Recording.from_spikes(TRAIN, duration=200), "lif", effort=0.2), "spikes.csv")
+    assert [c.name for c in checks_for(saved)] == ["Values not pinned down"]
 
 
 def test_too_few_spikes_are_refused() -> None:
