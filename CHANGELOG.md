@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Debugging sweep across the CLI, shell, TUI, and templates — everything verified
+to work together (all 6 templates run, all commands and exit codes checked).
+
+### Fixed
+
+- Also hardened in the same sweep: import-based classification is AST-based
+  (comments/strings/docstrings no longer count as imports) and falls back to
+  regex for unparseable or binary-blob `.py` files; `doctor` no longer bleeds
+  framework import noise (NEURON/CUDA) into its output; `run`'s launcher and
+  editor launchers report a missing toolchain instead of a raw traceback; the
+  TUI file picker closes on keyboard selection and the new-file modal accepts
+  Enter; `find` and `projects` print their listing and exit when piped.
+- `neurolab new brian2 exp/model.py` crashed with a raw `FileNotFoundError`;
+  scaffolding now creates subdirectories under the tool folder.
+- `neurolab new neuron cell.hoc` copied the Python template into a `.hoc` file;
+  `new` now converts any name to the tool's primary extension (`cell.hoc` and
+  `weird.txt` become `cell.py` / `weird.py`).
+- In the classic shell, `r` (run) duplicated unclassified scripts three times
+  and silently omitted snnTorch and Neo/Elephant models; it now offers every
+  Python model/analysis script once, via the same registry as `neurolab list`.
+- The `b` (back) key of three interactive prompts was swallowed by rich markup
+  and invisible; the key now displays.
+- `neurolab find <query>` accepted an argument and ignored it; it now uses it
+  as the search query (still interactive when omitted).
+- The missing-dependency report told installed-CLI users to run
+  `pip install -e ".[all]"`, which only works inside a source checkout; it now
+  matches the README: `pip install "neurolab-cli[all]"`.
+- The telemetry panel claimed "(Virtualenv)" even for system Python installs;
+  it now reports actual interpreter isolation.
+
 ## [0.1.7] - 2026-10-17
 
 Today's work: the TUI is now reachable and fixed, the registry is

@@ -78,6 +78,18 @@ class FilePickerModal(ModalScreen[Optional[Dict[str, Any]]]):
             "mode": mode
         })
 
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        if not event.option.id:
+            return
+        selected = Path(event.option.id)
+        mode = "jupyter" if self.tool_id == "jupyter" else ("nengo" if self.tool_id == "nengo" else "run")
+        self.dismiss({
+            "tool_id": self.tool_id,
+            "file_path": selected,
+            "mode": mode
+        })
+
     def on_key(self, event) -> None:
         if event.key == "escape":
             self.dismiss(None)
+

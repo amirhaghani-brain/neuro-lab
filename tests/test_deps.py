@@ -60,13 +60,13 @@ def test_format_missing_report_lists_hints_and_extra(tmp_path: Path):
     report = format_missing_report(tmp_path / "model.py", ["brian2", "numpy"])
     assert "model.py" in report
     assert "pip install brian2" in report
-    assert 'pip install -e ".[all]"' in report
+    assert 'pip install "neurolab-cli[all]"' in report
 
 
 def test_format_missing_report_omits_extra_for_non_framework(tmp_path: Path):
     report = format_missing_report(tmp_path / "model.py", ["some_unknown_pkg"])
     assert "pip install some_unknown_pkg" in report
-    assert 'pip install -e ".[all]"' not in report
+    assert "neurolab-cli[all]" not in report
 
 
 def test_run_script_skips_when_dependencies_missing(tmp_path: Path, monkeypatch, capsys):

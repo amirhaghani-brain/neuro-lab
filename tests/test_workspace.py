@@ -10,6 +10,7 @@ from neurolab.core.workspace import (
     create_file_from_template,
     find_all_workspace_files,
     list_root_scripts,
+    list_runnable_scripts,
     list_tool_files,
     list_workspace_registry,
     scaffold_new_project,
@@ -42,9 +43,25 @@ class TestClassification:
     def test_unclassified_source(self):
         assert classify_python_source("import numpy as np\n") == set()
 
+    def test_comments_and_strings_not_classified(self):
+        assert classify_python_source("# import brian2\nimport numpy as np\n") == set()
+        assert classify_python_source('x = "import brian2"\n') == set()
+        assert classify_python_source('"""\nfrom neuron import h\n"""\n') == set()
+
+    def test_broken_syntax_fallback(self):
+        assert classify_python_source("def broken(:\n    import brian2\n") == {"brian2"}
+
     def test_file_read(self, workspace: Path):
         path = write(workspace / "models" / "sim.py", "from brian2 import *\n")
         assert classify_python_file(path) == {"brian2"}
+
+    def test_binary_blob_falls_back_to_regex(self, workspace: Path):
+        # A binary blob saved as .py must not crash the classifier (or the
+        # registry, telemetry and every command that renders file counts).
+        blob = workspace / "models" / "dump.py"
+        blob.write_bytes(b"import neo\n\x00\x01\x02 binary garbage")
+        assert "neo" in classify_python_file(blob)
+
 
 
 class TestListToolFiles:
@@ -110,6 +127,17 @@ class TestRegistry:
         assert list_workspace_registry(workspace) == {}
 
 
+class TestRunnableScripts:
+    def test_lists_every_framework_once(self, workspace: Path):
+        write(workspace / "models" / "a.py", "from brian2 import *\n")
+        write(workspace / "models" / "b.py", "import snntorch\n")
+        write(workspace / "analysis" / "c.py", "import neo\n")
+        write(workspace / "models" / "scratch.py", "import numpy as np\n")
+
+        names = [p.name for p in list_runnable_scripts(workspace)]
+        assert sorted(names) == ["a.py", "b.py", "c.py", "scratch.py"]
+
+
 class TestTemplating:
     def test_create_file_uses_template(self, workspace: Path):
         created = create_file_from_template("brian2", "demo", workspace)
@@ -121,6 +149,22 @@ class TestTemplating:
         second = create_file_from_template("brian2", "demo", workspace)
         assert first != second
         assert second.name == "demo_1.py"
+
+    def test_create_file_uses_primary_extension(self, workspace: Path):
+        # A .hoc/.mod name must not receive the Python template.
+        created = create_file_from_template("neuron", "cell.hoc", workspace)
+        assert created.name == "cell.py"
+        assert "neuron" in created.read_text(encoding="utf-8")
+
+    def test_create_file_in_subdirectory(self, workspace: Path):
+        created = create_file_from_template("brian2", "exp/nested", workspace)
+        assert created == workspace / "models" / "exp" / "nested.py"
+        assert created.exists()
+
+    def test_create_file_with_absolute_path_stays_contained(self, workspace: Path):
+        created = create_file_from_template("brian2", "/tmp/nested_demo", workspace)
+        assert created == workspace / "models" / "nested_demo.py"
+        assert created.exists()
 
     def test_scaffold_new_project(self, tmp_path: Path):
         project = scaffold_new_project(tmp_path / "fly", "fly")

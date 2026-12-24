@@ -50,11 +50,7 @@ class NewFileModal(ModalScreen[Optional[Dict[str, Any]]]):
                 yield Button("🚀 Confirm & Create", variant="primary", id="btn-create")
                 yield Button("❌ Cancel", variant="error", id="btn-cancel")
 
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button.id == "btn-cancel":
-            self.dismiss(None)
-            return
-
+    def _confirm_and_create(self) -> None:
         filename_input = self.query_one("#input-filename", Input).value.strip()
         if not filename_input:
             filename_input = self.tool.default_filename
@@ -81,6 +77,16 @@ class NewFileModal(ModalScreen[Optional[Dict[str, Any]]]):
             "file_path": created_file,
             "mode": mode
         })
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "btn-cancel":
+            self.dismiss(None)
+            return
+        if event.button.id == "btn-create":
+            self._confirm_and_create()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self._confirm_and_create()
 
     def on_key(self, event) -> None:
         if event.key == "escape":

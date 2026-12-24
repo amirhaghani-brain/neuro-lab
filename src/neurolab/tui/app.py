@@ -138,19 +138,33 @@ class NeuroLabApp(App):
         self.action_refresh_workspace()
 
         if mode == "jupyter":
-            launch_jupyter(file_path)
-            self.notify(
-                f"Opening JupyterLab with {file_path.name}...\nCheck your browser window.",
-                title="🪐 JupyterLab Launched",
-                timeout=6.0
-            )
+            proc = launch_jupyter(file_path)
+            if proc:
+                self.notify(
+                    f"Opening JupyterLab with {file_path.name}...\nCheck your browser window.",
+                    title="🪐 JupyterLab Launched",
+                    timeout=6.0
+                )
+            else:
+                self.notify(
+                    "JupyterLab not found. Install with `pip install jupyterlab`",
+                    title="[-] Launch Failed",
+                    severity="error"
+                )
         elif mode == "nengo":
-            launch_nengo_gui(file_path)
-            self.notify(
-                f"Starting Nengo GUI on http://localhost:8080 for {file_path.name}...",
-                title="🧠 Nengo GUI Launched",
-                timeout=6.0
-            )
+            proc = launch_nengo_gui(file_path)
+            if proc:
+                self.notify(
+                    f"Starting Nengo GUI on http://localhost:8080 for {file_path.name}...",
+                    title="🧠 Nengo GUI Launched",
+                    timeout=6.0
+                )
+            else:
+                self.notify(
+                    "Nengo GUI not found. Install with `pip install nengo-gui`",
+                    title="[-] Launch Failed",
+                    severity="error"
+                )
         elif mode == "run":
             with self.suspend():
                 run_script_interactive(file_path)

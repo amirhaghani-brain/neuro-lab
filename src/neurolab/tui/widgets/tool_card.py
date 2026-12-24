@@ -50,6 +50,13 @@ class ToolCard(Static):
     def on_click(self) -> None:
         self.post_message(self.Selected(self.tool.id))
 
+    def on_focus(self) -> None:
+        self.refresh()
+
+    def on_blur(self) -> None:
+        self.refresh()
+
     def on_key(self, event) -> None:
         if event.key in ("enter", "space"):
             self.post_message(self.Selected(self.tool.id))
+

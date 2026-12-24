@@ -110,6 +110,7 @@ def get_system_telemetry(workspace_path: Path) -> Dict[str, Any]:
 
     return {
         "python_version": py_ver,
+        "is_venv": sys.prefix != sys.base_prefix,
         "cuda_status": cuda_status,
         "ram_usage": ram_str,
         "model_count": model_count,

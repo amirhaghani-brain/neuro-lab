@@ -69,6 +69,17 @@ def test_run_unknown_file_exits_nonzero(workspace: Path):
     assert "File not found" in result.output
 
 
+def test_find_uses_query_argument(workspace: Path):
+    (workspace / "models" / "cortex.py").write_text("import math\n", encoding="utf-8")
+    (workspace / "models" / "purkinje.py").write_text("import math\n", encoding="utf-8")
+    result = CliRunner().invoke(
+        main, ["-w", str(workspace), "find", "cortex"], input="b\n"
+    )
+    assert result.exit_code == 0
+    assert "cortex.py" in result.output
+    assert "purkinje.py" not in result.output
+
+
 def test_run_executes_script_with_deps_present(workspace: Path):
     (workspace / "models" / "ok.py").write_text(
         "import math\nprint('ran ok', math.floor(1.5))\n", encoding="utf-8"
@@ -78,3 +89,17 @@ def test_run_executes_script_with_deps_present(workspace: Path):
     # The child's stdout streams to the real terminal, so assert on the wrapper.
     assert "RUNNING ok.py" in result.output
     assert "Exit code 0" in result.output
+
+
+def test_find_non_interactive_lists_and_exits(workspace: Path):
+    (workspace / "models" / "cortex.py").write_text("import math\n", encoding="utf-8")
+    result = CliRunner().invoke(main, ["-w", str(workspace), "find", "cortex"])
+    assert result.exit_code == 0
+    assert "cortex.py" in result.output
+
+
+def test_projects_command_lists_workspaces(workspace: Path):
+    result = CliRunner().invoke(main, ["-w", str(workspace), "projects"])
+    assert result.exit_code == 0
+    assert "Computational Neuroscience Projects" in result.output
+

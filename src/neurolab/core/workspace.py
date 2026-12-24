@@ -1,11 +1,13 @@
 """Workspace management, file discovery, and template instantiation."""
 
+import ast
 import os
 import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Dict, Optional, Set
+
 
 
 @dataclass
@@ -133,15 +135,47 @@ TOOL_IMPORT_SIGNATURES: Dict[str, tuple] = {
 _CLASSIFY_HEAD_BYTES = 8192
 
 
+FRAMEWORK_MODULE_TO_TOOL: Dict[str, str] = {
+    "brian2": "brian2",
+    "neuron": "neuron",
+    "hoc": "neuron",
+    "nengo": "nengo",
+    "snntorch": "snntorch",
+    "neo": "neo",
+    "elephant": "neo",
+}
+
+
 def classify_python_source(text: str) -> Set[str]:
     """Return the set of tool ids whose framework the given source imports."""
-    owners: Set[str] = set()
-    for tool_id, patterns in TOOL_IMPORT_SIGNATURES.items():
-        for pattern in patterns:
-            if re.search(pattern, text):
-                owners.add(tool_id)
-                break
-    return owners
+    try:
+        tree = ast.parse(text)
+        owners: Set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    pkg = alias.name.split(".")[0]
+                    if pkg in FRAMEWORK_MODULE_TO_TOOL:
+                        owners.add(FRAMEWORK_MODULE_TO_TOOL[pkg])
+            elif isinstance(node, ast.ImportFrom):
+                if node.level == 0 and node.module:
+                    pkg = node.module.split(".")[0]
+                    if pkg in FRAMEWORK_MODULE_TO_TOOL:
+                        owners.add(FRAMEWORK_MODULE_TO_TOOL[pkg])
+        return owners
+    except (SyntaxError, ValueError):
+        # Fall back to regex on non-comment lines
+        owners = set()
+        for line in text.splitlines():
+            clean_line = line.split("#")[0].strip()
+            if not clean_line:
+                continue
+            for tool_id, patterns in TOOL_IMPORT_SIGNATURES.items():
+                for pattern in patterns:
+                    if re.search(pattern, clean_line):
+                        owners.add(tool_id)
+                        break
+        return owners
 
 
 def classify_python_file(path: Path) -> Set[str]:
@@ -291,6 +325,16 @@ def list_workspace_registry(workspace: Path) -> Dict[str, List[Path]]:
     return registry
 
 
+def list_runnable_scripts(workspace: Path) -> List[Path]:
+    """Python model/analysis scripts to offer for execution, each listed once."""
+    return [
+        f
+        for files in list_workspace_registry(workspace).values()
+        for f in files
+        if f.suffix.lower() == ".py"
+    ]
+
+
 def resolve_workspace_root() -> Path:
     # 1. Environment variable if set
     env_root = os.environ.get("NEUROLAB_WORKSPACE")
@@ -321,27 +365,48 @@ def create_file_from_template(tool_id: str, filename: str, workspace: Path) -> P
     tool = TOOLS[tool_id]
     ensure_workspace_dirs(workspace)
 
-    # Ensure appropriate extension
+    # Only the primary extension has a template; honouring a secondary one
+    # (e.g. `new neuron cell.hoc`) would copy Python source into a .hoc file.
     target_ext = tool.extensions[0]
-    if not any(filename.endswith(ext) for ext in tool.extensions):
-        filename = f"{filename}{target_ext}"
+    fn_path = Path(filename)
 
-    dest_dir = workspace / tool.target_dir
-    dest_path = dest_dir / filename
+    # Prevent absolute path escaping outside target directory
+    if fn_path.is_absolute():
+        try:
+            rel = fn_path.relative_to(workspace / tool.target_dir)
+            fn_path = rel
+        except ValueError:
+            try:
+                rel = fn_path.relative_to(workspace)
+                fn_path = rel
+            except ValueError:
+                fn_path = Path(fn_path.name)
+
+    # Apply target extension if secondary extension was provided or none at all
+    if fn_path.suffix.lower() in [ext.lower() for ext in tool.extensions]:
+        fn_path = fn_path.with_suffix(target_ext)
+    elif not fn_path.name.endswith(target_ext):
+        fn_path = fn_path.with_suffix(target_ext)
+
+    dest_path = workspace / tool.target_dir / fn_path
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
 
     # Avoid accidental overwrite if file exists by finding unused name
     base_name = dest_path.stem
     counter = 1
     while dest_path.exists():
-        dest_path = dest_dir / f"{base_name}_{counter}{target_ext}"
+        dest_path = dest_path.with_name(f"{base_name}_{counter}{target_ext}")
         counter += 1
 
     template_file = get_templates_dir() / tool.template_name
     if template_file.exists():
         shutil.copy2(template_file, dest_path)
     else:
-        # Fallback to empty file if template missing
-        dest_path.write_text(f"# {tool.name} Script\n# Created with Neuro-Lab\n", encoding="utf-8")
+        # Fallback to valid starter content if template missing
+        if target_ext == ".ipynb":
+            dest_path.write_text('{"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}', encoding="utf-8")
+        else:
+            dest_path.write_text(f"# {tool.name} Script\n# Created with Neuro-Lab\n", encoding="utf-8")
 
     return dest_path
 
@@ -360,7 +425,11 @@ def find_all_workspace_files(workspace: Path, query: str = "") -> List[Path]:
             if file.startswith("."):
                 continue
             full_path = Path(root) / file
-            if not query_lower or query_lower in file.lower() or query_lower in str(full_path).lower():
+            try:
+                rel_str = str(full_path.relative_to(workspace)).lower()
+            except ValueError:
+                rel_str = file.lower()
+            if not query_lower or query_lower in file.lower() or query_lower in rel_str:
                 results.append(full_path)
 
     results.sort(key=lambda p: str(p.relative_to(workspace) if p.is_relative_to(workspace) else p))
@@ -377,19 +446,27 @@ def discover_projects() -> List[Path]:
         if not search_root.exists():
             continue
         # Direct check
-        if (search_root / "models").exists() or (search_root / "notebooks").exists():
-            if search_root.resolve() not in seen:
-                seen.add(search_root.resolve())
-                discovered.append(search_root.resolve())
+        try:
+            if (search_root / "models").exists() or (search_root / "notebooks").exists():
+                res = search_root.resolve()
+                if res not in seen:
+                    seen.add(res)
+                    discovered.append(res)
+        except Exception:
+            pass
+
         # Check subdirectories 1 level deep
         try:
             for item in search_root.iterdir():
-                if item.is_dir() and not item.name.startswith("."):
-                    if (item / "models").exists() or (item / "notebooks").exists() or (item / "sim.py").exists():
-                        resolved = item.resolve()
-                        if resolved not in seen:
-                            seen.add(resolved)
-                            discovered.append(resolved)
+                try:
+                    if item.is_dir() and not item.name.startswith("."):
+                        if (item / "models").exists() or (item / "notebooks").exists() or (item / "sim.py").exists():
+                            resolved = item.resolve()
+                            if resolved not in seen:
+                                seen.add(resolved)
+                                discovered.append(resolved)
+                except Exception:
+                    continue
         except Exception:
             pass
 

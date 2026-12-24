@@ -23,7 +23,7 @@ class TelemetryWidget(Static):
         table.add_column("Key", style="bold cyan")
         table.add_column("Val", style="bold white")
 
-        table.add_row("Python", f"v{data['python_version']} (venv)")
+        table.add_row("Python", f"v{data['python_version']} ({'venv' if data['is_venv'] else 'system'})")
         table.add_row("Compute", f"[green]{data['cuda_status']}[/green]")
         table.add_row("RAM", data['ram_usage'])
         table.add_row("Models", f"{data['model_count']} scripts / {data['notebook_count']} notebooks")

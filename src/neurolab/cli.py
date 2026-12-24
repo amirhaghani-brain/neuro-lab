@@ -7,6 +7,10 @@ import time
 from pathlib import Path
 from typing import Optional, List
 
+if "MPLCONFIGDIR" not in os.environ:
+    os.environ["MPLCONFIGDIR"] = "/tmp/matplotlib"
+
+
 import click
 from rich.console import Console
 from rich.table import Table
@@ -23,6 +27,7 @@ from .core.workspace import (
     ensure_workspace_dirs,
     create_file_from_template,
     list_tool_files,
+    list_runnable_scripts,
     list_workspace_registry,
     find_all_workspace_files,
     discover_projects,
@@ -113,7 +118,7 @@ def print_banner(workspace: Path):
     tele_table.add_column("Key", style="bold cyan", no_wrap=True)
     tele_table.add_column("Val", style="bold white")
     tele_table.add_row("Workspace", str(workspace))
-    tele_table.add_row("Python", f"v{telemetry['python_version']} (Virtualenv)")
+    tele_table.add_row("Python", f"v{telemetry['python_version']} ({'Virtualenv' if telemetry['is_venv'] else 'System Python'})")
     tele_table.add_row("Editor", f"[green]{editor_name}[/green]")
     tele_table.add_row("Compute", f"[green]{telemetry['cuda_status']}[/green]   [bold cyan]RAM:[/bold cyan] {telemetry['ram_usage']}")
     tele_table.add_row("Models", f"{telemetry['model_count']} scripts / {telemetry['notebook_count']} notebooks")
@@ -265,7 +270,7 @@ def handle_tool_interactive(tool_id: str, workspace: Path):
         console.print(f"  [2] Select existing file ({len(files)} available)")
     else:
         console.print("  [2] Select existing file (None found)")
-    console.print("  [b] Back to main prompt")
+    console.print("  \\[b] Back to main prompt")
     console.print()
 
     choice = safe_prompt("Select option [1/2/b]: ").lower()
@@ -367,12 +372,12 @@ def handle_tool_interactive(tool_id: str, workspace: Path):
                 open_in_editor(selected_file)
 
 
-def cmd_find_file(workspace: Path):
+def cmd_find_file(workspace: Path, query: Optional[str] = None):
     """Interactive fuzzy file finder across workspace."""
     editor_name = get_editor_name()
     console.print(f"\n[bold cyan]=== [ Find File in Workspace: {workspace.name} ] ===[/bold cyan]\n")
-    
-    query = safe_prompt("Search query (or press Enter to list all files): ")
+
+    query = safe_prompt("Search query (or press Enter to list all files): ") if query is None else query.strip()
     files = find_all_workspace_files(workspace, query)
 
     if not files:
@@ -397,6 +402,9 @@ def cmd_find_file(workspace: Path):
 
     console.print(table)
     console.print()
+
+    if not is_interactive_terminal():
+        return
 
     choice = safe_prompt(f"Select file [1-{len(files)}/b]: ")
     if choice.lower() in ("b", "back", "q", "exit", ""):
@@ -425,7 +433,7 @@ def cmd_find_file(workspace: Path):
         console.print("  [2] Open in JupyterLab")
     else:
         console.print("  [2] View contents (cat)")
-    console.print("  [b] Back")
+    console.print("  \\[b] Back")
 
     act = safe_prompt("Select [1/2/b]: ")
     if act == "1":
@@ -461,7 +469,10 @@ def cmd_projects(current_workspace: Path) -> Path:
     console.print("  [1] Switch active workspace")
     console.print("  [2] Create new research project directory")
     console.print("  [3] Project statistics & overview")
-    console.print("  [b] Back to main prompt\n")
+    console.print("  \\[b] Back to main prompt\n")
+
+    if not is_interactive_terminal():
+        return current_workspace
 
     choice = safe_prompt("Select action [1/2/3/b]: ").lower()
     if choice in ("b", "back", "q", "exit", ""):
@@ -718,7 +729,7 @@ def interactive_repl(workspace: Path):
             if arg:
                 cmd_run(arg, current_ws)
             else:
-                files = list_tool_files("brian2", current_ws) + list_tool_files("neuron", current_ws) + list_tool_files("nengo", current_ws)
+                files = list_runnable_scripts(current_ws)
                 if not files:
                     console.print("[yellow][!] No Python model scripts found to run.[/yellow]")
                 else:
@@ -829,11 +840,11 @@ def list_cmd(ctx):
 
 
 @main.command()
-@click.argument("file_path", required=False)
+@click.argument("query", required=False)
 @click.pass_context
-def find(ctx, file_path):
+def find(ctx, query):
     """Search and locate files across workspace."""
-    cmd_find_file(ctx.obj["workspace"])
+    cmd_find_file(ctx.obj["workspace"], query)
 
 
 @main.command()

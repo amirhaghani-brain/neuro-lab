@@ -1,10 +1,36 @@
 """Environment and toolchain diagnostic engine."""
 
+import contextlib
+import os
 import shutil
 import sys
 import subprocess
 from dataclasses import dataclass
 from typing import List, Optional
+
+if "MPLCONFIGDIR" not in os.environ:
+    os.environ["MPLCONFIGDIR"] = "/tmp/matplotlib"
+
+
+@contextlib.contextmanager
+def _suppress_c_output():
+    """Suppress C-level and library-level noise during framework probing."""
+    try:
+        null_fd = os.open(os.devnull, os.O_WRONLY)
+        old_stdout = os.dup(1)
+        old_stderr = os.dup(2)
+        try:
+            os.dup2(null_fd, 1)
+            os.dup2(null_fd, 2)
+            yield
+        finally:
+            os.dup2(old_stdout, 1)
+            os.dup2(old_stderr, 2)
+            os.close(old_stdout)
+            os.close(old_stderr)
+            os.close(null_fd)
+    except Exception:
+        yield
 
 
 @dataclass
@@ -57,7 +83,8 @@ def run_diagnostics() -> List[DiagnosticCheck]:
         ("sympy", "SymPy"),
     ]:
         try:
-            mod = __import__(pkg_name)
+            with _suppress_c_output():
+                mod = __import__(pkg_name)
             ver = getattr(mod, "__version__", "Available")
             checks.append(DiagnosticCheck(
                 name=label,
@@ -89,7 +116,8 @@ def run_diagnostics() -> List[DiagnosticCheck]:
 
     for pkg_name, label, desc in neuro_packages:
         try:
-            mod = __import__(pkg_name)
+            with _suppress_c_output():
+                mod = __import__(pkg_name)
             ver = getattr(mod, "__version__", "Available")
             checks.append(DiagnosticCheck(
                 name=label,
@@ -109,7 +137,8 @@ def run_diagnostics() -> List[DiagnosticCheck]:
 
     # 5. Hardware Acceleration (CUDA / PyTorch)
     try:
-        import torch
+        with _suppress_c_output():
+            import torch
         cuda_ok = torch.cuda.is_available()
         cuda_dev = torch.cuda.get_device_name(0) if cuda_ok else "None"
         checks.append(DiagnosticCheck(

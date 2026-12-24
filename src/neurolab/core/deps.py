@@ -86,5 +86,5 @@ def format_missing_report(path: Path, missing: List[str]) -> str:
         lines.append(f"      - {module}  ->  {install_hint(module)}")
     if any(m in NEURO_FRAMEWORKS for m in missing):
         lines.append('')
-        lines.append('    Install the whole neuroscience stack with:  pip install -e ".[all]"')
+        lines.append('    Install the whole neuroscience stack with:  pip install "neurolab-cli[all]"')
     return "\n".join(lines)

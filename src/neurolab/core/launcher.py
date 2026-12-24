@@ -34,7 +34,7 @@ def get_editor_name() -> str:
     return ed
 
 
-def launch_jupyter(target_file: Path) -> subprocess.Popen:
+def launch_jupyter(target_file: Path) -> Optional[subprocess.Popen]:
     """Launch JupyterLab opening the specified notebook."""
     jupyter_cmd = shutil.which("jupyter")
     if not jupyter_cmd:
@@ -46,18 +46,21 @@ def launch_jupyter(target_file: Path) -> subprocess.Popen:
             jupyter_cmd = "jupyter"
 
     cmd = [jupyter_cmd, "lab", str(target_file)]
-    # Run in detached or background process
-    proc = subprocess.Popen(
-        cmd,
-        cwd=str(target_file.parent.parent if target_file.parent.name in ["notebooks", "models"] else target_file.parent),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True
-    )
-    return proc
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            cwd=str(target_file.parent.parent if target_file.parent.name in ["notebooks", "models"] else target_file.parent),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True
+        )
+        return proc
+    except (FileNotFoundError, OSError) as e:
+        print(f"\033[1;31m[-] Could not launch JupyterLab: {e}. Install with `pip install jupyterlab`\033[0m")
+        return None
 
 
-def launch_nengo_gui(target_file: Path) -> subprocess.Popen:
+def launch_nengo_gui(target_file: Path) -> Optional[subprocess.Popen]:
     """Launch Nengo GUI web interface for model."""
     nengo_cmd = shutil.which("nengo")
     if not nengo_cmd:
@@ -68,14 +71,18 @@ def launch_nengo_gui(target_file: Path) -> subprocess.Popen:
             nengo_cmd = "nengo"
 
     cmd = [nengo_cmd, str(target_file)]
-    proc = subprocess.Popen(
-        cmd,
-        cwd=str(target_file.parent),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True
-    )
-    return proc
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            cwd=str(target_file.parent),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True
+        )
+        return proc
+    except (FileNotFoundError, OSError) as e:
+        print(f"\033[1;31m[-] Could not launch Nengo GUI: {e}. Install with `pip install nengo-gui`\033[0m")
+        return None
 
 
 def run_script_interactive(target_file: Path) -> int:
@@ -108,7 +115,10 @@ def run_script_interactive(target_file: Path) -> int:
     print(f"\n\033[1;32m=== FINISHED (Exit code {res.returncode}) ===\033[0m")
     # Only pause when attached to a terminal so scripts and CI never hang.
     if sys.stdin.isatty():
-        input("\nPress Enter to return to Neuro-Lab...")
+        try:
+            input("\nPress Enter to return to Neuro-Lab...")
+        except (EOFError, KeyboardInterrupt):
+            pass
     return res.returncode
 
 
@@ -118,6 +128,8 @@ def open_in_editor(target_file: Path, editor_cmd: Optional[str] = None) -> int:
     cmd_parts = shlex.split(editor)
     cmd = cmd_parts + [str(target_file)]
     cwd_dir = target_file if target_file.is_dir() else target_file.parent
+    if not cwd_dir.exists():
+        cwd_dir.mkdir(parents=True, exist_ok=True)
     try:
         res = subprocess.run(cmd, cwd=str(cwd_dir))
         return res.returncode
@@ -127,5 +139,8 @@ def open_in_editor(target_file: Path, editor_cmd: Optional[str] = None) -> int:
         for fallback in ["nvim", "nano", "vi"]:
             if shutil.which(fallback):
                 print(f"\033[1;33m[!] Falling back to {fallback}...\033[0m")
-                return subprocess.run([fallback, str(target_file)], cwd=str(cwd_dir)).returncode
+                try:
+                    return subprocess.run([fallback, str(target_file)], cwd=str(cwd_dir)).returncode
+                except Exception:
+                    continue
         return 1
