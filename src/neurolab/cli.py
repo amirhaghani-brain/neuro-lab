@@ -11,7 +11,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from . import __version__, brainlab, expert, science
+from . import __version__, analyses, brainlab, engineering, expert, science
 from .core.doctor import DiagnosticCheck, run_diagnostics
 from .core.launcher import run_script_interactive
 from .core.workspace import (
@@ -27,7 +27,8 @@ console = Console(highlight=False)
 SECTIONS = (
     ("Simulate", ("sim", "models", "brain")),
     ("Understand a model", ("phase", "bifurcation", "map", "sensitivity")),
-    ("Your data", ("open", "fit", "check", "example", "data")),
+    ("Your data", ("open", "analyze", "fit", "check", "example", "data")),
+    ("Neuroengineering", ("stim", "sort", "decode")),
     ("Saved runs", ("results", "show", "repeat", "compare", "export")),
     ("Workspace", ("new", "run", "list", "find", "editor", "projects", "doctor")),
     ("Other ways in", ("tui", "shell", "mcp")),
@@ -81,7 +82,7 @@ def main(ctx: click.Context, workspace: Optional[Path]) -> None:
         click.echo(click.style(f"Workspace: {path} ({REASONS[found.reason]})", dim=True), err=True)
 
 
-for command in (*science.COMMANDS, *brainlab.COMMANDS, *expert.COMMANDS):
+for command in (*science.COMMANDS, *brainlab.COMMANDS, *expert.COMMANDS, *analyses.COMMANDS, *engineering.COMMANDS):
     main.add_command(command)
 
 
@@ -277,4 +278,4 @@ def new(ctx: click.Context, kind: str, filename: Optional[str], source: str) -> 
 
 
 if __name__ == "__main__":
-    main()
+    main(prog_name="lab")

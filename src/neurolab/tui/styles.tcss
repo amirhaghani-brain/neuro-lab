@@ -13,7 +13,7 @@ Footer { background: $surface; }
 #home-right { width: 52; padding: 1 2 0 1; }
 #home-title { margin-bottom: 1; height: 1; text-wrap: nowrap; text-overflow: ellipsis; }
 #home-recent { text-wrap: nowrap; text-overflow: ellipsis; margin-top: 1; }
-#jobs { height: 5; margin-bottom: 1; }
+#jobs { height: 6; margin-bottom: 1; }
 #home-tools { margin-bottom: 1; }
 
 #live-left { width: 1fr; padding: 0 1; }
@@ -31,6 +31,15 @@ Footer { background: $surface; }
 #runs-right, #files-right { width: 1fr; padding: 1 1 0 2; border-left: solid $border; }
 #runs-view, #files-view { height: auto; }
 
+#bench-list { width: 34; padding: 1 0 0 1; }
+#bench-right { width: 1fr; padding: 1 1 0 2; border-left: solid $border; }
+#bench-about { height: auto; max-height: 10; }
+#bench-command { margin-top: 1; height: 3; border: round $border; background: transparent; }
+#bench-command:focus { border: round $primary; }
+#bench-state { height: 1; }
+#bench-scroll { height: 1fr; margin-top: 1; }
+#bench-view { height: auto; }
+
 CheckPane { padding: 1 2; }
 CheckPane Static { height: auto; }
 
@@ -43,7 +52,7 @@ ModalScreen { align: center middle; background: $background 60%; }
 
 /* 80 x 24 */
 .-narrow #home-right { width: 46; padding: 0 1; }
-.-narrow #runs-list, .-narrow #files-list { width: 28; }
+.-narrow #runs-list, .-narrow #files-list, .-narrow #bench-list { width: 28; }
 .-narrow #live-right { width: 32; }
 .-short #home-title { margin-bottom: 0; }
 .-short #jobs { margin-bottom: 0; }
@@ -51,3 +60,6 @@ ModalScreen { align: center middle; background: $background 60%; }
 .-short #home-recent { margin-top: 0; }
 .-short #live-orbit { display: none; }
 .-short #live-title { margin: 0; }
+.-short #bench-right { padding-top: 0; }
+.-short #bench-command { margin-top: 0; }
+.-short #bench-scroll { margin-top: 0; }

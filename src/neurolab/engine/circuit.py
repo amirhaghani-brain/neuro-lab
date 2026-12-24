@@ -568,8 +568,13 @@ def _spread_params(cell: CellModel, group: Mapping[str, Any], rng: np.random.Gen
 
 
 def simulate_circuit(spec: Mapping[str, Any], *, params: Optional[Mapping[str, float]] = None, duration: Optional[float] = None,
-                     seed: int = 1, dt: Optional[float] = None, progress: Optional[Callable[[float], None]] = None) -> Recording:
-    """Run a network that :func:`read_circuit` or :func:`complete` described."""
+                     seed: int = 1, dt: Optional[float] = None, progress: Optional[Callable[[float], None]] = None, stimulator: Any = None) -> Recording:
+    """Run a network that :func:`read_circuit` or :func:`complete` described.
+
+    A ``stimulator`` listens while the network runs. It has the names of the groups it reads and
+    drives (``reads``, ``into``), ``begin(dt, steps)``, and ``step(k, heard)``, which gets the mean
+    synaptic current that the first ones receive and answers with the current to inject next.
+    """
     spec = change(spec, params or {})
     duration = float(duration or spec["time"])
     if not (np.isfinite(duration) and 0 < duration <= 600_000):
@@ -641,12 +646,16 @@ def simulate_circuit(spec: Mapping[str, Any], *, params: Optional[Mapping[str, f
     out_t: List[np.ndarray] = []
     out_i: List[np.ndarray] = []
     names = list(cells)
+    if stimulator is not None:
+        stimulator.begin(dt, steps)
+    shock = 0.0
 
     def note(key: str, who: np.ndarray, when: np.ndarray) -> None:
         out_t.append(when)
         out_i.append(who + offset[key])
 
     for k in range(steps):
+        listened = 0.0
         for row, c, n, expected in drips:
             if row["start"] <= clock[k] < (duration if row["stop"] is None else row["stop"]) and expected[k]:
                 slot = k % c.depth
@@ -681,8 +690,13 @@ def simulate_circuit(spec: Mapping[str, Any], *, params: Optional[Mapping[str, f
                         push = push / (1.0 + c.magnesium / 3.57 * np.exp(np.clip(-0.062 * v, -50, 50)))
                     push = push * (c.reversal - v)
                 current = current + push
-                if fields is not None:
+                if fields is not None or stimulator is not None:
                     heard += float(np.abs(push).mean())
+            if stimulator is not None:
+                if key in stimulator.reads:
+                    listened += heard
+                if shock and key in stimulator.into:
+                    current = current + shock
             if fields is not None and k % every == 0:
                 fields[at, k // every] = heard
             for shape, part in pushes[key]:
@@ -709,6 +723,8 @@ def simulate_circuit(spec: Mapping[str, Any], *, params: Optional[Mapping[str, f
                 note(key, fired, when)
                 for q in leaving[key]:
                     _send(q, fired, k, dt)
+        if stimulator is not None:
+            shock = stimulator.step(k, listened)
         if drift is not None and k % slow_every == 0:
             drift[:, k // slow_every] = [q.weight.mean() if q.count else 0.0 for q in learners]
         if progress is not None and k % 200 == 0:

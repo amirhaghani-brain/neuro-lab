@@ -39,7 +39,7 @@ function xyPanel(s,P){const X=rangeOf(P,'x'),Y=rangeOf(P,'y'),lx=v=>v==null||(P.
     if(!best||best.d>.004){near=null;return null}near=best;return[(best.q.labels&&best.q.labels[best.i])||best.q.name||P.title,`${P.x||'x'}: ${num(best.x,4)}`,`${P.y||'y'}: ${num(best.y,4)}`]}})}
 
 // Long names read better beside a bar than under it.
-function lyingBars(s,P){const n=P.labels.length,V=P.values[0],lo=Math.min(0,...V.map(v=>v??0)),hi=Math.max(0,...V.map(v=>v??0))*1.02||1,left=Math.min(230,18+7*Math.max(...P.labels.map(t=>t.length)));
+function lyingBars(s,P){const n=P.labels.length,V=P.values[0],lo=Math.min(0,...V.map(v=>v??0)),hi=Math.max(0,...V.map(v=>v??0))*1.02||1,left=Math.min(240,28+7*Math.max(...P.labels.map(t=>t.length)));
   plot(s,n*22+30,(g,b)=>{const h=b.h/n,x=v=>b.x+(v-lo)/(hi-lo)*b.w;g.textBaseline='middle';V.forEach((v,i)=>{const y=b.y+i*h;g.textAlign='right';g.fillStyle=C.soft;g.fillText(P.labels[i],b.x-10,y+h/2);if(v==null)return;g.fillStyle=C.a;g.beginPath();g.roundRect(Math.min(x(0),x(v)),y+3,Math.abs(x(v)-x(0))||1,h-6,v>=0?[0,4,4,0]:[4,0,0,4]);g.fill();g.fillStyle=C.ink;g.textAlign='left';g.fillText(num(v),Math.max(x(0),x(v))+7,y+h/2)});
     g.strokeStyle=C.rule;g.beginPath();g.moveTo(Math.round(x(0))+.5,b.y);g.lineTo(Math.round(x(0))+.5,b.y+b.h);g.stroke();g.fillStyle=C.soft;g.textAlign='left';if(P.y)g.fillText(P.y,b.x,b.y+b.h+14)},{pad:[4,64,26,left],tip:(u,v)=>{const i=Math.min(n-1,Math.max(0,Math.floor(v*n)));return V[i]==null?null:[P.labels[i],`${num(V[i])} ${P.y||''}`]}})}
 function barsPanel(s,P){if(P.values.length===1&&!P.errors&&P.line_at==null&&P.labels.length>4&&Math.max(...P.labels.map(t=>t.length))>12)return lyingBars(s,P);
@@ -52,9 +52,24 @@ function barsPanel(s,P){if(P.values.length===1&&!P.errors&&P.line_at==null&&P.la
     if(P.line_at!=null){g.strokeStyle=C.ink;g.setLineDash([5,4]);g.lineWidth=1.3;g.beginPath();g.moveTo(b.x,y(P.line_at));g.lineTo(b.x+b.w,y(P.line_at));g.stroke();g.setLineDash([]);if(P.line_label){g.textAlign='right';g.fillStyle=C.ink;g.fillText(P.line_label,b.x+b.w-2,y(P.line_at)-9)}}},
   {pad:PAD,tip:u=>{const i=Math.min(n-1,Math.max(0,Math.floor(u*n)));return[P.labels[i]+(P.x?` ${P.x}`:''),...V.map((r,k)=>`${P.names[k]?P.names[k]+': ':''}${num(r[i])}${E&&E[k][i]!=null?' ± '+num(E[k][i],2):''}${P.y?' '+P.y:''}`)]}})}
 
+// A head from above: smooth colours, an outline with nose and ears, and a dot for each electrode.
+function headPanel(s,P,shade){const G=P.grid,R=P.rows,K=P.cols,[lo,hi]=P.limits,span=P.xs.at(-1);let near=null;
+  const at=(b,x,y)=>{const m=Math.min(b.w-90,b.h)/2;return[b.x+b.w/2-30+x/span*m,b.y+b.h/2-y/span*m,m/span]};
+  plot(s,w=>Math.min(500,Math.max(300,w*.5)),(g,b)=>{const im=g.createImageData(K,R);for(let r=0;r<R;r++)for(let c=0;c<K;c++){const v=G[(R-1-r)*K+c],o=(r*K+c)*4;if(v==null)continue;const q=shade(v);im.data[o]=q[0];im.data[o+1]=q[1];im.data[o+2]=q[2];im.data[o+3]=255}
+    const o=document.createElement('canvas');o.width=K;o.height=R;o.getContext('2d').putImageData(im,0,0);const[cx,cy,u]=at(b,0,0),m=u*span*(K/(K-1));
+    g.strokeStyle=C.soft;g.lineWidth=2;for(const q of[-1,1]){g.beginPath();g.ellipse(cx+q*u*1.045,cy,u*.055,u*.17,0,0,7);g.stroke()}g.beginPath();g.moveTo(cx-u*.12,cy-u*.985);g.lineTo(cx,cy-u*1.11);g.lineTo(cx+u*.12,cy-u*.985);g.stroke();
+    g.save();g.beginPath();g.arc(cx,cy,u,0,7);g.clip();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(o,cx-m,cy-m,2*m,2*m);g.restore();
+    g.beginPath();g.arc(cx,cy,u,0,7);g.strokeStyle=C.soft;g.lineWidth=2.2;g.stroke();
+    P.head.forEach(([n,x,y],i)=>{const[X,Y]=at(b,x,y);g.beginPath();g.arc(X,Y,i===near?5:2.6,0,7);g.fillStyle=C.ink;g.fill();g.strokeStyle=C.card;g.lineWidth=1;g.stroke()});
+    if(near!=null){const[n,x,y]=P.head[near],[X,Y]=at(b,x,y);g.fillStyle=C.ink;g.textAlign='center';g.font='600 13px Inter,"Segoe UI",system-ui,sans-serif';g.fillText(n,X,Y-13);g.font='12px Inter,"Segoe UI",system-ui,sans-serif'}
+    const kx=Math.min(b.x+b.w-60,cx+u*1.3),gr=60,kh=b.h*.6,ky=b.y+b.h*.2;for(let i=0;i<gr;i++){const q=shade(lo+(hi-lo)*i/(gr-1));g.fillStyle=`rgb(${q.map(Math.round)})`;g.fillRect(kx,ky+kh-(i+1)*kh/gr,12,kh/gr+1)}
+    g.fillStyle=C.soft;g.textAlign='left';g.textBaseline='middle';g.fillText(num(hi),kx+18,ky+6);g.fillText(num(lo),kx+18,ky+kh-4);if(P.z)g.fillText(P.z,kx,ky-14);headPanel.box=b},
+  {pad:[8,8,8,8],tip:(u,v)=>{const b=headPanel.box;if(!b)return null;let best=null;P.head.forEach(([n,x,y,z],i)=>{const[X,Y]=at(b,x,y),d=Math.hypot(X-(b.x+u*b.w),Y-(b.y+v*b.h));if(!best||d<best.d)best={d,i,n,z}});if(!best||best.d>34){near=null;return null}near=best.i;return[best.n,`${num(best.z)} ${P.z||''}`]}})}
+
 function heatPanel(s,P){const G=P.grid,R=P.rows,K=P.cols,[lo,hi]=P.limits,xe=[P.xs[0],P.xs.at(-1)],ye=[P.ys[0],P.ys.at(-1)],hx=(xe[1]-xe[0])/Math.max(1,K-1)/2||.5,hy=(ye[1]-ye[0])/Math.max(1,R-1)/2||.5;
   const rgb=c=>c.match(/[\d.]+/g).slice(0,3).map(Number),mix=(f,q,t)=>f.map((v,i)=>v+(q[i]-v)*t);
   const kinds=P.classes,hex=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));const shade=v=>{if(kinds)return hex((kinds[Math.round(v)]||kinds[0])[1]);const t=Math.max(0,Math.min(1,(v-lo)/(hi-lo||1)));if(P.diverging)return t<.5?mix(rgb(C.card),rgb(C.b),1-t*2):mix(rgb(C.card),rgb(C.a),t*2-1);const dark=matchMedia('(prefers-color-scheme: dark)').matches;const S=dark?[[16,26,46],[14,120,130],[200,250,240]]:[[240,247,249],[45,170,165],[6,52,66]];return t<.5?mix(S[0],S[1],t*2):mix(S[1],S[2],t*2-1)};
+  if(P.head)return headPanel(s,P,shade);
   const names=P.y_names,left=names?Math.min(170,16+7*Math.max(...names.map(n=>n.length))):64;
   plot(s,w=>names?Math.max(220,Math.min(900,R*(R>50?9:16)+72)):Math.max(300,Math.min(460,w*.42)),(g,b)=>{const im=g.createImageData(K,R);for(let r=0;r<R;r++)for(let c=0;c<K;c++){const v=G[(R-1-r)*K+c],o=(r*K+c)*4;if(v==null){im.data[o+3]=0;continue}const q=shade(v);im.data[o]=q[0];im.data[o+1]=q[1];im.data[o+2]=q[2];im.data[o+3]=255}
     const o=document.createElement('canvas');o.width=K;o.height=R;o.getContext('2d').putImageData(im,0,0);g.imageSmoothingEnabled=false;g.drawImage(o,b.x,b.y,b.w,b.h);

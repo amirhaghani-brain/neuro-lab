@@ -160,7 +160,7 @@ def show_recording(console: Console, rec: Recording, *, title: str = "", numbers
     width = min(console.width, 120)
     numbers = numbers or measure(rec)
     note = f"{time_text(rec.duration)}" if rec.meta.get("kind") != "analysis" else ""
-    if rec.units > 1:
+    if rec.units > 1 and note:
         note += f", {rec.units:,} neurons"
     parts: List[RenderableType] = [Text(), heading(title or rec.name, note), Text()]
     if rec.meta.get("kind") == "analysis":  # an answer first, then the charts it rests on

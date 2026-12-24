@@ -1,0 +1,49 @@
+# Two deep groups that chase each other: one excites, the other silences, and every message takes a few ms.
+
+name = "Beta rhythm"
+about = "An exciting and an inhibiting group joined by slow lines swing at about 24 Hz, like the subthalamic nucleus and the pallidum in Parkinson's disease."
+reference = "Mechanism: Kumar et al. 2011, Frontiers in Computational Neuroscience 5:22. The numbers here are chosen for a small network, not measured."
+time = 1500
+
+[groups.STN]
+neuron = "lif"
+count = 200
+params = { I = 0, tau_m = 10, t_ref = 2 }
+noise = 0
+
+[groups.GPe]
+neuron = "lif"
+count = 200
+params = { I = 0, tau_m = 10, t_ref = 2 }
+
+[synapses.excite]
+from = "STN"
+to = "GPe"
+kind = "current"
+decay = 5
+chance = 0.2
+weight = 14
+delay = 4.5
+
+[synapses.inhibit]
+from = "GPe"
+to = "STN"
+kind = "current"
+decay = 6
+chance = 0.2
+weight = -14
+delay = 4.5
+
+[background.cortex]
+to = "STN"
+kind = "current"
+decay = 5
+rate = 2000
+weight = 22
+
+[background.striatum]
+to = "GPe"
+kind = "current"
+decay = 5
+rate = 2000
+weight = 14

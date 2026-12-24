@@ -16,6 +16,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from .edf import read_edf
+from .nwb import is_first_version, read_first_version
+from .opendata import name_events
 from .recording import Recording, Trace
 
 TEXT = {".csv", ".tsv", ".txt", ".dat", ".asc"}
@@ -58,6 +60,7 @@ def open_recording(
     rate: Optional[float] = None,
     threshold: Optional[float] = None,
     variable: str = "",
+    sweep: str = "",
 ) -> Recording:
     """Read spike times or a voltage recording.
 
@@ -66,6 +69,7 @@ def open_recording(
     ``rate``       samples per second, for signals saved without a time column
     ``threshold``  spike threshold in mV, instead of the automatic one
     ``variable``   which column or array to use, when there are several
+    ``sweep``      which sweep to read from a file with several: a number, or ``all``. Default: the first
     """
     path = Path(path).expanduser()
     if not path.is_file():
@@ -95,8 +99,16 @@ def open_recording(
             rec = read_edf(path)
         except ValueError as error:
             raise CannotRead(str(error)) from None
+        name_events(rec, path)
+    elif suffix == ".nwb" and is_first_version(path) in (True, None):
+        if is_first_version(path) is None:
+            raise CannotRead("Reading NWB files needs the h5py library: pip install h5py")
+        try:
+            rec = read_first_version(path, sweep)
+        except (ValueError, KeyError, OSError) as error:
+            raise CannotRead(str(error)) from None
     else:
-        rec = _from_neo(path)
+        rec = _from_neo(path, sweep)
     rec.name = path.stem
     rec.meta.setdefault("kind", "file")
     rec.meta["source"] = path.name
@@ -377,7 +389,7 @@ def _signals(volts: List[Tuple[str, np.ndarray]], amps: List[Tuple[str, np.ndarr
     return Recording("signal", size * step, traces=traces, meta={"kind": "file", "notes": notes})
 
 
-def _from_neo(path: Path) -> Recording:
+def _from_neo(path: Path, sweep: str = "") -> Recording:
     label = LAB_FORMATS.get(path.suffix.lower())
     try:
         import neo
@@ -391,21 +403,52 @@ def _from_neo(path: Path) -> Recording:
         raise CannotRead(f"Neo needs one more library for this file: {error}") from None
     except Exception as error:  # noqa: BLE001 - every reader fails in its own way
         raise CannotRead(f"Neo could not read {path.name}: {error}") from None
-    rec = Recording.from_neo(block)
-    volts: List[Trace] = []
+    segments = list(getattr(block, "segments", None) or [block])
+    count, notes = len(segments), []
+    if sweep.lower() == "all" and count > 1:
+        rec, notes = _side_by_side([Recording.from_neo(s) for s in segments])
+    else:
+        number = 1
+        if sweep and sweep.lower() != "all":
+            if not sweep.isdigit() or not 1 <= int(sweep) <= count:
+                raise CannotRead(f"There is no sweep {sweep}. {path.name} has {count}, numbered from 1, and 'all' reads them together")
+            number = int(sweep)
+        rec = Recording.from_neo(segments[number - 1])
+        if count > 1:
+            notes = [f"The file has {count} sweeps. This is {'the first one' if number == 1 else f'number {number}'}."]
+    traces: List[Trace] = []
     for t in rec.traces:
         unit = t.unit.lower().replace("µ", "u")
         if unit in VOLT_UNITS:
-            volts.append(Trace("voltage", t.data * VOLT_UNITS[unit], t.dt, "mV", t.labels))
+            traces.append(Trace("voltage", t.data * VOLT_UNITS[unit], t.dt, "mV", t.labels))
         elif unit in AMP_UNITS:
-            volts.append(Trace("current", t.data * AMP_UNITS[unit], t.dt, "pA", t.labels))
+            traces.append(Trace("current", t.data * AMP_UNITS[unit], t.dt, "pA", t.labels))
         else:
-            volts.append(t)
-    rec.traces = volts
-    count = len(getattr(block, "segments", []) or [])
-    rec.meta["kind"] = "file"
-    rec.meta["notes"] = [f"The file has {count} sweeps. This is the first one."] if count > 1 else []
+            traces.append(t)
+    rec.traces = traces
+    rec.meta["kind"], rec.meta["notes"] = "file", notes
     return rec
+
+
+def _side_by_side(sweeps: List[Recording]) -> Tuple[Recording, List[str]]:
+    """Several sweeps as one recording, one row for each. Sweeps with other signals than the first are left out."""
+    def shape(rec: Recording) -> List[Tuple[str, str, float]]:
+        return [(t.name, t.unit, round(t.dt, 9)) for t in rec.traces]
+
+    alike = [k for k, r in enumerate(sweeps) if r.traces and shape(r) == shape(sweeps[0])]
+    if not alike:
+        raise CannotRead("These sweeps hold no signals that can be read together. Read one at a time with --sweep 1")
+    notes = [f"{len(alike)} sweeps are read side by side."]
+    if len(alike) < len(sweeps):
+        notes.append(f"{len(sweeps) - len(alike)} sweeps hold other signals and were left out.")
+    traces = []
+    for j, first in enumerate(sweeps[0].traces):
+        length = min(sweeps[k].traces[j].data.shape[1] for k in alike)
+        if any(sweeps[k].traces[j].data.shape[1] != length for k in alike) and j == 0:
+            notes.append("The sweeps differ in length and were cut to the shortest.")
+        traces.append(Trace(first.name, np.concatenate([sweeps[k].traces[j].data[:1, :length] for k in alike]), first.dt, first.unit, [f"sweep {k + 1}" for k in alike]))
+    length_ms = min(t.data.shape[1] * t.dt for t in traces)
+    return Recording("sweeps", length_ms, np.empty(0), np.empty(0, dtype=int), 0, traces), notes
 
 
 # -- finding spikes in a voltage ----------------------------------------------
@@ -441,6 +484,8 @@ def _detect(v: np.ndarray, dt: float, threshold: Optional[float]) -> Tuple[np.nd
     if top - middle > 30.0:  # recorded from inside the cell: spikes are tens of millivolts tall
         level = min(0.0, middle + 0.6 * (top - middle)) if top > 0 else middle + 0.6 * (top - middle)
         return _upward(v, dt, level, 1.0), f"Spikes are upward crossings of {level:.0f} mV, chosen from the signal."
+    if middle < -30.0:  # still inside a cell, which only stayed quiet
+        return np.empty(0), "There are no spikes where the voltage never rises 30 mV above its usual level."
     # Outside the cell: small, mostly downward spikes in noise (Quian Quiroga et al. 2004).
     smooth = max(3, int(round(10.0 / dt)) | 1)
     if v.size > 3 * smooth:

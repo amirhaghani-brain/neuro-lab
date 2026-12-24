@@ -5,6 +5,7 @@ from __future__ import annotations
 import multiprocessing
 import os
 import threading
+import warnings
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
 from typing import Any, Callable, List, Optional, Sequence
@@ -19,7 +20,8 @@ def run_all(work: Callable[[Any], Any], jobs: Sequence[Any], progress: Optional[
         way = "fork" if "fork" in known and threading.active_count() == 1 else "forkserver" if "forkserver" in known else "spawn"
         try:
             out: List[Any] = [None] * len(jobs)
-            with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context(way)) as pool:
+            with warnings.catch_warnings(), ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context(way)) as pool:
+                warnings.filterwarnings("ignore", message=".*multi-threaded, use of fork.*", category=DeprecationWarning)
                 asked = {pool.submit(work, job): k for k, job in enumerate(jobs)}
                 try:
                     for n, done in enumerate(as_completed(asked), 1):

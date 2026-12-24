@@ -47,6 +47,8 @@ class DataSet:
     cite: str
     home: str
     files: Tuple[File, ...]
+    one: bool = False    # the files are parts of one recording
+    parts: Tuple[Tuple[str, str], ...] = ()  # names for the sweeps inside one file, the first is the default
 
     @property
     def folder(self) -> Path:
@@ -64,6 +66,8 @@ class DataSet:
         return self.folder / (file or self.files[0].name)
 
 
+ALLEN_TERMS = "Allen Institute terms of use: free for research and other non-commercial use, with citation"
+ALLEN_CITE = "Allen Institute for Brain Science (2015), Allen Cell Types Database, celltypes.brain-map.org; Berg et al. 2021, Nature 598:151-158"
 EEG_LICENCE = "Open Data Commons Attribution 1.0: use it freely and name the source"
 EEG_CITE = ("Schalk et al. 2004, IEEE Trans. Biomed. Eng. 51:1034-1043; Goldberger et al. 2000, Circulation 101:e215-e220 (PhysioNet)")
 
@@ -83,19 +87,61 @@ DATASETS: Dict[str, DataSet] = {d.name: d for d in (
                 File("eyes-closed.edf", PHYSIONET + "S001R02.edf", 1_275_936, "31a95e0a880e6c3d89960d9d62c144f24cc4e9f5d7e93c7f864ef61cd49e847e"),
                 File("eyes-open.edf", PHYSIONET + "S001R01.edf", 1_275_936, "4743b736131a7e147c150e8b37711029b6cda5e356c4b3e8261a03cdcaaf8b0c"))),
     DataSet("eeg-hands", "Brain waves while opening and closing a fist",
-            "The same person, told to move the left or the right hand, 45 times in all. The material of a brain-computer interface.",
-            "lab decode", EEG_LICENCE, EEG_CITE, "https://physionet.org/content/eegmmidb/1.0.0/", (
+            "The same person, told to open and close the left or the right hand, 45 times in all.",
+            "lab analyze trigger, lab decode", EEG_LICENCE, EEG_CITE, "https://physionet.org/content/eegmmidb/1.0.0/", (
                 File("hands-1.edf", PHYSIONET + "S001R03.edf", 2_596_896, "3427c8d01bff1380bc9ab9f27a35ece2af5dfadf3e291bbc05eb66e4dadbfe2e"),
                 File("hands-2.edf", PHYSIONET + "S001R07.edf", 2_596_896, "6320a941815eb7a0bc632e32c07c88b6e2281a0e2f177e8f49e2d0a16231145c"),
-                File("hands-3.edf", PHYSIONET + "S001R11.edf", 2_596_896, "d5296b9232b0ad88b7022155cbcde618df44d4b0db046ce3bec54f8f8644207a"))),
+                File("hands-3.edf", PHYSIONET + "S001R11.edf", 2_596_896, "d5296b9232b0ad88b7022155cbcde618df44d4b0db046ce3bec54f8f8644207a")), one=True),
+    DataSet("eeg-imagine", "Brain waves while only thinking of a movement",
+            "The same person, sitting still and imagining to move both hands or both feet, 45 times in all. The material of a brain-computer interface.",
+            "lab decode", EEG_LICENCE, EEG_CITE, "https://physionet.org/content/eegmmidb/1.0.0/", (
+                File("imagine-1.edf", PHYSIONET + "S001R06.edf", 2_596_896, "5369364f2c4e81ca141679d6dd2ba6ece61c7eb53d7fae31241b308876e1b6b3"),
+                File("imagine-2.edf", PHYSIONET + "S001R10.edf", 2_596_896, "20de1c7746c2349d16bda5e9f1b0ac7b7ad1581102a2e30dd2ac422696f62fb1"),
+                File("imagine-3.edf", PHYSIONET + "S001R14.edf", 2_596_896, "2110c48e3106898e3dbca47e39b330637afd3d3b8bc2da3ba1e44f4ac1118137")), one=True),
     DataSet("human-cells", "Living human neurons, measured one by one",
             "Resistance, time constant, resting voltage, threshold and gain of about 400 neurons from the cortex of people who had "
             "brain surgery. The tissue would otherwise have been thrown away.",
             "lab brain zoom, measured = \"human-cells\" in a network file",
-            "Allen Institute terms of use: free for research and other non-commercial use, with citation",
-            "Allen Institute for Brain Science (2015), Allen Cell Types Database, celltypes.brain-map.org; Berg et al. 2021, Nature 598:151-158",
+            ALLEN_TERMS, ALLEN_CITE,
             "https://celltypes.brain-map.org", (File("cells.json", ALLEN, 690_000),)),
+    DataSet("human-neuron", "One living human neuron, recorded in full",
+            "A nerve cell from the frontal lobe of a 25-year-old, kept alive after brain surgery. Steps of current show what it is like. "
+            "The same noisy current, given four times, shows how far it repeats itself.",
+            "lab analyze cell human-neuron, lab fit human-neuron/noise", ALLEN_TERMS, ALLEN_CITE,
+            "https://celltypes.brain-map.org/experiment/electrophysiology/525011903", (
+                File("cell.nwb", "https://api.brain-map.org/api/v2/well_known_file_download/618211597", 34_214_222,
+                     "a9d3425d51e2a921e3bc50e894a146179ef4f5eb69c6eff0e0e322ab0ac3e29e"),),
+            parts=(("steps", "Long Square"), ("noise", "Noise 1"), ("other-noise", "Noise 2"), ("ramp", "Ramp"))),
 )}
+
+
+#: What the marks in these files stand for.
+EVENTS = {"eeg-hands": {"T0": "rest", "T1": "left hand", "T2": "right hand"}, "eeg-imagine": {"T0": "rest", "T1": "both hands", "T2": "both feet"}, "eeg-rest": {"T0": "rest"}}
+
+
+def name_events(rec: Any, path: Path) -> None:
+    """Give the marks of a recording that came with NeuroLab's data readable names."""
+    words = EVENTS.get(path.parent.name, {}) if path.parent.parent == folder() else {}
+    for row in rec.meta.get("events") or []:
+        row[2] = words.get(str(row[2]), row[2])
+
+
+def joined(name: str) -> Any:
+    """All parts of a recording, one after the other."""
+    from .importer import open_recording
+    from .recording import Recording, Trace
+
+    data = need(name)
+    parts = [open_recording(data.path(f.name)) for f in data.files]
+    first, shift, events, rows = parts[0], 0.0, [], []
+    for part in parts:
+        trace = part.traces[0]
+        rows.append(trace.data)
+        events += [[float(a) + shift, b, c] for a, b, c in part.meta.get("events") or []]
+        shift += trace.data.shape[1] * trace.dt
+    trace = Trace(first.traces[0].name, np.concatenate(rows, axis=1), first.traces[0].dt, first.traces[0].unit, first.traces[0].labels)
+    meta = {**first.meta, "events": events, "source": data.name, "notes": [f"{len(parts)} recordings, one after the other."]}
+    return Recording(data.name, shift, np.empty(0), np.empty(0, dtype=int), 0, [trace], meta=meta)
 
 
 def folder() -> Path:

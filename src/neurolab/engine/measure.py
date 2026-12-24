@@ -276,8 +276,11 @@ def describe(rec: Recording, numbers: Optional[Dict[str, Any]] = None) -> List[s
         return lines + list(rec.meta.get("extra_sentences") or [])
     if "sweep" in m:
         return _describe_sweep(m["sweep"])
-    lines = []
-    for row in m.get("neurons", [])[:12]:
+    lines, rows = [], m.get("neurons", [])
+    if len(rows) > 6 and (mute := sum(row["spikes"] == 0 for row in rows)) > 1:  # one line for all the quiet ones
+        lines.append(f"{'None' if mute == len(rows) else mute} of the {len(rows)} {'ever fires' if mute == len(rows) else 'stay silent'}.")
+        rows = [row for row in rows if row["spikes"]]
+    for row in rows[:12]:
         who = row["label"][:1].upper() + row["label"][1:] if len(m["neurons"]) > 1 else "The neuron"
         text = f"{who} {PATTERN_WORDS[row['pattern']]}"
         if row["spikes"] > 1:

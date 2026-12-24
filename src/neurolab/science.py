@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import webbrowser
 from contextlib import contextmanager
@@ -55,6 +56,13 @@ def explained() -> Iterator[None]:
 @contextmanager
 def progress(text: str) -> Iterator[Callable[..., None]]:
     """A progress bar on stderr, only when a person is watching."""
+    if os.environ.get("NEUROLAB_PROGRESS"):  # the dashboard reads this and draws its own line
+        def report(done: float, *_: Any) -> None:
+            print(f"\x1e{done:.3f} {text}", file=sys.stderr, flush=True)
+
+        report(0.0)
+        yield report
+        return
     if not sys.stderr.isatty():
         yield lambda *_: None
         return
@@ -110,6 +118,8 @@ def find_result(ctx: click.Context, text: str) -> Any:
         asked = ctx.obj["workspace"] / text
         if asked.is_file():
             path = asked
+        elif (shared := shared_data(text)) is not None:
+            return shared
         elif path.suffix and not text.isdigit() and "/" in text:
             raise click.ClickException(f"There is no file at {text}")
         else:
@@ -117,13 +127,60 @@ def find_result(ctx: click.Context, text: str) -> Any:
     return path if path.is_file() else find_run(results_folder(ctx), str(path))
 
 
+def shared_data(text: str) -> Optional[Path]:
+    """The recording that an open data set holds: ``eeg-rest`` or ``eeg-rest/eyes-open``. Nothing if TEXT is no data set."""
+    from .engine import opendata
+
+    name, _, file = text.strip("/").partition("/")
+    if name.lower() not in opendata.DATASETS:
+        return None
+    try:
+        data = opendata.need(name)
+    except LookupError as error:
+        raise click.ClickException(str(error)) from None
+    if data.parts:
+        return data.path()
+    files = [f.name for f in data.files if f.name.endswith(".edf")]
+    if not files:
+        raise click.ClickException(f"'{name}' holds no recording. It is used by: {data.use}")
+    picked = [f for f in files if f.startswith(file)] if file else files[:1]
+    if not picked:
+        raise click.ClickException(f"'{name}' has no part called '{file}'. It has: {', '.join(f'{name}/{Path(f).stem}' for f in files)}")
+    return data.path(picked[0])
+
+
+def shared_sweep(text: str, sweep: str) -> str:
+    """The sweeps that a part such as ``human-neuron/noise`` stands for, unless --sweep says otherwise."""
+    from .engine import opendata
+
+    name, _, part = text.strip("/").partition("/")
+    data = opendata.DATASETS.get(name.lower())
+    if data is None or not data.parts or sweep or Path(text).is_file():
+        return sweep
+    parts = dict(data.parts)
+    if part and part not in parts:
+        raise click.ClickException(f"'{name}' has no part called '{part}'. It has: {', '.join(f'{name}/{p}' for p in parts)}")
+    return parts[part] if part else data.parts[0][1]
+
+
 def load_result(ctx: click.Context, text: str, **reading: Any) -> Any:
     """The recording inside a saved run or a file."""
+    from .engine import opendata
     from .engine.importer import open_recording
+    from .engine.practice import is_practice, practice
 
+    if is_practice(text):
+        return practice(text)
     found = find_result(ctx, text)
+    whole = opendata.DATASETS.get(text.strip().lower())
+    if whole is not None and whole.one and isinstance(found, Path) and found.parent == whole.folder:
+        return opendata.joined(whole.name)
     if isinstance(found, Path):
-        return open_recording(found, **reading)
+        reading["sweep"] = shared_sweep(text, reading.get("sweep") or "")
+        rec = open_recording(found, **reading)
+        if found.parent.parent == opendata.folder():
+            rec.name = text
+        return rec
     rec = found.load()
     rec.name = found.title
     return rec
@@ -256,6 +313,7 @@ READING = [
     click.option("--rate", type=click.FloatRange(min=0, min_open=True), help="Samples per second, if the file has no time."),
     click.option("--threshold", type=float, help="Spike threshold in mV, instead of the automatic one."),
     click.option("--var", "variable", default="", help="Which column or variable to read."),
+    click.option("--sweep", default="", metavar="N|all", help="Which sweep to read, when the file has several."),
 ]
 
 
@@ -272,13 +330,15 @@ def reading_options(command: Callable) -> Callable:
 @click.option("--report", is_flag=True, help="Save it and open the interactive report in the browser.")
 @click.option("--json", "as_json", is_flag=True, help="Print the measurements as JSON.")
 @click.pass_context
-def open_cmd(ctx, file, kind, time_unit, rate, threshold, variable, save, report, as_json):
+def open_cmd(ctx, file, kind, time_unit, rate, threshold, variable, sweep, save, report, as_json):
     """Open a recording and see what is in it.
 
     \b
     lab open cell1.abf
     lab open spikes.csv --time-unit s
     lab open voltage.npy --rate 20000
+    lab open cell1.abf --sweep all
+    lab open eeg-rest                 an open data set (lab data)
 
     Reads CSV and text tables, NumPy, MATLAB, and every format Neo knows (ABF,
     NWB, Spike2, Blackrock, Plexon and more). It says what it had to guess.
@@ -289,11 +349,16 @@ def open_cmd(ctx, file, kind, time_unit, rate, threshold, variable, save, report
 
     console = screen()
     with explained():
-        path = file if file.expanduser().is_file() else locate(ctx, file)
         from .engine.importer import open_recording
+        from .engine.practice import is_practice, practice
 
+        ours = is_practice(file) and not file.expanduser().is_file()
+        path = file if ours or file.expanduser().is_file() else shared_data(str(file)) or locate(ctx, file)
         with progress(f"Reading {path.name}"):
-            rec = open_recording(path, kind=kind, time_unit=time_unit or "", rate=rate, threshold=threshold, variable=variable)
+            rec = practice(str(file)) if ours else open_recording(path, kind=kind, time_unit=time_unit or "", rate=rate, threshold=threshold, variable=variable,
+                                 sweep=shared_sweep(str(file), sweep))
+            if not ours and shared_data(str(file)) == path:
+                rec.name = str(file)
         numbers, checks = measure(rec), check_data(rec)
         if as_json:
             print_json({"file": path.name, "numbers": numbers, "checks": as_rows(checks), "notes": rec.meta.get("notes")})
@@ -346,7 +411,7 @@ def locate(ctx: click.Context, file: Path) -> Path:
 @click.option("--report", is_flag=True, help="Open the interactive report in the browser.")
 @click.option("--json", "as_json", is_flag=True, help="Print the fit as JSON.")
 @click.pass_context
-def fit(ctx, recording, model, neuron, effort, seed, kind, time_unit, rate, threshold, variable, save, report, as_json):
+def fit(ctx, recording, model, neuron, effort, seed, kind, time_unit, rate, threshold, variable, sweep, save, report, as_json):
     """Find the model neuron that behaves like a recorded one.
 
     \b
@@ -365,7 +430,7 @@ def fit(ctx, recording, model, neuron, effort, seed, kind, time_unit, rate, thre
     console = screen()
     with explained():
         rec = load_result(ctx, recording, kind=kind, time_unit=time_unit or "", rate=rate, threshold=threshold,
-                          variable=variable)
+                          variable=variable, sweep=sweep)
         name = Path(recording).name if Path(recording).suffix else rec.name
         with progress(f"Fitting {model} to {name}") as tick:
             fitted = fit_model(rec, model, unit=neuron, seed=seed, effort=effort, progress=tick)
@@ -403,7 +468,7 @@ def fit(ctx, recording, model, neuron, effort, seed, kind, time_unit, rate, thre
 @reading_options
 @click.option("--json", "as_json", is_flag=True, help="Print the checks as JSON.")
 @click.pass_context
-def check(ctx, result, kind, time_unit, rate, threshold, variable, as_json):
+def check(ctx, result, kind, time_unit, rate, threshold, variable, sweep, as_json):
     """Find out whether a result can be trusted.
 
     \b
@@ -423,7 +488,7 @@ def check(ctx, result, kind, time_unit, rate, threshold, variable, as_json):
     with explained():
         if result:
             rec = load_result(ctx, result, kind=kind, time_unit=time_unit or "", rate=rate, threshold=threshold,
-                              variable=variable)
+                              variable=variable, sweep=sweep)
             with progress(f"Checking {rec.name}") as tick:
                 found = actions.checks_for(rec, tick)
             title, run = rec.name, find_result(ctx, result)
@@ -587,7 +652,7 @@ def repeat(ctx, run, params, seed, duration, dt, save):
 @reading_options
 @click.option("--json", "as_json", is_flag=True)
 @click.pass_context
-def compare(ctx, first, second, kind, time_unit, rate, threshold, variable, as_json):
+def compare(ctx, first, second, kind, time_unit, rate, threshold, variable, sweep, as_json):
     """Put two results side by side: runs, recordings, or one of each.
 
     \b
@@ -602,7 +667,7 @@ def compare(ctx, first, second, kind, time_unit, rate, threshold, variable, as_j
 
     console = screen()
     with explained():
-        options = dict(kind=kind, time_unit=time_unit or "", rate=rate, threshold=threshold, variable=variable)
+        options = dict(kind=kind, time_unit=time_unit or "", rate=rate, threshold=threshold, variable=variable, sweep=sweep)
         a, b = (the_model(load_result(ctx, text, **options)) for text in (first, second))
         rows = compare_runs(a, b)
         if as_json:
@@ -626,7 +691,7 @@ def compare(ctx, first, second, kind, time_unit, rate, threshold, variable, as_j
 @click.option("--force", is_flag=True, help="Replace the file if it exists.")
 @reading_options
 @click.pass_context
-def export(ctx, result, output, signals, force, kind, time_unit, rate, threshold, variable):
+def export(ctx, result, output, signals, force, kind, time_unit, rate, threshold, variable, sweep):
     """Take a result elsewhere: a table, a figure for a paper, or a Brian 2 script.
 
     \b
@@ -645,7 +710,7 @@ def export(ctx, result, output, signals, force, kind, time_unit, rate, threshold
         if ending not in (".csv", ".py", ".npz", ".svg"):
             raise ValueError("The new file should end in .csv (a table), .svg (a figure), .py (a Brian 2 script) or .npz (NumPy).")
         rec = load_result(ctx, result, kind=kind, time_unit=time_unit or "", rate=rate, threshold=threshold,
-                          variable=variable)
+                          variable=variable, sweep=sweep)
         if ending == ".py":
             output.write_text(exporter.brian2_script(rec), encoding="utf-8")
             said = "a Brian 2 script. Run it with: lab run " + short(output)

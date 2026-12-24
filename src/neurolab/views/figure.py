@@ -239,7 +239,44 @@ def grid_of(panel: Mapping[str, Any]) -> np.ndarray:
     return _values(panel["grid"]).reshape(panel["rows"], panel["cols"])
 
 
+def _text_head(panel: Mapping[str, Any], height: int) -> List[RenderableType]:
+    """A scalp map in half blocks: each character is two square points."""
+    grid = grid_of(panel)[::-1]
+    low, high = panel["limits"]
+    side = 2 * (height + 4)
+    picks = np.linspace(0, grid.shape[0] - 1, side).round().astype(int)
+    small = grid[np.ix_(picks, picks)]
+
+    def color(v: float) -> str:
+        level = (v - low) / (high - low or 1.0)
+        return diverge(level * 2 - 1) if panel.get("diverging") else heat_color(level)
+
+    out = Text(" " * (10 + side // 2 - 2) + "nose\n", style=MUTED, no_wrap=True)
+    for r in range(0, side, 2):
+        out.append(" " * 10)
+        for c in range(side):
+            up, down = small[r, c], small[r + 1, c]
+            if np.isfinite(up) and np.isfinite(down):
+                out.append("▀", style=f"{color(up)} on {color(down)}")
+            elif np.isfinite(up):
+                out.append("▀", style=color(up))
+            else:
+                out.append("▄" if np.isfinite(down) else " ", style=color(down) if np.isfinite(down) else "")
+        if r // 2 < 4:
+            best = sorted(panel["head"], key=lambda q: -abs(q[3]))
+            if r // 2 < len(best):
+                out.append(f"     {best[r // 2][0]:<4} {best[r // 2][3]:.3g} {panel.get('z', '')}", style=MUTED)
+        out.append("\n")
+    out.append(" " * 10)
+    for k in range(18):
+        out.append("█", style=color(low + (high - low) * k / 17))
+    out.append(f"  {low:.3g} to {high:.3g} {panel.get('z', '')}", style=MUTED)
+    return [out]
+
+
 def _text_heat(panel: Mapping[str, Any], width: int, height: int) -> List[RenderableType]:
+    if panel.get("head"):
+        return _text_head(panel, height)
     grid = grid_of(panel)[::-1]  # row 0 goes to the bottom
     rows, cols = grid.shape
     low, high = panel["limits"]
@@ -551,7 +588,40 @@ def paper_heat(level: float, diverging: bool) -> str:
     return "#" + "".join(f"{round(x + (y - x) * part):02x}" for x, y in zip(a, b))
 
 
+def _svg_head(p: Mapping[str, Any], width: float, height: float) -> List[str]:
+    grid, (low, high) = grid_of(p), p["limits"]
+    rows, cols = grid.shape
+    span = p["xs"][-1]
+    m = min((width - 80) / 2, (height - 40) / 2)
+    cx, cy, u = 10 + m, 24 + m, m / span
+    step = 2 * m / (cols - 1)
+    out = [f'<clipPath id="head"><circle cx="{cx:.1f}" cy="{cy:.1f}" r="{u:.1f}"/></clipPath><g clip-path="url(#head)">']
+    for r in range(rows):
+        for c in range(cols):
+            if math.isfinite(grid[r, c]):
+                level = (grid[r, c] - low) / (high - low or 1)
+                out.append(f'<rect x="{cx - m + (c - 0.5) * step:.2f}" y="{cy + m - (r + 0.5) * step:.2f}" width="{step + 0.2:.2f}" height="{step + 0.2:.2f}" '
+                           f'fill="{paper_heat(level, bool(p.get("diverging")))}"/>')
+    out.append(f'</g><g fill="none" stroke="#1a2230" stroke-width="1"><circle cx="{cx:.1f}" cy="{cy:.1f}" r="{u:.1f}"/>'
+               f'<path d="M{cx - u * .12:.1f} {cy - u * .985:.1f}L{cx:.1f} {cy - u * 1.1:.1f}L{cx + u * .12:.1f} {cy - u * .985:.1f}"/>'
+               f'<ellipse cx="{cx - u * 1.05:.1f}" cy="{cy:.1f}" rx="{u * .05:.1f}" ry="{u * .16:.1f}"/><ellipse cx="{cx + u * 1.05:.1f}" cy="{cy:.1f}" rx="{u * .05:.1f}" ry="{u * .16:.1f}"/></g>')
+    top = sorted(p["head"], key=lambda q: -abs(q[3]))[:3]
+    for q in p["head"]:
+        x, y = cx + q[1] * u, cy - q[2] * u
+        out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="1.1" fill="#1a2230"/>')
+        if q in top:
+            out.append(f'<text x="{x:.1f}" y="{y - 3:.1f}" text-anchor="middle" font-size="6.5">{escape(str(q[0]))}</text>')
+    kx, kh = cx + m + 12, m * 1.2
+    for k in range(40):
+        out.append(f'<rect x="{kx:.1f}" y="{cy + kh / 2 - (k + 1) * kh / 40:.2f}" width="8" height="{kh / 40 + 0.2:.2f}" fill="{paper_heat(k / 39, bool(p.get("diverging")))}"/>')
+    out.append(f'<text x="{kx + 11:.1f}" y="{cy - kh / 2 + 6:.1f}">{high:.3g}</text><text x="{kx + 11:.1f}" y="{cy + kh / 2:.1f}">{low:.3g}</text>'
+               f'<text x="{kx:.1f}" y="{cy - kh / 2 - 6:.1f}">{escape(str(p.get("z", "")))}</text>')
+    return out
+
+
 def _svg_heat(p: Mapping[str, Any], width: float, height: float) -> List[str]:
+    if p.get("head"):
+        return _svg_head(p, width, height)
     kinds = p.get("classes")
     box = _svg_box(width, height, 12 if kinds else 70)
     bx, by, bw, bh = box

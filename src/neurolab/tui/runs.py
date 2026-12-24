@@ -97,8 +97,10 @@ class RunsPane(Horizontal):
 
     def described(self, run: Run, width: int) -> Group:
         rec = run.load()
-        parts: List[Any] = [heading(run.title, time_text(rec.duration)), Text(), *picture(rec, width, 8), Text(),
-                            sentences(run.info.get("summary") or [])]
+        words, drawn = sentences(run.info.get("summary") or []), picture(rec, width, 8)
+        # An analysis is an answer, so that comes first. A simulation is something to look at.
+        parts: List[Any] = [heading(run.title), Text(), words, Text(), *drawn] if rec.meta.get("kind") == "analysis" else [
+            heading(run.title, time_text(rec.duration)), Text(), *drawn, Text(), words]
         if run.info.get("checks"):
             parts += [Text(), checks_text(run.info["checks"])]
         return Group(*parts, Text(), soft(str(run.info.get("command") or "")))

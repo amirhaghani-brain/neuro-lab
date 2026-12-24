@@ -41,7 +41,8 @@ console = Console(highlight=False)
 
 TEAL, INDIGO, SOFT = "#0ea5a0", "#7c7ff2", "grey58"
 TOOL_KEYS = {str(k): tool_id for k, tool_id in enumerate(TOOLS, 1)}
-SCIENCE = ("sim", "open", "fit", "check", "results", "show", "repeat", "compare", "export", "models", "brain")
+SCIENCE = ("sim", "open", "fit", "check", "results", "show", "repeat", "compare", "export", "models", "brain", "analyze",
+           "phase", "bifurcation", "map", "sensitivity", "stim", "sort", "decode", "data", "docs", "example")
 
 
 def is_interactive_terminal() -> bool:
@@ -146,7 +147,9 @@ def print_help() -> None:
             ("sim MODEL [PRESET]", "simulate a neuron, a network or a brain"), ("open FILE", "look inside a recording"),
             ("fit FILE", "fit a model neuron to a recording"), ("check [RUN or FILE]", "can it be trusted?"),
             ("results, show, repeat, compare", "work with saved runs"), ("export RUN FILE", "to CSV, or to Brian 2"),
-            ("models [NAME]", "models, presets and parameters"), ("brain", "the living 3D brain"),
+            ("models [NAME]", "models, presets and parameters"), ("brain [build, zoom]", "the living 3D brain, or one built from measurements"),
+            ("phase, bifurcation, map, sensitivity", "understand a model"), ("analyze cell, pairs, rhythm...", "look deeper into a recording"),
+            ("stim, sort, decode", "neuroengineering"), ("data", "open measurements of real brains"), ("docs", "the documentation, in your browser"),
         ]),
         ("Workspace", [
             ("1 to 6", "open a framework: " + ", ".join(t.name for t in TOOLS.values())),

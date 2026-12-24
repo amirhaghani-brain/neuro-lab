@@ -3,11 +3,19 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import Any, Dict, List, Optional
 
 import click
 
 from .science import FILE, TIME, explained, keep, print_json, progress, results_folder, screen, short, show_page
+
+
+def findings(rec: Any) -> Dict[str, Any]:
+    """An analysis for another program: the answer in words, the numbers behind it, and every table."""
+    meta = rec.meta
+    return {"name": rec.name, "summary": meta["summary"], "key": {k: {"value": v, "unit": u} for k, v, u in meta["key"]}, "notes": meta["notes"],
+            "tables": {p["title"]: [dict(zip(p["columns"], row)) for row in p["rows"]] for p in meta["panels"] if p["type"] == "table"},
+            "data": meta["data"], "reference": meta["reference"], "command": meta["command"]}
 
 
 def _present(ctx: click.Context, console: Any, rec: Any, *, title: str = "", report: bool = False, as_json: bool = False, save: bool = True) -> Any:
@@ -16,7 +24,7 @@ def _present(ctx: click.Context, console: Any, rec: Any, *, title: str = "", rep
     from .views.present import show_recording
 
     if as_json:
-        print_json(measure(rec))
+        print_json(findings(rec) if rec.meta.get("kind") == "analysis" else measure(rec))
     else:
         show_recording(console, rec)
     return keep(ctx, console, rec, title=title or rec.name, report=report, quiet=as_json) if save else None
@@ -237,6 +245,7 @@ def data(ctx):
     from rich.text import Text
 
     from .engine import opendata
+    from .engine.practice import PRACTICE
     from .views.present import heading, table
 
     console = screen()
@@ -247,6 +256,9 @@ def data(ctx):
         here = Text("here", style="#0ea5a0") if d.here else Text("not yet", style="grey58")
         rows.append([Text(d.name, style="bold"), Text(d.title).append(f"\n{d.use}", style="#0ea5a0"), opendata.size_text(d.size), here])
     console.print(table(["", "", "size", ""], rows, (2,)))
+    console.print()
+    console.print(heading("Practice recordings", "made by NeuroLab, so the true answer is known"))
+    console.print(table(["", ""], [[Text(f"practice/{n}", style="bold"), Text(title).append(f"\n{use}", style="#0ea5a0")] for n, (title, use, _) in PRACTICE.items()]))
     console.print(f"\nlab data about hcp   source and licence      lab data get hcp   fetch it\nKept in {short(opendata.folder())}", style="grey58", markup=False)
 
 

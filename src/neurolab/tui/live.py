@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections import deque
-from typing import Any, Deque, List, Tuple
+from pathlib import Path
+from typing import Any, Deque, List, Optional, Tuple
 
 import numpy as np
 from rich.text import Text
@@ -16,7 +17,8 @@ from textual.widget import Widget
 from textual.widgets import Static
 
 from ..actions import Request, command_line
-from ..engine.cells import MODELS, Param
+from ..engine import library
+from ..engine.cells import Param
 from ..engine.measure import PATTERN_WORDS, measure_train
 from ..engine.simulate import LiveCell, Stimulus
 from ..views.term import ACCENT, FAINT, HOT, MUTED, SECOND, Canvas, draw_lines, frame, soft
@@ -107,8 +109,9 @@ class LivePane(Horizontal, can_focus=True):
             super().__init__()
             self.ask = ask
 
-    def __init__(self, **kwargs: Any) -> None:
+    def __init__(self, workspace: Optional[Path] = None, **kwargs: Any) -> None:
         super().__init__(**kwargs)
+        self.workspace = workspace
         self.cell = LiveCell("izhikevich", "chattering")
         self.points: Deque[float] = deque(maxlen=int(self.span / SAMPLE))
         self.spikes: Deque[float] = deque(maxlen=2000)
@@ -116,6 +119,7 @@ class LivePane(Horizontal, can_focus=True):
         self.orbit: Deque[Tuple[float, float]] = deque(maxlen=700)
         self.chosen = 0
         self.frame = 0
+        self.file = ""  # the path of the model, if it is one of your own
 
     def compose(self) -> ComposeResult:
         with Vertical(id="live-left"):
@@ -138,12 +142,12 @@ class LivePane(Horizontal, can_focus=True):
     @property
     def span(self) -> float:
         """Neuron time across the screen, in ms."""
-        return 200.0 if self.cell.cell.id == "hh" else 600.0
+        return 200.0 if self.cell.cell.dt < 0.05 else 600.0
 
     @property
     def pace(self) -> float:
-        """Neuron time per frame, in ms. Hodgkin-Huxley needs many small steps."""
-        return 4.0 if self.cell.cell.id == "hh" else 10.0
+        """Neuron time per frame, in ms. Models with real channels need many small steps."""
+        return 4.0 if self.cell.cell.dt < 0.05 else 10.0
 
     def step(self) -> None:
         if not self.is_on_screen or self.app.screen is not self.screen or not self.size.width or self.app.left_alone(10):
@@ -256,8 +260,14 @@ class LivePane(Horizontal, can_focus=True):
         cell = self.cell.cell
         base = cell.resolve(self.cell.preset)
         changed = {k: v for k, v in self.cell.values.items() if v != float(base[k])}
-        return Request(cell.id, self.cell.preset, changed, duration=1000.0,
+        return Request(self.name_of(cell.id), self.cell.preset, changed, duration=1000.0,
                        stimulus=Stimulus(noise=self.cell.noise) if self.cell.noise else Stimulus())
+
+    def name_of(self, usual: str) -> str:
+        """What to type to get this model."""
+        if not self.file or self.workspace is None:
+            return usual
+        return Path(self.file).relative_to(self.workspace / "models").with_suffix("").as_posix()
 
     def set_value(self, name: str, value: float) -> None:
         self.cell.turn(name, float(f"{value:.6g}"))
@@ -293,9 +303,19 @@ class LivePane(Horizontal, can_focus=True):
         self.touched.append(self.cell.time)
 
     def action_model(self) -> None:
-        names = list(MODELS)
-        following = names[(names.index(self.cell.cell.id) + 1) % len(names)]
-        self.cell.load(following, MODELS[following].presets[0].name)
+        """The next model: the built-in ones, the library, then your own files."""
+        names = [*library.names(), *[str(p) for p in library.own_files(self.workspace)]]
+        at = next((k for k, n in enumerate(names) if n in (self.cell.cell.id, self.file)), -1)
+        for step in range(1, len(names) + 1):
+            following = names[(at + step) % len(names)]
+            try:
+                cell = library.find_model(following, self.workspace)
+                self.cell.load(cell, cell.presets[0].name if cell.presets else "")
+            except (ValueError, KeyError, OSError) as error:
+                self.app.say(f"{Path(following).name}: {error.args[0] if error.args else error}", True)
+                continue
+            self.file = following if following.endswith(".toml") else ""
+            break
         self.chosen = 0
         self.fill()
 

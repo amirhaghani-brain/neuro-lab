@@ -22,6 +22,7 @@ from ..core.workspace import TOOLS, resolve_workspace_root
 from ..engine.runs import Run, save_run
 from ..views.term import ACCENT, soft
 from .background import aside, keep_going, tell
+from .bench import BenchPane
 from .check import CheckPane
 from .files import FilesPane
 from .home import HomePane
@@ -41,13 +42,14 @@ LIGHT = Theme(name="neurolab-light", primary="#0d9488", secondary="#4f46e5", acc
                          "block-cursor-foreground": "#16202e", "block-cursor-text-style": "none",
                          "block-cursor-blurred-background": "#e3ecf3", "block-cursor-blurred-foreground": "#16202e"})
 
-TABS = (("home", "h", "Home"), ("live", "l", "Live neuron"), ("runs", "r", "Runs"), ("files", "f", "Files"), ("check", "c", "Check"))
+TABS = (("home", "h", "Home"), ("live", "l", "Live neuron"), ("bench", "w", "Workbench"), ("runs", "r", "Runs"), ("files", "f", "Files"), ("check", "c", "Check"))
 
 KEYS = (
-    ("Anywhere", (("h l r f c", "go to a page"), ("b", "the 3D brain, in your browser"), ("1 to 6", "a framework's files"),
+    ("Anywhere", (("h l w r f c", "go to a page"), ("b", "the 3D brain, in your browser"), ("1 to 6", "a framework's files"),
                   ("ctrl+p", "type what you want, such as chattering"), ("q", "leave"))),
     ("Live neuron", (("space", "touch it"), ("up down", "choose a knob"), ("left right", "turn it, with shift for bigger steps"),
                      ("m  p  n", "next model, next preset, noise on or off"), ("s", "keep it as a run"), ("x", "start again"))),
+    ("Workbench", (("enter", "run the command"), ("e", "change it"), ("n", "the next example"), ("g", "get the open data it needs"), ("escape", "stop it"))),
     ("Runs", (("enter", "open the interactive report"), ("m", "compare with another run"), ("a", "repeat: is it still the same?"),
               ("t", "can I trust it?"), ("x", "write it as a Brian 2 script"))),
     ("Files", (("enter", "run a script, or open a recording"), ("e", "edit"), ("n", "new file from a working example"),
@@ -108,8 +110,7 @@ class NeuroLabApp(App[None]):
             for page, key, title in TABS:
                 at = title.lower().index(key)
                 with TabPane(f"{title[:at]}[u]{title[at]}[/u]{title[at + 1:]}", id=page):
-                    yield {"home": HomePane, "runs": RunsPane, "files": FilesPane}[page](self.workspace) \
-                        if page in ("home", "runs", "files") else {"live": LivePane, "check": CheckPane}[page]()
+                    yield CheckPane() if page == "check" else {"home": HomePane, "live": LivePane, "bench": BenchPane, "runs": RunsPane, "files": FilesPane}[page](self.workspace)
         yield Footer(show_command_palette=False)
 
     def on_mount(self) -> None:
@@ -182,6 +183,9 @@ class NeuroLabApp(App[None]):
         self.action_page("runs")
         if report:
             self.show_file(run.report)
+
+    def on_bench_pane_finished(self) -> None:
+        self.query_one(RunsPane).fill()
 
     def on_live_pane_keep(self, event: LivePane.Keep) -> None:
         self.simulate(event.ask)
