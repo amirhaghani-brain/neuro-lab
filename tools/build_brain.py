@@ -5,7 +5,7 @@ It is here so anyone can check where every shape and label came from.
 
 Sources, both free to reuse and redistribute:
 
-* ICBM 152 nonlinear symmetric 2009c average brain. Copyright (C) 1993-2009
+* ICBM 152 nonlinear symmetric 2009c average brain. Copyright (C) 1993-2004
   Louis Collins, McConnell Brain Imaging Centre, Montreal Neurological
   Institute, McGill University. Permission to use, copy, modify and distribute
   for any purpose without fee, provided the notice is kept.

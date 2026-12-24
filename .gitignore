@@ -54,3 +54,7 @@ htmlcov/
 *.swp
 *.swo
 *~
+
+# Your own runs
+/results/
+/data/example-cell.csv
