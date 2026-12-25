@@ -2,7 +2,7 @@
  "flow": 1,
  "id": "translate",
  "title": "Can neurons pass on a wave?",
- "about": "A signal goes into thirty neurons. They only know one word, the spike. Can one read the wave again from their spikes?\n\nThe last block compares what went in with what came out.\n\nTry this: make the wave faster, 20 or 40 times a second. When do the neurons lose it?",
+ "about": "A signal goes into thirty neurons. They only know one word, the spike. Can one read the wave again from their spikes?\n\nThe block “Compare” sets what went in beside what came out.\n\nTry this: make the wave faster, 20 or 40 times a second. When do the neurons lose it?",
  "time": 1500,
  "seed": 1,
  "blocks": [
@@ -17,7 +17,7 @@
    },
    "at": [
     60,
-    60
+    400
    ]
   },
   {
@@ -28,8 +28,8 @@
     "text": "neuron leaky\n  v' = (rest - v + R*I) / tau\n  rest = -65 mV, R = 10, tau = 20 ms\n  fire when v > -50, then v = rest, pause 2 ms\n\ncell A[30] with rest = -65 ± 2\nrain on A at 400 Hz strength 0.8\n"
    },
    "at": [
-    360,
-    250
+    350,
+    60
    ]
   },
   {
@@ -39,8 +39,8 @@
     "width": 25
    },
    "at": [
-    690,
-    250
+    660,
+    190
    ]
   },
   {
@@ -48,8 +48,8 @@
    "kind": "compare",
    "set": {},
    "at": [
-    1020,
-    60
+    970,
+    390
    ]
   },
   {
@@ -59,8 +59,8 @@
     "way": "under"
    },
    "at": [
-    1020,
-    310
+    970,
+    30
    ],
    "w": 330,
    "h": 170
@@ -108,17 +108,6 @@
    "to": [
     "b4",
     "b"
-   ],
-   "set": {}
-  },
-  {
-   "from": [
-    "b1",
-    "out"
-   ],
-   "to": [
-    "b5",
-    "in"
    ],
    "set": {}
   },

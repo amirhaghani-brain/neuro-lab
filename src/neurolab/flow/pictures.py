@@ -16,7 +16,7 @@ from ..engine import panels as P
 from .blocks import Arrived, Outcome, World, _place, block, choice, number, show_examples
 from .values import Examples, FlowError, stamp
 
-SIDES = (("8", "8 × 8 points"), ("16", "16 × 16 points"), ("32", "32 × 32 points"))
+SIDES = (("8", "8 × 8"), ("16", "16 × 16"), ("32", "32 × 32"))
 MOST_PICTURES = 20_000
 MOST_POINTS = 60_000_000
 

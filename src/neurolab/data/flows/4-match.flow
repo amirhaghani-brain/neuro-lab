@@ -18,7 +18,7 @@
    },
    "at": [
     60,
-    300
+    330
    ]
   },
   {
@@ -29,8 +29,8 @@
     "text": "# Nobody tells the other block these numbers.\ny' = (gain*x - y) / tau\ntau = 35 ms\ngain = 1.7\n"
    },
    "at": [
-    360,
-    60
+    350,
+    130
    ]
   },
   {
@@ -43,8 +43,8 @@
     "tau": 2
    },
    "at": [
-    360,
-    270
+    60,
+    60
    ],
    "small": true
   },
@@ -56,8 +56,8 @@
     "text": "y = real + noise\n"
    },
    "at": [
-    670,
-    90
+    640,
+    60
    ]
   },
   {
@@ -68,20 +68,9 @@
     "text": "# A ? is found by matching what was measured.\ny' = (gain*x - y) / tau\ntau = ? ms\ngain = ?\n"
    },
    "at": [
-    980,
+    930,
     300
    ]
-  },
-  {
-   "id": "b6",
-   "kind": "chart",
-   "set": {},
-   "at": [
-    1290,
-    120
-   ],
-   "w": 380,
-   "h": 150
   }
  ],
  "wires": [
@@ -137,28 +126,6 @@
    "to": [
     "b5",
     "match "
-   ],
-   "set": {}
-  },
-  {
-   "from": [
-    "b4",
-    "y"
-   ],
-   "to": [
-    "b6",
-    "in"
-   ],
-   "set": {}
-  },
-  {
-   "from": [
-    "b5",
-    "y"
-   ],
-   "to": [
-    "b6",
-    "in"
    ],
    "set": {}
   }

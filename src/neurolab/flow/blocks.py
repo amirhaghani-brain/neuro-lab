@@ -19,7 +19,7 @@ from ..engine.recording import Recording
 from . import cells as N
 from . import equation as E
 from . import learn as L
-from .values import Answers, Examples, FlowError, Signal, Spikes, Table, Value, as_recording, of_recording
+from .values import Answers, Examples, FlowError, Signal, Spikes, Table, Value, as_recording, of_recording, short
 
 ANY = ("signal", "spikes", "table", "examples", "answers")
 
@@ -410,7 +410,7 @@ def equation(s: Mapping[str, Any], got: Dict[str, List[Arrived]], world: World) 
         rows.insert(0, P.line("to match", target.times, target.values[0]))
     elif first is not None and len(rows) == 1:
         rows.insert(0, P.line(e.inputs[0], first.times, first.values[0]))
-    return Outcome(outs, say or ", ".join(f"{k} from {np.min(v.values):.3g} to {np.max(v.values):.3g}" for k, v in list(outs.items())[:2]), [P.xy("Result", rows, "ms", unit)], notes)      # type: ignore[union-attr]
+    return Outcome(outs, say or ", ".join(f"{k} from {short(np.min(v.values))} to {short(np.max(v.values))}" for k, v in list(outs.items())[:2]), [P.xy("Result", rows, "ms", unit)], notes)      # type: ignore[union-attr]
 
 
 def _script_ports(s: Mapping[str, Any]) -> Tuple[List[Port], List[Port]]:
@@ -747,7 +747,8 @@ def chart(s: Mapping[str, Any], got: Dict[str, List[Arrived]], world: World) -> 
     panels = [P.xy("Signals" if s["way"] == "over" else r[0]["name"], [{k: q for k, q in line.items() if k != "unit"} for line in r], "ms", r[0]["unit"]) for r in rows.values()]
     if not panels and not shown:
         raise FlowError("There is nothing in this stretch of time.")
-    return Outcome({}, f"{len(things)} thing{'s' if len(things) != 1 else ''}", [*panels, *shown])
+    names = [one.name for one in things]
+    return Outcome({}, names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}" if len(names) < 5 else f"{len(names)} of them", [*panels, *shown])
 
 
 @block("spectrum", "Rhythms", "Look", "How strong every rhythm is", number("low", "From", 1, 0, 100, "Hz", least=0), number("high", "To", 100, 5, 1000, "Hz", least=0.01),

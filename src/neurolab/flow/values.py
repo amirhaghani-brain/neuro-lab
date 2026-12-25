@@ -21,6 +21,12 @@ class FlowError(ValueError):
         self.line = line
 
 
+def short(x: Any) -> str:
+    """A number to read: three digits, and a real minus sign."""
+    x = float(x)
+    return (f"{x:,.0f}" if abs(x) >= 1000 else f"{x:.3g}" if abs(x) >= 0.01 or not x else f"{x:.1g}").replace("-", "−")
+
+
 def _some(names: Sequence[str], most: int = 3) -> str:
     return ", ".join(names[:most]) + (f" and {len(names) - most} more" if len(names) > most else "")
 

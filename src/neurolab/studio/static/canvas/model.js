@@ -7,8 +7,14 @@
   // Which block turns one kind into another.
   NL.BRIDGES = { "spikes>signal": ["rate", "current"], "signal>spikes": ["find"], "table>signal": ["series"], "table>examples": ["examples"], "answers>table": ["decide"] };
 
+  // A canvas from a file. What does not belong to one is left out, and other files are refused.
+  NL.readFlow = text => {
+    let d; try { d = typeof text === "string" ? JSON.parse(text) : text; } catch { throw new Error("This file is not a canvas."); } if (!d || typeof d !== "object" || !Array.isArray(d.blocks) || d.blocks.length > 2000) throw new Error("This file is not a canvas.");
+    const plain = v => v && typeof v === "object" && !Array.isArray(v), end = (v, ids) => Array.isArray(v) && v.length === 2 && v.every(q => typeof q === "string") && ids.has(v[0]), clean = (f, deep = 0) => { const ids = new Set(), blocks = (Array.isArray(f.blocks) ? f.blocks : []).filter(b => plain(b) && typeof b.id === "string" && typeof b.kind === "string" && !ids.has(b.id) && ids.add(b.id)).map((b, i) => { const q = { ...b, name: typeof b.name === "string" ? b.name : "", at: Array.isArray(b.at) && b.at.length === 2 && b.at.every(Number.isFinite) ? b.at : [60 + 40 * i, 60 + 40 * i], set: plain(b.set) ? b.set : {} }; if (b.kind === "group") { if (!plain(q.set.inside) || deep > 8) return null; q.set = { ...q.set, inside: { ...q.set.inside, ...clean(q.set.inside, deep + 1) }, in: Array.isArray(q.set.in) ? q.set.in : [], out: Array.isArray(q.set.out) ? q.set.out : [] }; } return q; }).filter(Boolean); return { blocks, wires: (Array.isArray(f.wires) ? f.wires : []).filter(w => plain(w) && end(w.from, ids) && end(w.to, ids)).map(w => ({ ...w, set: plain(w.set) ? w.set : {} })) }; };
+    return { ...d, title: typeof d.title === "string" ? d.title : "", about: typeof d.about === "string" ? d.about : "", time: Number.isFinite(d.time) ? d.time : 1000, seed: Number.isFinite(d.seed) ? d.seed : 1, ...clean(d) };
+  };
   NL.Flow = class {
-    constructor(data) { this.data = { flow: 1, title: "", about: "", time: 1000, seed: 1, blocks: [], wires: [], ...copy(data || {}) }; this.past = []; this.next = []; this.kept = JSON.stringify(this.data); this.path = []; this.why = ""; this.when = 0; }
+    constructor(data) { this.data = { flow: 1, title: "", about: "", time: 1000, seed: 1, blocks: [], wires: [], ...copy(data ? NL.readFlow(data.blocks ? data : { ...data, blocks: [] }) : {}) }; this.past = []; this.next = []; this.kept = JSON.stringify(this.data); this.path = []; this.why = ""; this.when = 0; }
     // The blocks that are on the screen: all, or those inside a folded one.
     get here() { let at = this.data; for (const id of this.path) { const b = at.blocks.find(q => q.id === id); if (!b) { this.path = []; return this.data; } at = b.set.inside; } return at; }
     get before() { return this.path.map(id => id + "__").join(""); }
