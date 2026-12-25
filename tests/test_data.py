@@ -10,14 +10,14 @@ import numpy as np
 import pytest
 
 from neurolab.core.actions import Request, checks_for, fit_as_run, read_number, read_sweep, read_time, run_request
-from neurolab.engine.example import TRUTH, write_example
-from neurolab.engine.export import brian2_script, write_signals, write_spikes
-from neurolab.engine.fit import CannotFit, _read_spike_shape, _solve_membrane, coincidence, fit
-from neurolab.engine.importer import CannotRead, list_recordings, open_recording
+from neurolab.engine.files.example import TRUTH, write_example
+from neurolab.engine.files.export import brian2_script, write_signals, write_spikes
+from neurolab.engine.analysis.fit import CannotFit, _read_spike_shape, _solve_membrane, coincidence, fit
+from neurolab.engine.files.importer import CannotRead, list_recordings, open_recording
 from neurolab.engine.recording import Recording, Trace
 from neurolab.engine.runs import compare, find_run, list_runs, rerun, save_run
-from neurolab.engine.simulate import Stimulus, simulate
-from neurolab.engine.trust import identical
+from neurolab.engine.neurons.simulate import Stimulus, simulate
+from neurolab.engine.analysis.trust import identical
 
 TRAIN = np.array([12.5, 40.0, 71.25, 99.0, 140.5, 180.0])
 
@@ -111,7 +111,7 @@ def test_the_membrane_of_an_adapting_neuron_is_measured_well(tmp_path: Path) -> 
 
 def test_a_perfect_fit_to_a_dull_recording_is_not_trusted(monkeypatch: pytest.MonkeyPatch) -> None:
     """Under a constant current the spikes are easy to copy, and say little about the neuron."""
-    monkeypatch.setattr("neurolab.engine.trust.COPIES", 1)
+    monkeypatch.setattr("neurolab.engine.analysis.trust.COPIES", 1)
     dull = simulate("adex", 700, params={**TRUTH, "I": 600.0})
     saved, _ = fit_as_run(fit(dull, "adex", effort=0.4), "dull.csv")
     marks = {c.name: c for c in checks_for(saved)}

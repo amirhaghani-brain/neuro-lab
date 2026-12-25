@@ -8,8 +8,8 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-from ..engine import circuit as C
-from ..engine.neuro import NeuroError, Program, compile_text
+from ..engine.networks import circuit as C
+from ..engine.language.neuro import NeuroError, Program, compile_text
 from ..engine.recording import Recording
 from .values import FlowError, Signal, Spikes, Value
 

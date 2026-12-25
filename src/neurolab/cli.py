@@ -23,6 +23,7 @@ from .core.workspace import (
     list_workspace_registry,
     locate_file,
 )
+from .views import ink
 
 one_thread()
 console = Console(highlight=False)
@@ -187,9 +188,9 @@ def cmd_doctor(checks: Optional[List[DiagnosticCheck]] = None, deep: bool = Fals
     console = Console(highlight=False)
     checks = run_diagnostics(deep) if checks is None else checks
     console.print()
-    console.print(Text.assemble(("▍", "#0ea5a0"), ("Toolchain Diagnostics", "bold")))
+    console.print(Text.assemble(("▍", ink.ACCENT), ("Toolchain Diagnostics", "bold")))
     console.print()
-    marks = {"OK": ("✓", "#0ea5a0"), "WARN": ("!", "#c98a12"), "FAIL": ("✗", "#e8637a")}
+    marks = {"OK": ("✓", ink.GOOD), "WARN": ("!", ink.WARN), "FAIL": ("✗", ink.BAD)}
     table = Table(box=None, padding=(0, 2, 0, 0), show_header=False, expand=True, pad_edge=False)
     table.add_column(width=1, no_wrap=True)
     table.add_column(no_wrap=True)
@@ -229,7 +230,7 @@ def list_cmd(ctx: click.Context) -> None:
     registry = list_workspace_registry(workspace)
     console = Console(highlight=False)
     console.print()
-    console.print(Text.assemble(("▍", "#0ea5a0"), ("Models and notebooks", "bold"), (f"   {workspace}", "grey58")))
+    console.print(Text.assemble(("▍", ink.ACCENT), ("Models and notebooks", "bold"), (f"   {workspace}", "grey58")))
     names = {"unclassified": "Other models", "root": "In the main folder"}
     for group, files in registry.items():
         console.print()

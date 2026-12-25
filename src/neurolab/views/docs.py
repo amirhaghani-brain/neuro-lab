@@ -6,6 +6,8 @@ data set. A few marks go beyond Markdown, each on a line of its own:
 
     [[figure phase-fire | What to see in it]]      a chart from docs/figures/phase-fire.json
     [[image workbench.webp | Words for a screen reader | What to see in it]]
+    [[formula tau*dv/dt = rest - v + R*I | What it says in words]]
+    $tau$                                          a formula inside a sentence
     [[commands]]  [[tools]]  [[blocks]]  [[models]]  [[data]]  [[practice]]
     [[answer How would you test that?]] ... [[end]]    text that stays closed until it is asked for
 """
@@ -24,13 +26,13 @@ from .. import __version__
 
 HERE = Path(__file__).parent
 FOLDER = HERE.parent / "docs"
-CSP = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:\">\n"
+CSP = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:\">\n"
 
 #: The order of the pages, in groups.
 CONTENTS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ("Start", ("welcome", "install", "studio", "dashboard")),
     ("Learn, one step at a time", ("lesson-1", "lesson-2", "lesson-3", "lesson-4", "lesson-5", "lesson-6", "lesson-7", "lesson-8")),
-    ("Guides", ("neuro", "canvas", "neurons", "networks", "own-models", "dynamics", "recordings", "fitting", "trust", "brain", "engineering", "keeping")),
+    ("Guides", ("maths", "neuro", "canvas", "neurons", "networks", "own-models", "dynamics", "recordings", "fitting", "trust", "brain", "engineering", "keeping")),
     ("Reference", ("tools", "commands", "models", "file-formats", "data", "methods", "words")),
 )
 
@@ -57,12 +59,13 @@ def slug(text: str) -> str:
 # -- the parts that the program writes ----------------------------------------------------------------
 
 
-def _code(text: str, about: str = "", shell: bool = True) -> str:
+def _code(text: str, about: str = "", shell: bool = True, language: str = "") -> str:
     rows = []
     for row in text.rstrip("\n").split("\n"):
         code, mark, rest = row.partition("  #") if not row.lstrip().startswith("#") else ("", "#", row.lstrip()[1:])
         rows.append(escape(code) + (f'<span class="cm">{escape(mark + rest)}</span>' if mark else ""))
-    return (f'<div class="code"><div class="bar"><span>{escape(about)}</span><button class="copy"{" data-sh" if shell else ""}>Copy</button></div>'
+    try_it = f'<button class="copy try" data-try="{language}">Open in the Station</button>' if language in ("python", "neuro") else ""
+    return (f'<div class="code"><div class="bar"><span>{escape(about)}</span>{try_it}<button class="copy"{" data-sh" if shell else ""}>Copy</button></div>'
             f'<pre><code>{chr(10).join(rows)}</code></pre></div>')
 
 
@@ -167,7 +170,7 @@ def _models() -> str:
 
 
 def _data() -> str:
-    from ..engine.opendata import DATASETS
+    from ..engine.files.opendata import DATASETS
 
     out = []
     for d in DATASETS.values():
@@ -180,7 +183,7 @@ def _data() -> str:
 
 
 def _practice() -> str:
-    from ..engine.practice import PRACTICE
+    from ..engine.files.practice import PRACTICE
 
     return _table(["Recording", "What it is", "Try"], [[f"<code>practice/{name}</code>", escape(about), f"<code>{escape(command)}</code>"]
                                                        for name, (about, command, _) in PRACTICE.items()])
@@ -221,6 +224,19 @@ def _image(name: str, words: str, caption: str) -> str:
     return f'<figure><img src="data:image/{Path(name).suffix[1:]};base64,{data}" alt="{escape(words)}"><figcaption>{_plain(caption)}</figcaption></figure>'
 
 
+def _formula(text: str, words: str = "") -> str:
+    """The page turns it into mathematics when it opens. Without JavaScript the plain formula stays."""
+    return f'<div class="formula"><span data-m="{escape(text)}" data-block>{escape(text)}</span>{f"<p>{_plain(words)}</p>" if words else ""}</div>'
+
+
+def _inline_maths(text: str) -> str:
+    """$formulas$ in sentences, but never inside code."""
+    parts = re.split(r"(^```.*?^```|`[^`\n]+`)", text, flags=re.M | re.S)
+    for i in range(0, len(parts), 2):
+        parts[i] = re.sub(r"\$([^$\n]+)\$", lambda m: f'<span data-m="{escape(m.group(1))}">{escape(m.group(1)).replace("*", "&#42;").replace("_", "&#95;")}</span>', parts[i])
+    return "".join(parts)
+
+
 def render_page(name: str, group: str) -> Page:
     from markdown_it import MarkdownIt
 
@@ -238,19 +254,21 @@ def render_page(name: str, group: str) -> Page:
             return keep(_figure(rest[0], rest[1] if len(rest) > 1 else ""))
         if what == "image":
             return keep(_image(*rest))
+        if what == "formula":
+            return keep(_formula(*rest))
         if what == "answer":
             return keep(f"<details><summary>{_plain(rest[0])}</summary>")
         if what == "end":
             return keep("</details>")
         return keep(MADE[what]())
 
-    text = re.sub(r"^\[\[(.+)\]\]$", mark, text, flags=re.M)
+    text = _inline_maths(re.sub(r"^\[\[(.+)\]\]$", mark, text, flags=re.M))
     md = MarkdownIt("commonmark").enable("table")
     page = Page(name, group, title, "", "")
 
     def fence(tokens: Any, i: int, *_: Any) -> str:
         kind, _, about = tokens[i].info.strip().partition(" ")
-        return _code(tokens[i].content, about or {"sh": "In a terminal", "toml": "A model file", "neuro": "Neuro", "python": "Python"}.get(kind, ""), kind == "sh")
+        return _code(tokens[i].content, about or {"sh": "In a terminal", "toml": "A model file", "neuro": "Neuro", "python": "Python"}.get(kind, ""), kind == "sh", kind)
 
     def heading(tokens: Any, i: int, *_: Any) -> str:
         words = tokens[i + 1].content.replace("`", "")
@@ -280,6 +298,7 @@ def pages() -> List[Page]:
 
 def render_docs(csp: bool = True) -> str:
     """The whole documentation as one HTML page. ``csp=False`` leaves out the rule that forbids any network use."""
+    from .look import dressed
     from .report import embed
 
     every = pages()
@@ -295,9 +314,10 @@ def render_docs(csp: bool = True) -> str:
         body.append(f'<article id="{p.id}"><h1>{escape(p.title)}</h1>\n{p.html}<div class="turn">{"".join(turn)}</div></article>')
     figures = {f.stem: json.loads(f.read_text(encoding="utf-8")) for f in sorted((FOLDER / "figures").glob("*.json"))}
     used = set(re.findall(r'data-fig="([^"]+)"', "".join(body)))
-    page = (HERE / "docs.html").read_text(encoding="utf-8")
+    page = dressed((HERE / "docs.html").read_text(encoding="utf-8"), maths=True)
     for old, new in (("__CSP__", CSP if csp else ""), ("__VERSION__", escape(__version__)), ("__FIRST__", every[0].id), ("__NAV__", "".join(nav)),
                      ("__PLOT__", (HERE / "plot.js").read_text(encoding="utf-8")), ("__PANELS__", (HERE / "panels.js").read_text(encoding="utf-8")),
+                     ("__MATH__", (HERE.parent / "studio" / "static" / "core" / "math.js").read_text(encoding="utf-8").replace('"use strict";', "")),
                      ("__PAGES__", "\n".join(body)), ("__FIGURES__", embed({k: v for k, v in figures.items() if k in used}))):
         page = page.replace(old, new)
     return page
@@ -312,14 +332,14 @@ def place(text: str) -> str:
     for start in ("commands-", "tools-", "models-", "data-", "words-"):
         if f'id="{start}{slug(word)}"' in html:
             return start + slug(word)
-    from ..engine.formula import closest
+    from ..engine.language.formula import closest
 
     raise ValueError(f"The documentation has no page called '{text}'.{closest(word, names())} There is: {', '.join(names())}")
 
 
 def write_docs(path: Optional[Path] = None, start: str = "") -> Path:
     """Write the page where a browser can open it. It opens at ``start``, because file addresses often lose what follows a #."""
-    from ..engine.opendata import folder
+    from ..engine.files.opendata import folder
 
     path = Path(path) if path else folder().parent / "docs.html"
     path.parent.mkdir(parents=True, exist_ok=True)

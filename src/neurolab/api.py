@@ -26,17 +26,17 @@ from typing import Any, Optional
 import numpy as np
 
 from .core.workspace import find_workspace
-from .engine.cable import Cell as Cell
-from .engine.importer import open_recording as open_recording
-from .engine.morph import Shape as Shape, grow as grow, read_swc as read_swc
-from .engine.program import Brain as Brain
+from .engine.neurons.cable import Cell as Cell
+from .engine.files.importer import open_recording as open_recording
+from .engine.neurons.morph import Shape as Shape, grow as grow, read_swc as read_swc
+from .engine.brains.program import Brain as Brain
 from .engine.recording import Recording, Trace
 from .engine.runs import Run, save_run
-from .engine.simulate import Stimulus as Stimulus, simulate as simulate
+from .engine.neurons.simulate import Stimulus as Stimulus, simulate as simulate
 from .engine.stage import plot as plot
-from .engine.wire import Network as Network
+from .engine.networks.wire import Network as Network
 from .flow import Flow as Flow
-from .flow.pictures import digits_to_learn as digits
+from .flow.pictures import digits_to_learn as digits  # noqa: F401
 
 
 def recording(*things: Any, dt: Optional[float] = None, title: str = "") -> Recording:
@@ -97,8 +97,8 @@ def neuro(program: Any, duration: Optional[float] = None, seed: int = 1, **numbe
     ``numbers`` change numbers of the program by their path, with a double underline for the dot: ``A__tau=20``.
     """
     from .engine import stage
-    from .engine.circuit import simulate_circuit
-    from .engine.neuro import compile_file, compile_text
+    from .engine.networks.circuit import simulate_circuit
+    from .engine.language.neuro import compile_file, compile_text
 
     is_file = isinstance(program, Path) or (isinstance(program, str) and "\n" not in program.strip() and program.strip().endswith(".neuro"))
     made = compile_file(Path(program)) if is_file else compile_text(textwrap.dedent(str(program)).strip("\n") + "\n")
@@ -109,21 +109,21 @@ def neuro(program: Any, duration: Optional[float] = None, seed: int = 1, **numbe
 
 def practice(name: str = "tetrode") -> Recording:
     """A recording made by NeuroLab, whose true answer is known: ``tetrode``, ``links`` or ``arm``."""
-    from .engine.practice import practice as make
+    from .engine.files.practice import practice as make
 
     return make(name if name.startswith("practice/") else f"practice/{name}")
 
 
 def sort(rec: Recording, level: float = 4.5, **more: Any) -> Recording:
     """Find the spikes in a raw recording and say which neuron each one came from. ``level`` counts in units of the noise."""
-    from .engine.sorting import sort as work
+    from .engine.analysis.sorting import sort as work
 
     return work(rec, level=level, **more)
 
 
 def decode(rec: Recording, target: Optional[Recording] = None, **more: Any) -> Recording:
     """Follow a movement, or another signal, from the spikes of many neurons. It is always tested on a part it has not seen."""
-    from .engine.decode import movement
+    from .engine.analysis.decode import movement
 
     return movement(rec, target, **more)
 
@@ -135,13 +135,13 @@ def show(*things: Any, title: str = "") -> Any:
     with every chart that :func:`plot` made, and opens it in the browser.
     """
     from .engine import stage
-    from .views.stage_page import open_page
+    from .views.alone import open_page
 
     recs = [recording(x) for x in things]
     if stage.folder() is not None:
         for rec in recs:
             if not rec.meta.get("_shown") and not stage.can_show(rec):
-                from .engine.panels import of_recording
+                from .engine.analysis.panels import of_recording
 
                 for panel in of_recording(rec):
                     stage.add_panel(panel)

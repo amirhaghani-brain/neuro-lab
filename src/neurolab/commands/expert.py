@@ -61,7 +61,7 @@ def phase(ctx, model, preset, params, against, starts, duration, explore, browse
     lab phase morris-lecar class-1 -p I=30  a preset with less current
     lab phase morris-lecar --explore        move the parameters and watch
     """
-    from ..engine import dynamics
+    from ..engine.analysis import dynamics
 
     console = screen()
     with explained():
@@ -107,7 +107,7 @@ def bifurcation(ctx, model, preset, params, along, duration, report, as_json, sa
     lab bifurcation hh --along I=0:180           further than usual
     lab bifurcation adex --along b=0:200 -p I=500
     """
-    from ..engine import dynamics
+    from ..engine.analysis import dynamics
 
     console = screen()
     with explained():
@@ -149,7 +149,8 @@ def map_cmd(ctx, model, preset, params, x, y, measure, group, duration, seed, re
     import numpy as np
 
     from ..core import actions
-    from ..engine import dynamics, maps
+    from ..engine.analysis import dynamics
+    from ..engine.networks import maps
 
     console = screen()
     with explained():
@@ -184,7 +185,7 @@ def sensitivity(ctx, model, preset, params, change, duration, report, as_json, s
     Moves every parameter a little, one at a time, and ranks them by how much
     the firing rate changes. What does not matter does not need a precise value.
     """
-    from ..engine import dynamics
+    from ..engine.analysis import dynamics
 
     console = screen()
     with explained():

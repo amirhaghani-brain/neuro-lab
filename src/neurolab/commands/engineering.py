@@ -45,7 +45,7 @@ def nerve(ctx, fibre, distance, width, shape, pause, area, current, resistivity,
     lab stim nerve --fibre 12 --distance 2
     lab stim nerve --shape biphasic --width 0.06 --area 6
     """
-    from ..engine import electrode
+    from ..engine.neurons import electrode
 
     with explained():
         with progress("Finding thresholds") as tell:
@@ -69,7 +69,7 @@ def cell(ctx, model, preset, params, report, as_json, save):
 
     MODEL is any neuron of 'lab models', or your own file.
     """
-    from ..engine import electrode
+    from ..engine.neurons import electrode
 
     with explained():
         with progress("Finding thresholds") as tell:
@@ -105,8 +105,8 @@ def loop(ctx, network, params, reads, into, current, width, phases, repeats, dur
     lab stim loop beta --reads STN --into GPe --width 1
     """
     from ..core import actions
-    from ..engine.circuit import read_circuit
-    from ..engine.loop import closed_loop
+    from ..engine.networks.circuit import read_circuit
+    from ..engine.networks.loop import closed_loop
 
     with explained():
         kind = actions.find_kind(network, ctx.obj["workspace"])
@@ -141,7 +141,7 @@ def sort(ctx, recording, level, low, high, seed, report, as_json, save, **readin
     lab analyze pairs last              then look for links between the units
     lab export last units.csv           or take the spikes elsewhere
     """
-    from ..engine.sorting import sort as work
+    from ..engine.analysis.sorting import sort as work
 
     with explained():
         source = _load(ctx, recording, reading)
@@ -179,7 +179,7 @@ def decode(ctx, recording, between, table, follow, channels, low, high, begin, e
     lab decode practice/arm --between left,right
     lab decode units.csv --follow hand.csv
     """
-    from ..engine import decode as work
+    from ..engine.analysis import decode as work
 
     with explained():
         source = _load(ctx, recording, reading)
@@ -191,7 +191,7 @@ def decode(ctx, recording, between, table, follow, channels, low, high, begin, e
             if follow:
                 other = _load(ctx, follow, {k: None if k != "time_unit" else "" for k in reading})
                 if channels:
-                    from ..engine.analyze import _rows, _signal
+                    from ..engine.analysis.analyze import _rows, _signal
 
                     trace = _signal(other)
                     rows = _rows(other, trace, channels)

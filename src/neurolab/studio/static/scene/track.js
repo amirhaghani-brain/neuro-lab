@@ -1,9 +1,9 @@
 // Pictures that a script made: a neuron with its shape, a network, or the whole brain. They can be played, slowed down, and looked into.
 "use strict";
 (NL => {
-  const el = NL.el, num = NL.num, clamp = NL.clamp;
+  const num = NL.num, clamp = NL.clamp;
 
-  // -- the gates of a patch of membrane, as in engine/cable.py -------------------------------------------------
+  // -- the gates of a patch of membrane, as in engine/neurons/cable.py -------------------------------------------------
   const ratio = (x, w) => { const y = x / w; return Math.abs(y) < 1e-6 ? w * (1 + y / 2) : x / (1 - Math.exp(-y)); };
   NL.gates = {
     cortex(v) { const u = v + 58, p = 1 / (1 + Math.exp(-(v + 35) / 10)), slow = 608 / (3.3 * Math.exp((v + 35) / 20) + Math.exp(-(v + 35) / 20)); return { m: [.32 * ratio(u - 13, 4), .28 * ratio(-(u - 40), 5)], h: [.128 * Math.exp(-(u - 17) / 18), 4 / (1 + Math.exp(-(u - 40) / 5))], n: [.032 * ratio(u - 15, 5), .5 * Math.exp(-(u - 10) / 40)], p: [p / slow, (1 - p) / slow] }; },

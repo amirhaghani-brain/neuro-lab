@@ -21,9 +21,9 @@ from textual.message import Message
 from textual.widgets import Input, OptionList, Static
 from textual.widgets.option_list import Option
 
-from ..engine.opendata import DATASETS, size_text
+from ..engine.files.opendata import DATASETS, size_text
 from ..core.toolbox import BY_ID, LEVELS, Tool, groups
-from ..views.term import ACCENT, HOT, MUTED, WARM
+from ..views.ink import ACCENT, HOT, MUTED, WARM
 from .background import aside, keep_going, tell
 
 # These open a screen of their own, or wait for a person, so they do not fit in here.

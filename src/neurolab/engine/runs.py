@@ -17,13 +17,13 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 from .. import __version__
-from .brain import Poke, simulate_brain, unpack
-from .circuit import simulate_circuit
-from .library import model_of
-from .measure import describe, measure
-from .network import Light, simulate_network
+from .brains.brain import Poke, simulate_brain, unpack
+from .networks.circuit import simulate_circuit
+from .language.library import model_of
+from .analysis.measure import describe, measure
+from .networks.network import Light, simulate_network
 from .recording import Recording, plain
-from .simulate import Stimulus, simulate
+from .neurons.simulate import Stimulus, simulate
 
 
 @dataclass(frozen=True)
@@ -207,7 +207,7 @@ def find_run(results: Path, text: str, data: bool = False) -> Run:
 
 def compare(a: Recording, b: Recording) -> List[Dict[str, Any]]:
     """The same measurements for both, side by side."""
-    from .fit import coincidence
+    from .analysis.fit import coincidence
 
     rows: List[Dict[str, Any]] = []
 
@@ -261,5 +261,5 @@ def compare(a: Recording, b: Recording) -> List[Dict[str, Any]]:
 
 
 def population_of(rec: Recording) -> Dict[str, Any]:
-    from .measure import population
+    from .analysis.measure import population
     return population(rec)

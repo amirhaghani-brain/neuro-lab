@@ -10,11 +10,12 @@ from rich.console import Console, Group, RenderableType
 from rich.table import Table
 from rich.text import Text
 
-from ..engine.measure import describe, measure
+from ..engine.analysis.measure import describe, measure
 from ..engine.recording import Recording, Trace
 from ..engine.runs import Run
 from .figure import draw_panel
-from .term import ACCENT, FAINT, HOT, MUTED, SECOND, SERIES, WARM, plot_brain, plot_raster, plot_trace, plot_xy, soft
+from .ink import ACCENT, FAINT, HOT, MUTED, SECOND, SERIES, WARM
+from .term import plot_brain, plot_raster, plot_trace, plot_xy, soft
 
 MARKS = {"pass": ("✓", ACCENT), "warn": ("!", WARM), "fail": ("✗", HOT)}
 

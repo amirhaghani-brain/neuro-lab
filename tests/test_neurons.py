@@ -4,10 +4,10 @@ import numpy as np
 import pytest
 
 import neurolab as nl
-from neurolab.engine import neuro
-from neurolab.engine.cable import Cell
-from neurolab.engine.grammar import NeuroError
-from neurolab.engine.morph import APICAL, BASAL, SOMA, Shape, cut, grow
+from neurolab.engine.language import neuro
+from neurolab.engine.neurons.cable import Cell
+from neurolab.engine.language.grammar import NeuroError
+from neurolab.engine.neurons.morph import APICAL, BASAL, SOMA, Shape, cut, grow
 
 # -- the tree and its equations ------------------------------------------------------------------------------
 

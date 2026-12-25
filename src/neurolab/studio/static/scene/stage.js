@@ -58,8 +58,8 @@
   NL.openness = (c, env) => { const full = NL.math.run(c.tree, env); if (c.g && c.gates.length) { const open = { ...env }; c.gates.forEach(g => open[g] = 1); const all = NL.math.run(c.tree, open); return [all ? clamp(full / all, 0, 1) : 0, full]; } if (!c.gates || !c.gates.length) { if (c.gate) { c.most = Math.max(c.most || 1e-6, Math.abs(env[c.gate])); return [clamp(Math.abs(env[c.gate]) / c.most, 0, 1), full]; } return [1, full]; } const x = Math.abs(full); c.most = Math.max(c.most || 1e-9, x); return [x / c.most, full]; };
 
   const REAL = {
-    network: ["What is real here", "The neurons, who is joined to whom, and every spike come from your program. A flash is a spike, and it runs along the fibre for exactly as long as the delay in your code.", "Shapes come from the growth rule of Cuntz (2010). Spines, the grain of the membrane, blood vessel and background fibres are drawn. In a large network only some fibres are shown."],
-    cell: ["What is real here", "In a neuron with a real shape, the voltage of every branch is computed. In a neuron that is one point, like most in Neuro, the computed voltage belongs to the cell body, and the picture lets it run outwards along the branches.", "Spines, membrane grain, blood vessel and background fibres are drawn to give a sense of place."],
+    network: ["What is real here", "The neurons, who is joined to whom, and every spike come from your program. A flash is a spike, and it runs along the fibre for exactly as long as the delay in your code.", "Shapes are grown by the rule of Cuntz (2010), to the size of real cells. Spines, the grain of the membrane, blood vessel and background fibres are drawn. In a large network only some fibres are shown."],
+    cell: ["What is real here", "In a neuron with a full shape, the voltage of every branch is computed. In a neuron that is one point, like most in Neuro, the computed voltage belongs to the cell body, and the picture lets it run outwards along the branches.", "Spines, membrane grain, blood vessel and background fibres are drawn to give a sense of place."],
     synapse: ["What is real here", "A vesicle is released when a spike of your program arrives. The receptors that glow are the part of the synapse that is open at this moment in the simulation.", "The number of vesicles, their size and the way the transmitter spreads are drawn from what is known, not simulated."],
     membrane: ["What is real here", "Each kind of channel is one part of your equation. The share of channels that stands open is the value of its gates now, and ions run faster when the current is stronger.", "A real patch this size would hold far fewer channels. Lipids, the shape of the channels and the number of ions are drawn."],
     brain: ["What is real here", "The surface and the inside are an MRI scan of one adult (Colin 27). The regions come from the CerebrA atlas. The activity is what the model computes for each region.", "The pathways are a sketch unless you give measured wiring. Blood vessels, light and colour are drawn."],
@@ -149,15 +149,22 @@
     // -- every frame ---------------------------------------------------------------------------------------------
     start() { this.loop.start(); } show(on) { this.loop.show(on); if (!on && this.scene) this.tip.style.opacity = 0; } stop() { this.loop.stop(); }
     frame(dt, now) {
-      if (this.before) this.before(dt, now); const s = this.scene, L = this.live; if (!s) return; const began = performance.now();
+      if (this.before) this.before(dt, now); const s = this.scene, L = this.live; if (!s) return; 
       if (this.level === "network" && s.things) { s.chosen = L && L.cells > 1 ? L.chosen : -1; if (L && this.tips) for (const [t, row] of this.tips) t.live = Math.abs(NL.envelope(row, L.time)); }
       if (this.track && this.track.frame && (this.level === "brain" || (this.level === "network" && s.things))) this.track.frame(s);
       if (this.level === "membrane" && this.kinds) { const env = L ? L.numbers(L.program.spec.groups[L.groupOf(L.chosen).key].neuron) : this.track.env(); if (env) { const pairs = this.kinds.map(k => k.open ? k.open(env) : NL.openness(k, env)); s.set(pairs.map(p => p[0]), pairs.map(p => p[1] * -1), env.v ?? -65); this.kinds.forEach((k, i) => { const g = s.gates.find(q => q.kind === i); if (g) this.tag("k" + i, [g.at[0], g.at[1], 6.4], k.name === "leak" ? "Leak" : k.name, k.gates && k.gates.length || k.gate ? `${Math.round(pairs[i][0] * 100)}% open` : ""); }); } }
       if (this.level === "synapse" && L) { const at = L.last[this.pair[0]] + this.path.row.delay; if (at > this.lastSpike && L.time >= at) { this.lastSpike = at; s.spike(1); } const c = this.path.channel, j = this.pair[1] - this.path.to.from, x = this.path.row.kind === "kick" ? Math.exp(-(L.time - this.lastSpike) / 2) : Math.abs((c.slow[j] || 0) - (c.fast ? c.fast[j] : 0)); this.pullMost = Math.max(this.pullMost, x); s.pull = x / this.pullMost; }
-      s.draw(Math.min(dt, .05)); this.label(s);
+      this.owed = Math.min(.05, (this.owed || 0) + dt); if (this.busy(s, now)) return; s.draw(this.owed); this.owed = 0; this.sent = [s, now, s.gl.fenceSync(s.gl.SYNC_GPU_COMMANDS_COMPLETE, 0)]; s.gl.flush(); this.label(s);
       const w = this.level === "network" ? [1, "µm"] : null; this.scale.style.display = w ? "" : "none"; if (w) { const per = s.micron, nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].reduce((a, b) => b / per < 120 ? b : a, 1); if (nice !== this.nice || Math.abs(per - (this.per || 0)) > per * .01) { this.nice = nice; this.per = per; this.scale.firstChild.textContent = `${nice} µm`; this.scale.lastChild.style.width = nice / per + "px"; } }
-      // A slow computer gets fewer pixels, so that the movement stays smooth.
-      const spent = dt * 1000; this.slow = (this.slow || 16) * .95 + spent * .05; this.count = (this.count || 0) + 1; if (this.count > 60) { this.count = 0; if (this.slow > 42 && s.quality > .7) { s.quality *= .8; } else if (this.slow < 18 && s.quality < 1) s.quality = Math.min(1, s.quality * 1.25); }
+    }
+    // Is the graphics card still at work on the last picture? Then the next one waits, or pictures would pile up and every touch would answer late.
+    // A slow card gets fewer pixels, so that the movement stays smooth.
+    busy(s, now) {
+      if (!this.sent) return false; const [was, at, fence] = this.sent, gl = was.gl; if (was !== s || gl.isContextLost()) { this.sent = null; this.times = []; return false; }
+      const took = now - at; if (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED && took < 5000) return true; gl.deleteSync(fence); this.sent = null;
+      const T = this.times = [...(this.times || []), took]; if (T.length < (took > 200 ? 2 : 24)) return false; const mid = [...T].sort((a, b) => a - b)[T.length >> 1]; this.times = [];
+      if (NL.fine) return false; if (mid > 45 && s.quality > .5) { s.quality = Math.max(.5, s.quality * clamp(Math.sqrt(30 / mid), .5, .85)); this.fell = (this.fell || 0) + 1; } else if (mid < 20 && s.quality < 1 && (this.fell || 0) < 3) s.quality = Math.min(1, s.quality * 1.2);
+      return false;
     }
     close() { this.loop.stop(); this.look.disconnect(); if (this.scene) this.scene.close(); }
   };

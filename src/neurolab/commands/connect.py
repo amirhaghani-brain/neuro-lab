@@ -50,7 +50,7 @@ def _listed(console: Any, workspace: Path) -> None:
 
 
 def _find(name: str, workspace: Path) -> Any:
-    from ..engine.formula import closest
+    from ..engine.language.formula import closest
 
     for p in (Path(name).expanduser(), workspace / name, workspace / "flows" / name, workspace / "flows" / f"{name}.flow"):
         if p.is_file():

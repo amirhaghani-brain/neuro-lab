@@ -103,7 +103,7 @@ def test_a_bad_name_is_explained_in_the_dialog(workspace: Path) -> None:
         assert "outside" in str(app.screen.query_one("#where").render())
 
     drive(workspace, play)
-    assert not list(workspace.parent.glob("elsewhere*"))
+    assert not list(workspace.parent.glob("elsewhere.*"))
 
 
 def test_the_neuron_lives_and_answers_its_knobs(workspace: Path) -> None:
@@ -334,3 +334,21 @@ def test_missing_data_is_offered_and_help_is_one_key_away(workspace: Path, monke
         assert 'data-start="tools-decode"' in (tmp_path / "docs.html").read_text()
 
     drive(workspace, play)
+
+
+def test_o_opens_the_studio_and_leaving_stops_it(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from http.cookiejar import CookieJar
+    from urllib.request import HTTPCookieProcessor, build_opener
+
+    browser = build_opener(HTTPCookieProcessor(CookieJar()))
+    opened: List[str] = []
+    monkeypatch.setattr("webbrowser.open", lambda link: opened.append(link))
+
+    async def play(app: NeuroLabApp, pilot: Any) -> None:
+        await pilot.press("o")
+        await until(pilot, lambda: bool(opened))
+        assert b"NeuroLab Studio" in browser.open(opened[0], timeout=5).read()
+
+    drive(workspace, play)
+    with pytest.raises(OSError):
+        browser.open(opened[0], timeout=2)

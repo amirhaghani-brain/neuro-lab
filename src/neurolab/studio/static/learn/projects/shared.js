@@ -1,7 +1,6 @@
 // What the projects share: small helpers for drawing and for checking.
 "use strict";
 (NL => {
-  const num = NL.num, clamp = NL.clamp;
   const T = NL.teach = {
     near: (a, b, d) => Math.abs(a - b) <= d,
     curve: (f, a, b, n = 160) => Array.from({ length: n + 1 }, (_, i) => { const x = a + (b - a) * i / n; return [x, f(x)]; }),

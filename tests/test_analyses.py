@@ -14,11 +14,14 @@ from rich.console import Console
 
 from neurolab.core import actions
 from neurolab.cli import main
-from neurolab.engine import analyze, circuit, decode, electrode, loop, panels, runs, sorting
-from neurolab.engine.importer import open_recording
-from neurolab.engine.practice import arm, links, practice, tetrode
+from neurolab.engine.analysis import analyze, decode, panels, sorting
+from neurolab.engine.networks import circuit, loop
+from neurolab.engine.neurons import electrode
+from neurolab.engine import runs
+from neurolab.engine.files.importer import open_recording
+from neurolab.engine.files.practice import arm, links, practice, tetrode
 from neurolab.engine.recording import Recording, Trace
-from neurolab.engine.simulate import Stimulus, simulate
+from neurolab.engine.neurons.simulate import Stimulus, simulate
 from neurolab.views.figure import draw_panel, write_svg
 
 

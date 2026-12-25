@@ -7,11 +7,13 @@ import pytest
 from conftest import write
 
 from neurolab.core import actions
-from neurolab.engine import circuit, dynamics, library, maps
-from neurolab.engine.cells import MODELS
-from neurolab.engine.custom import from_text
-from neurolab.engine.formula import FormulaError
-from neurolab.engine.simulate import simulate
+from neurolab.engine.networks import circuit, maps
+from neurolab.engine.analysis import dynamics
+from neurolab.engine.language import library
+from neurolab.engine.neurons.cells import MODELS
+from neurolab.engine.language.custom import from_text
+from neurolab.engine.language.formula import FormulaError
+from neurolab.engine.neurons.simulate import simulate
 
 LEAKY = """
 equations = \"\"\"

@@ -12,9 +12,9 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 
-from ..engine.formula import CONSTANTS, Formula, FormulaError, check_name, compile_python, read
-from ..engine.grammar import Grammar, NeuroError, bare, pieces
-from ..engine.neuro import quantity
+from ..engine.language.formula import CONSTANTS, Formula, FormulaError, check_name, compile_python, read
+from ..engine.language.grammar import Grammar, NeuroError, bare, pieces
+from ..engine.language.neuro import quantity
 from .values import FlowError, Signal
 
 NUMBER = re.compile(r"^\s*[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\s*(?:[A-Za-zµΩ%/²0-9]*)\s*(\?)?\s*$")

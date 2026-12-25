@@ -10,15 +10,16 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from ..engine import brain, circuit, network
-from ..engine.cells import MODELS, CellModel, Param, Preset, get_model
-from ..engine.library import as_equations, find_model, key_of, own_files, shelf, what_is
-from ..engine.formula import closest
-from ..engine.importer import open_recording
+from ..engine.brains import brain
+from ..engine.networks import circuit, network
+from ..engine.neurons.cells import MODELS, CellModel, Param, Preset, get_model
+from ..engine.language.library import as_equations, find_model, key_of, own_files, shelf, what_is
+from ..engine.language.formula import closest
+from ..engine.files.importer import open_recording
 from ..engine.recording import Recording, Trace
 from ..engine.runs import rerun
-from ..engine.simulate import Stimulus, simulate
-from ..engine.trust import Check, check_data, check_fit, check_run
+from ..engine.neurons.simulate import Stimulus, simulate
+from ..engine.analysis.trust import Check, check_data, check_fit, check_run
 
 GROUPS = ("network", "brain")
 DEFAULT_TIME = {"lif": 300.0, "hh": 100.0, "network": 500.0, "brain": 5000.0}  # ms; 500 for the others
@@ -60,7 +61,7 @@ def _cell_kind(m: CellModel, name: str = "", file: Optional[Path] = None) -> Kin
 
 def _circuit_kind(path: Path, name: str = "") -> Kind:
     """Only the words at the top, so that listing many files stays quick."""
-    from ..engine.custom import read_toml
+    from ..engine.language.custom import read_toml
 
     if path.suffix.lower() == ".neuro":
         said = next((line.lstrip("# ").strip() for line in path.read_text(encoding="utf-8-sig").splitlines() if line.startswith("#") and line.strip("# ")), "")

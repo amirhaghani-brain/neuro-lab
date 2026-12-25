@@ -13,11 +13,13 @@ from click.testing import CliRunner
 
 from neurolab.core import actions, toolbox
 from neurolab.cli import main
-from neurolab.engine.neuro import compile_text
-from neurolab.engine import circuit, library, workshop
-from neurolab.engine.opendata import DATASETS
-from neurolab.engine.practice import PRACTICE
-from neurolab.engine.simulate import simulate
+from neurolab.engine.language.neuro import compile_text
+from neurolab.engine.networks import circuit
+from neurolab.engine.language import library
+from neurolab.engine.brains import workshop
+from neurolab.engine.files.opendata import DATASETS
+from neurolab.engine.files.practice import PRACTICE
+from neurolab.engine.neurons.simulate import simulate
 from neurolab.tui.bench import split_command
 from neurolab.views import docs
 

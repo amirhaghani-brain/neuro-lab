@@ -9,10 +9,11 @@ import pytest
 from click.testing import CliRunner
 
 from neurolab.cli import main
-from neurolab.engine import opendata, workshop
-from neurolab.engine.brain import regions
-from neurolab.engine.edf import read_edf
-from neurolab.engine.importer import open_recording
+from neurolab.engine.files import opendata
+from neurolab.engine.brains import workshop
+from neurolab.engine.brains.brain import regions
+from neurolab.engine.files.edf import read_edf
+from neurolab.engine.files.importer import open_recording
 
 
 @pytest.fixture

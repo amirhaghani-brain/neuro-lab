@@ -89,8 +89,8 @@ class Studio:
         return path
 
     def files(self) -> Dict[str, Any]:
-        from ..engine.importer import list_recordings
-        from ..engine.library import what_is
+        from ..engine.files.importer import list_recordings
+        from ..engine.language.library import what_is
 
         def row(p: Path, **more: Any) -> Dict[str, Any]:
             stat = p.stat()
@@ -144,7 +144,7 @@ class Studio:
 
     def compile(self, text: str) -> Dict[str, Any]:
         """Read a program in Neuro, and make its neurons ready to run in the page."""
-        from ..engine.neuro import NeuroError, compile_text
+        from ..engine.language.neuro import NeuroError, compile_text
 
         try:
             program = compile_text(text, "Program", self.workspace / "models")
@@ -154,8 +154,8 @@ class Studio:
 
     def ready(self, told: Dict[str, Any]) -> Dict[str, Any]:
         """The program with its own kinds of neuron translated for the page, each as a small script."""
-        from ..engine.custom import CustomModel, from_text
-        from ..engine.to_js import cell_script
+        from ..engine.language.custom import CustomModel, from_text
+        from ..engine.translate.to_js import cell_script
 
         scripts = []
         told = {**told, "spec": {**told["spec"], "groups": {k: dict(g) for k, g in told["spec"]["groups"].items()}}}
@@ -291,7 +291,7 @@ def split_command(text: str) -> List[str]:
 @lru_cache(maxsize=64)
 def _shape(name: str, seed: int) -> bytes:
     """A grown neuron, for the picture."""
-    from ..engine.morph import grow
+    from ..engine.neurons.morph import grow
 
     s = grow(name, seed)
     return json.dumps({"x": s.points.round(1).tolist(), "r": s.radius.round(2).tolist(), "up": s.parent.tolist(), "part": s.part.tolist(),
@@ -300,32 +300,23 @@ def _shape(name: str, seed: int) -> bytes:
 
 @lru_cache(maxsize=1)
 def _library() -> bytes:
-    from ..engine.to_js import library_script
+    from ..engine.translate.to_js import library_script
 
     return library_script().encode()
 
 
 @lru_cache(maxsize=1)
 def _brain_head() -> bytes:
-    from ..engine import brain as B
+    from ..views.alone import brain_head
 
-    head = dict(B.anatomy())
-    roles = B.roles()
-    head["regions"] = [{**r, "title": B.regions()[i].title, "role": roles.get(r["name"], "")} for i, r in enumerate(head["regions"])]
-    wires = B.sketch_connectome()
-    head["wires"] = [[int(j), int(i), round(float(wires[i, j]), 4)] for i in range(len(wires)) for j in range(len(wires)) if wires[i, j] > 0]
-    head["tracts"] = [[name, B.find_region(f"{side} {a}").index, B.find_region(f"{side} {b}").index, strength] for name, strength, pairs in B.TRACTS for a, b in pairs for side in ("left", "right")]
-    head["states"] = [{"name": p.name, "label": p.label, "about": p.blurb, "params": B.resolve(p.name)} for p in B.PRESETS]
-    head["knobs"] = [{"name": p.name, "low": p.low, "high": p.high, "unit": p.unit, "help": p.help, "value": p.default} for p in B.PARAMS]
-    head["back"] = B.back_to_front().round(5).tolist()
-    return json.dumps(head, separators=(",", ":"), ensure_ascii=False).encode()
+    return json.dumps(brain_head(), separators=(",", ":"), ensure_ascii=False).encode()
 
 
 @lru_cache(maxsize=1)
 def _brain_model() -> bytes:
-    from ..views.brain_page import model_data
+    from ..views.alone import brain_model
 
-    return json.dumps(model_data(), separators=(",", ":"), ensure_ascii=False).encode()
+    return json.dumps(brain_model(), separators=(",", ":"), ensure_ascii=False).encode()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -474,14 +465,12 @@ class Handler(BaseHTTPRequestHandler):
         self._send(body, kind, keep=file.suffix == ".woff2")
 
     def _brain(self, path: str) -> None:
-        from ..engine.brain import DATA
+        from ..engine.brains.brain import DATA
 
         if path == "/brain/head.json":
             self._send(_brain_head())
         elif path == "/brain/model.json":
             self._send(_brain_model())
-        elif path == "/brain/engine.js":
-            self._send((HERE.parent / "views" / "brain_engine.js").read_bytes(), "text/javascript")
         elif path in ("/brain/mesh", "/brain/scan"):
             self._send((DATA / f"brain.{path.rsplit('/', 1)[1]}.gz").read_bytes(), "application/octet-stream", keep=True)
         else:

@@ -1,4 +1,4 @@
-// Results as charts. An analysis describes what it shows as a panel (engine/panels.py), and this draws it: large, or small on a block.
+// Results as charts. An analysis describes what it shows as a panel (engine/analysis/panels.py), and this draws it: large, or small on a block.
 "use strict";
 (NL => {
   const el = NL.el, num = NL.num, clamp = NL.clamp;

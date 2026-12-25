@@ -10,8 +10,8 @@ from click.testing import CliRunner
 import neurolab as nl
 from neurolab.cli import main
 from neurolab.commands.connect import examples
-from neurolab.engine import grad as G
-from neurolab.engine.panels import pictures, pictures_of
+from neurolab.flow import grad as G
+from neurolab.engine.analysis.panels import pictures, pictures_of
 from neurolab.flow import KINDS, FlowError, Runner
 from neurolab.flow.equation import fit, read_block, solve
 from neurolab.flow.teach import Net, train

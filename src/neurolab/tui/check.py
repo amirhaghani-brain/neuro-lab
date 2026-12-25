@@ -13,7 +13,8 @@ from textual.widgets import Static
 
 from ..core.doctor import run_diagnostics
 from ..views.present import MARKS, checks_text, heading
-from ..views.term import ACCENT, MUTED, soft
+from ..views.ink import ACCENT, MUTED
+from ..views.term import soft
 from .background import aside, keep_going, tell
 
 
@@ -42,7 +43,7 @@ class CheckPane(VerticalScroll, can_focus=True):
 
     @aside("engine")
     def engine(self) -> None:
-        from ..engine.trust import ENGINE_CHECKS, verify
+        from ..engine.analysis.trust import ENGINE_CHECKS, verify
 
         view, done = self.query_one("#check-engine", Static), []  # type: Any, List[Any]
         title = heading("The engine against known theory")

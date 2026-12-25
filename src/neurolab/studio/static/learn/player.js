@@ -1,7 +1,7 @@
 // Learning by building: the list of projects, and the player that shows one step at a time beside something that runs.
 "use strict";
 (NL => {
-  const el = NL.el, button = NL.button, icon = NL.icon, num = NL.num, clamp = NL.clamp;
+  const el = NL.el, button = NL.button, icon = NL.icon, clamp = NL.clamp;
   NL.plays = {}; NL.lesson = L => NL.lessons.push({ ...L, number: NL.lessons.length + 1 });
 
   // -- what this person has done -----------------------------------------------------------------------------

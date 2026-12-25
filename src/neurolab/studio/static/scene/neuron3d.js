@@ -107,7 +107,7 @@ vec3 matter(vec3 O,vec3 N,vec3 W,float A,float part,float hue,float mark,vec3 ti
 
   NL.Neurons3D = class extends NL.Lens {
     constructor(canvas) {
-      super(canvas); const gl = this.gl;
+      super(canvas);
       this.solid = this.program(`layout(location=0)in vec3 c;layout(location=1)in vec3 n;layout(location=2)in vec4 a;layout(location=3)in vec2 e;${WHERE}uniform vec3 eye;uniform float speed,longest,chosen;out vec3 O,N,W;out float A,H,M;flat out float Q;
 void main(){float s=who.y,g=who.w*(longest+40.),R=a.x;vec3 P=spun(c)*s+place.xyz;float d=distance(eye,P);float alive=a.y<=0.?smoothstep(0.,.12,who.w):smoothstep(g,g-min(30.,g*.3+1.),a.y);R*=alive;if(R>0.||a.x>0.)R=max(R*s*(1.+smoothstep(500.,2600.,d)*.7),alive>0.?px*d*.8:0.);
  vec3 m=spun(n);W=P+m*R;if(a.x==0.)W=place.xyz+(P-place.xyz)*alive;O=c*1.+n*a.x+who.x*3.7;N=m;Q=a.w;A=lively(a.z,a.y*speed);H=who.z;M=(chosen>=0.&&abs(chosen-who.x)<.5)?1.:0.;gl_Position=vp*vec4(W,1.);}`,

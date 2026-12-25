@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import webbrowser
 from pathlib import Path
+from threading import Thread
 from time import monotonic
 from typing import Any, Callable, Iterable, Optional
 
@@ -20,7 +21,9 @@ from textual.widgets import Footer, OptionList, Static, TabbedContent, TabPane
 from ..core.actions import Request, catalogue, checks_for, run_request
 from ..core.workspace import TOOLS, resolve_workspace_root
 from ..engine.runs import Run, save_run
-from ..views.term import ACCENT, soft
+from ..views import ink
+from ..views.ink import ACCENT
+from ..views.term import soft
 from .background import aside, keep_going, tell
 from .bench import BenchPane
 from .check import CheckPane
@@ -29,23 +32,23 @@ from .home import HomePane
 from .live import LivePane
 from .runs import RunsPane
 
-DARK = Theme(name="neurolab", primary="#0ea5a0", secondary="#7c7ff2", accent="#0ea5a0", foreground="#dbe4f0", background="#070c18",
-             surface="#0b1220", panel="#131d30", success="#0ea5a0", warning="#c98a12", error="#e8637a", dark=True,
-             variables={"footer-key-foreground": "#0ea5a0", "border": "#24324a", "block-cursor-background": "#16424d",
-                        "block-cursor-foreground": "#f2f7fb", "block-cursor-text-style": "none",
-                        "block-cursor-blurred-background": "#14243a", "block-cursor-blurred-foreground": "#dbe4f0",
-                        "scrollbar": "#24324a", "scrollbar-background": "#0b1220", "scrollbar-background-hover": "#0b1220",
-                        "scrollbar-background-active": "#0b1220", "scrollbar-hover": "#0ea5a0", "scrollbar-active": "#0ea5a0"})
-LIGHT = Theme(name="neurolab-light", primary="#0d9488", secondary="#4f46e5", accent="#0d9488", foreground="#16202e",
-              background="#f7f9fc", surface="#ffffff", panel="#e9eef5", success="#0d9488", warning="#b7791f", error="#db4c6a", dark=False,
-              variables={"border": "#c9d4e2", "footer-key-foreground": "#0d9488", "block-cursor-background": "#cfeae7",
-                         "block-cursor-foreground": "#16202e", "block-cursor-text-style": "none",
-                         "block-cursor-blurred-background": "#e3ecf3", "block-cursor-blurred-foreground": "#16202e"})
+def _theme(name: str, shade: Any, dark: bool) -> Theme:
+    """Grey, as in the Studio: colour belongs to the data."""
+    return Theme(name=name, primary=shade.ink, secondary=shade.soft, accent=shade.ink, foreground=shade.ink, background=shade.bg, surface=shade.panel,
+                 panel=shade.raised, success=ink.GOOD, warning=ink.WARN, error=ink.BAD, dark=dark, variables={
+                     "footer-key-foreground": shade.ink, "footer-description-foreground": shade.soft, "border": shade.edge,
+                     "block-cursor-background": shade.press, "block-cursor-foreground": shade.ink, "block-cursor-text-style": "none",
+                     "block-cursor-blurred-background": shade.raised, "block-cursor-blurred-foreground": shade.ink, "scrollbar": shade.edge,
+                     "scrollbar-hover": shade.soft, "scrollbar-active": shade.soft, "scrollbar-background": shade.bg,
+                     "scrollbar-background-hover": shade.bg, "scrollbar-background-active": shade.bg})
+
+
+DARK, LIGHT = _theme("neurolab", ink.Dark, True), _theme("neurolab-light", ink.Light, False)
 
 TABS = (("home", "h", "Home"), ("live", "l", "Live neuron"), ("bench", "w", "Workbench"), ("runs", "r", "Runs"), ("files", "f", "Files"), ("check", "c", "Check"))
 
 KEYS = (
-    ("Anywhere", (("h l w r f c", "go to a page"), ("d", "the documentation, in your browser"), ("b", "the 3D brain, in your browser"), ("1 to 6", "a framework's files"),
+    ("Anywhere", (("h l w r f c", "go to a page"), ("o", "the Studio, in your browser"), ("d", "the documentation, in your browser"), ("b", "the 3D brain, in your browser"), ("1 to 6", "a framework's files"),
                   ("ctrl+p", "type what you want, such as chattering"), ("q", "leave"))),
     ("Live neuron", (("space", "touch it"), ("up down", "choose a knob"), ("left right", "turn it, with shift for bigger steps"),
                      ("m  p  n", "next model, next preset, noise on or off"), ("s", "keep it as a run"), ("x", "start again"))),
@@ -81,6 +84,7 @@ class NeuroLabApp(App[None]):
     BINDINGS = [
         *[Binding(key, f"page('{page}')", title, show=False) for page, key, title in TABS],
         *[Binding(str(k), f"tool('{tool}')", TOOLS[tool].name, show=False) for k, tool in enumerate(TOOLS, 1)],
+        Binding("o", "studio", "Studio", show=False),
         Binding("b", "brain", "3D brain", show=False),
         Binding("d", "docs", "Documentation", show=False),
         Binding("question_mark", "keys", "Keys", key_display="?"),
@@ -90,6 +94,7 @@ class NeuroLabApp(App[None]):
     def __init__(self, workspace_path: Optional[Path] = None, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.touched_at = monotonic()
+        self.studio: Any = None
         self.workspace = Path(workspace_path or resolve_workspace_root()).resolve()
 
     @property
@@ -140,12 +145,13 @@ class NeuroLabApp(App[None]):
         self.call_after_refresh(self.query_one(FilesPane).go_to, tool)
 
     def on_home_pane_chosen(self, event: HomePane.Chosen) -> None:
-        {"brain": self.action_brain, "docs": self.action_docs}.get(event.job, lambda: self.action_page(event.job))()
+        {"studio": self.action_studio, "brain": self.action_brain, "docs": self.action_docs}.get(event.job, lambda: self.action_page(event.job))()
 
     def action_keys(self) -> None:
         self.push_screen(Help())
 
     def get_system_commands(self, screen: Screen) -> Iterable[SystemCommand]:
+        yield SystemCommand("Open the Studio", "Lessons, the Station and the canvas, in your browser", self.action_studio)
         yield SystemCommand("Explore the 3D brain", "Opens in your browser", self.action_brain)
         yield SystemCommand("Read the documentation", "Opens in your browser", self.action_docs)
         for kind in catalogue():
@@ -209,9 +215,27 @@ class NeuroLabApp(App[None]):
 
         tell(self, self.show_file, write_docs(start=start))
 
+    def action_studio(self) -> None:
+        """The Studio runs beside the dashboard, and stops with it."""
+        from ..studio.server import address, serve
+
+        if self.studio is None:
+            self.studio = serve(self.workspace)
+            Thread(target=self.studio[0].serve_forever, kwargs={"poll_interval": 0.2}, daemon=True).start()
+        webbrowser.open(address(*self.studio, once=True))
+        self.say("The Studio is open in your browser. It stops when you leave the dashboard.")
+
+    def on_unmount(self) -> None:
+        if self.studio is not None:
+            server, studio = self.studio
+            server.shutdown()
+            server.server_close()
+            studio.canvases.close()
+            studio.jobs.close()
+
     @aside("brain")
     def action_brain(self) -> None:
-        from ..views.brain_page import write_brain
+        from ..views.alone import write_brain
 
         page = self.workspace / "results" / "living-brain.html"
         page.parent.mkdir(parents=True, exist_ok=True)

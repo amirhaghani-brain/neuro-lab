@@ -8,16 +8,16 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from neurolab.engine import brain
-from neurolab.engine.cells import MODELS, get_model
-from neurolab.engine.measure import describe, find_bursts, measure, measure_train
-from neurolab.engine.network import simulate_network
+from neurolab.engine.brains import brain
+from neurolab.engine.neurons.cells import MODELS, get_model
+from neurolab.engine.analysis.measure import describe, find_bursts, measure, measure_train
+from neurolab.engine.networks.network import simulate_network
 from neurolab.engine.recording import Recording, Trace
-from neurolab.engine.simulate import LiveCell, Stimulus, simulate
-from neurolab.engine.trust import ENGINE_CHECKS, check_data, check_run, identical
+from neurolab.engine.neurons.simulate import LiveCell, Stimulus, simulate
+from neurolab.engine.analysis.trust import ENGINE_CHECKS, check_data, check_run, identical
 from neurolab.engine.runs import rerun
 
-VIEWS = Path(brain.__file__).parents[1] / "views"
+SCENE = Path(brain.__file__).parents[2] / "studio" / "static" / "scene"
 
 
 @pytest.mark.parametrize("check", ENGINE_CHECKS, ids=lambda c: c.__name__.strip("_"))
@@ -163,9 +163,9 @@ def test_a_wiring_file_of_the_wrong_size_is_refused(tmp_path: Path) -> None:
 @pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
 def test_browser_brain_equals_the_python_one(tmp_path: Path) -> None:
     """Started alike and without noise, the page and the engine must take the same path."""
-    from neurolab.views.brain_page import model_data
+    from neurolab.views.alone import brain_model
 
-    data, n = model_data(), len(brain.regions())
+    data, n = brain_model(), len(brain.regions())
     params = brain.resolve("rest", {"noise": 0.0})
     data["presets"][0]["params"] = params
     data["wiring"] = brain.balance(brain.sketch_connectome()).ravel().tolist()
@@ -174,7 +174,7 @@ def test_browser_brain_equals_the_python_one(tmp_path: Path) -> None:
     settle = int(round(min(2000.0 / params["tempo"], 8000.0)))
     (tmp_path / "in.json").write_text(json.dumps({"model": data, "start": start, "steps": settle + 1000, "settle": settle}))
     script = f"""
-      const {{BrainEngine}} = require({json.dumps(str(VIEWS / 'brain_engine.js'))});
+      const {{BrainEngine}} = require({json.dumps(str(SCENE / 'brain_engine.js'))});
       const I = JSON.parse(require('fs').readFileSync({json.dumps(str(tmp_path / 'in.json'))})), e = new BrainEngine(I.model, 1), out = [];
       I.start.forEach((row, k) => row.forEach((v, i) => e.y[k + 1][i] = v)); e.fill();
       for (let s = 0; s < I.steps; s++) {{ if (s >= I.settle && (s - I.settle) % 4 === 0) out.push(Array.from({{length: e.n}}, (_, r) => e.read(r))); e.advance(); }}

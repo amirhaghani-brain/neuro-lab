@@ -6,9 +6,10 @@ from typing import Any, List
 
 import numpy as np
 
+from .ink import MIDDLE
+
 W, H = 240, 120
-INKS = ("#12908a", "#7378ee", "#dd5f79", "#c08a22")
-SOFT = "#8d95a0"
+INKS, SOFT = MIDDLE, "#8b9099"
 
 
 def _frame(parts: List[str]) -> str:
@@ -26,6 +27,11 @@ def _scale(values: np.ndarray, size: float, flip: bool = False, pad: float = 6.0
 def _path(x: np.ndarray, y: np.ndarray, ink: str, width: float = 1.6) -> str:
     """At most two points for every step to the right: the highest and the lowest there."""
     good = np.isfinite(x) & np.isfinite(y)
+    if not good.any():
+        return ""
+    if not good.all() and np.count_nonzero(np.diff(good.astype(int))) < 200:  # a line with gaps is several lines
+        edges = np.flatnonzero(np.diff(np.concatenate([[0], good.astype(int), [0]])))
+        return "".join(_path(x[a:b], y[a:b], ink, width) for a, b in zip(edges[::2], edges[1::2]))
     x, y = x[good], y[good]
     if x.size > 4 * W and np.all(np.diff(x) >= 0):
         cuts = np.linspace(0, x.size, W + 1).astype(int)
@@ -103,7 +109,7 @@ def _raster(panel: Any) -> str:
 
 
 def _pictures(panel: Any) -> str:
-    from ..engine.panels import pictures_of
+    from ..engine.analysis.panels import pictures_of
     from .figure import png
 
     count = min(int(panel["count"]), 21)
@@ -122,7 +128,7 @@ DRAWN = {"pictures": _pictures, "xy": _panel, "heat": _heat, "bars": _bars, "ras
 
 def thumbnail(rec: Any) -> str:
     """The run as a small SVG picture. Never fails: an empty picture is better than none in a list."""
-    from ..engine.panels import of_recording
+    from ..engine.analysis.panels import of_recording
 
     try:
         panels = of_recording(rec)

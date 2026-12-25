@@ -25,7 +25,7 @@ The model is one myelinated fibre with 41 nodes in uniform tissue. It gives you:
 
 [[figure nerve-distance | Twice the distance needs about four times the current.]]
 
-**Limits.** Real tissue is not uniform, scar grows around an implant, and a nerve has thousands of fibres. The membrane of this model reacts fast, so for pulses under 0.05 ms a real nerve will need more than it says. For a device you need a geometry from images and a tool such as COMSOL or Sim4Life together with NEURON.
+**Limits.** Real tissue is not uniform, scar grows around an implant, and a nerve has thousands of fibres. The membrane of this model reacts fast: its chronaxie is about 0.02 to 0.03 ms, while large myelinated fibres are measured at about 0.05 to 0.2 ms, depending on the electrode (Ranck 1975; West and Wolstencroft 1983). So for pulses under about 0.3 ms expect a real nerve to need more than the model says, compared with its rheobase. For a device you need a geometry from images and a tool such as COMSOL or Sim4Life together with NEURON.
 
 ## Excite one neuron
 

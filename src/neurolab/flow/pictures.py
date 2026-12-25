@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Mapping, Tuple
 
 import numpy as np
 
-from ..engine import panels as P
+from ..engine.analysis import panels as P
 from .blocks import Arrived, Outcome, World, _place, block, choice, number, show_examples
 from .values import Examples, FlowError, stamp
 

@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 
 import click
 
+from ..views import ink
 from .science import FILE, TIME, explained, keep, print_json, progress, results_folder, screen, short, show_page
 
 
@@ -21,7 +22,7 @@ def findings(rec: Any) -> Dict[str, Any]:
 
 def _present(ctx: click.Context, console: Any, rec: Any, *, title: str = "", report: bool = False, as_json: bool = False, save: bool = True) -> Any:
     """Show an analysis, keep it, and hand back the saved run."""
-    from ..engine.measure import measure
+    from ..engine.analysis.measure import measure
     from ..views.present import show_recording
 
     if as_json:
@@ -47,7 +48,7 @@ def brain(ctx, wiring, output, browser):
     lab brain learn my-brain           let the links learn from fMRI
     lab brain zoom "left precentral"   rebuild one region from copies of human neurons
 
-    The page shows real anatomy from the ICBM 152 average brain, with a simulated
+    The page shows the real brain of one person (Colin 27), with a simulated
     rhythm in each of 76 regions. It works without internet.
     """
     if ctx.invoked_subcommand:
@@ -55,8 +56,8 @@ def brain(ctx, wiring, output, browser):
             raise click.UsageError("--wiring and --output belong to the plain 'lab brain'. A recipe names its own wiring.")
         ctx.obj["browser"] = browser
         return
-    from ..engine.brain import read_connectome
-    from ..views.brain_page import write_brain
+    from ..engine.brains.brain import read_connectome
+    from ..views.alone import write_brain
 
     console = screen()
     with explained():
@@ -72,7 +73,7 @@ def brain(ctx, wiring, output, browser):
 
 def _recipe(ctx: click.Context, name: Optional[str]) -> Any:
     from ..core import actions
-    from ..engine import workshop
+    from ..engine.brains import workshop
 
     if not name:
         return workshop.measured_brain()
@@ -84,7 +85,7 @@ def _recipe(ctx: click.Context, name: Optional[str]) -> Any:
 
 def _get(console: Any, names: List[str], again: bool = False) -> None:
     """Fetch the data sets that are not here yet, and say whose they are."""
-    from ..engine import opendata
+    from ..engine.files import opendata
 
     for name in names:
         data = opendata.find(name)
@@ -111,8 +112,8 @@ def build(ctx, recipe, minutes, seed, as_json):
     waves of real people. Then it opens the finished brain in 3D.
     Open data that is missing is fetched first.
     """
-    from ..engine import workshop
-    from ..views.brain_page import write_brain
+    from ..engine.brains import workshop
+    from ..views.alone import write_brain
 
     console = screen()
     with explained():
@@ -149,7 +150,7 @@ def tune(ctx, recipe, minutes, seed, write, report):
     Tries 20 combinations of coupling and bridge. They are chosen on one half of
     the pairs of regions and tested on the other half, so the score is honest.
     """
-    from ..engine import workshop
+    from ..engine.brains import workshop
 
     console = screen()
     with explained():
@@ -189,7 +190,7 @@ def lesion(ctx, regions, recipe, repeats, minutes, seed, report, as_json):
     changes that are larger than those from one scan to the next. Put each name
     in quotation marks.
     """
-    from ..engine import workshop
+    from ..engine.brains import workshop
 
     console = screen()
     with explained():
@@ -219,7 +220,7 @@ def learn(ctx, recipe, rounds, minutes, seed, output, force, report):
     other. This makes links a little stronger or weaker, round after round, until
     the regions move together more like those of real people. It never adds a link.
     """
-    from ..engine import workshop
+    from ..engine.brains import workshop
 
     console = screen()
     with explained():
@@ -254,7 +255,7 @@ def zoom(ctx, region, recipe, exciting, inhibiting, duration, rate, seed, report
     Every model neuron copies a living one that the Allen Institute measured.
     The rest of the brain keeps running and drives them.
     """
-    from ..engine import workshop
+    from ..engine.brains import workshop
 
     console = screen()
     with explained():
@@ -282,8 +283,8 @@ def data(ctx):
         return
     from rich.text import Text
 
-    from ..engine import opendata
-    from ..engine.practice import PRACTICE
+    from ..engine.files import opendata
+    from ..engine.files.practice import PRACTICE
     from ..views.present import heading, table
 
     console = screen()
@@ -291,12 +292,12 @@ def data(ctx):
     console.print(heading("Open data", "real measurements, fetched when you ask"))
     rows = []
     for d in opendata.DATASETS.values():
-        here = Text("here", style="#0ea5a0") if d.here else Text("not yet", style="grey58")
-        rows.append([Text(d.name, style="bold"), Text(d.title).append(f"\n{d.use}", style="#0ea5a0"), opendata.size_text(d.size), here])
+        here = Text("here", style=ink.ACCENT) if d.here else Text("not yet", style="grey58")
+        rows.append([Text(d.name, style="bold"), Text(d.title).append(f"\n{d.use}", style=ink.ACCENT), opendata.size_text(d.size), here])
     console.print(table(["", "", "size", ""], rows, (2,)))
     console.print()
     console.print(heading("Practice recordings", "made by NeuroLab, so the true answer is known"))
-    console.print(table(["", ""], [[Text(f"practice/{n}", style="bold"), Text(title).append(f"\n{use}", style="#0ea5a0")] for n, (title, use, _) in PRACTICE.items()]))
+    console.print(table(["", ""], [[Text(f"practice/{n}", style="bold"), Text(title).append(f"\n{use}", style=ink.ACCENT)] for n, (title, use, _) in PRACTICE.items()]))
     console.print(f"\nlab data about hcp   source and licence      lab data get hcp   fetch it\nKept in {short(opendata.folder())}", style="grey58", markup=False)
 
 
@@ -306,7 +307,7 @@ def about(name):
     """Say where a data set comes from and how to cite it."""
     from rich.text import Text
 
-    from ..engine import opendata
+    from ..engine.files import opendata
     from ..views.present import heading, table
 
     with explained():
@@ -325,7 +326,7 @@ def about(name):
 @click.option("--again", is_flag=True, help="Fetch it again, even when it is here.")
 def get(names, again):
     """Fetch data sets. NAMES can be several, or 'all'."""
-    from ..engine import opendata
+    from ..engine.files import opendata
 
     console = screen()
     with explained():

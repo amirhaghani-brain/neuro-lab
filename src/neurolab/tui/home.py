@@ -25,7 +25,8 @@ from ..core.workspace import TOOLS, list_tool_files
 from ..engine.runs import list_runs
 from ..views.art import wordmark
 from ..views.present import verdict_mark
-from ..views.term import ACCENT, MUTED, SECOND, soft
+from ..views.ink import ACCENT, MUTED, SECOND
+from ..views.term import soft
 from .background import aside, keep_going, tell
 
 
@@ -54,7 +55,7 @@ class BrainView(Widget):
 
     @aside("think")
     def think(self) -> None:
-        from ..engine.brain import simulate_brain
+        from ..engine.brains.brain import simulate_brain
         from ..views.braincast import glow
 
         light = glow(simulate_brain(5000.0, preset="rest", progress=keep_going).trace("activity").data)
@@ -107,6 +108,7 @@ class BrainView(Widget):
 
 
 JOBS = (
+    ("studio", "Open the Studio: learn, build and see it", "o"),
     ("live", "Touch a living neuron", "l"),
     ("docs", "Learn it: lessons, guides, every command", "d"),
     ("bench", "Use a tool, from phase planes to decoding", "w"),

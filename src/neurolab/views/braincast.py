@@ -13,12 +13,12 @@ from typing import List, Optional, Tuple
 import numpy as np
 from rich.style import Style
 
-from ..engine.brain import anatomy, mesh_bytes
+from ..engine.brains.brain import anatomy, mesh_bytes
 
 SHADES, HEATS = 14, 12
 POINTS_PER_PIXEL = 24
-_CORTEX = np.array([[17, 24, 42], [96, 112, 158]], dtype=float)     # in shadow, in light
-_CONTEXT = np.array([[13, 18, 31], [58, 68, 98]], dtype=float)      # cerebellum and brainstem
+_CORTEX = np.array([[34, 26, 25], [196, 172, 161]], dtype=float)    # in shadow, in light
+_CONTEXT = np.array([[24, 18, 18], [118, 93, 87]], dtype=float)     # cerebellum and brainstem
 _GLOW = np.array([[20, 120, 128], [60, 226, 210], [236, 255, 250]], dtype=float)
 
 

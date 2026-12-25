@@ -31,10 +31,10 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, 
 
 import numpy as np
 
-from ..engine import grad as G
-from ..engine.formula import CONSTANTS, FUNCTIONS, FormulaError, closest
-from ..engine.grammar import NAME, NUMBER, Grammar, NeuroError, bare, pieces
-from ..engine.neuro import quantity
+from . import grad as G
+from ..engine.language.formula import CONSTANTS, FUNCTIONS, FormulaError, closest
+from ..engine.language.grammar import NAME, NUMBER, Grammar, NeuroError, bare, pieces
+from ..engine.language.neuro import quantity
 from .values import Examples, FlowError
 
 OVER = ("sum", "mean")                       # run over a whole vector
@@ -77,7 +77,7 @@ class _Sums(ast.NodeTransformer):
 
 
 def _tree(text: str, line: int, grammar: Grammar) -> ast.expr:
-    from ..engine.formula import read
+    from ..engine.language.formula import read
 
     plain = grammar.plain(bare(text.replace("^", "**")))
     # The reader of formulas knows functions of numbers only, so the others go through it in disguise.

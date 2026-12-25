@@ -10,7 +10,7 @@ import pytest
 from neurolab.core import launcher
 from neurolab.core.workspace import create_file_from_template, find_workspace, remember_workspace
 from neurolab.engine.recording import Recording, Trace
-from neurolab.engine.simulate import simulate
+from neurolab.engine.neurons.simulate import simulate
 from neurolab.views import braincast, term
 from neurolab.views.present import picture, readable
 

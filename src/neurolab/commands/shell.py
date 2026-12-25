@@ -35,11 +35,12 @@ from ..core.workspace import (
     remember_workspace,
     scaffold_new_project,
 )
+from ..views import ink
 from ..views.art import brain_text, wordmark
 
 console = Console(highlight=False)
 
-TEAL, INDIGO, SOFT = "#0ea5a0", "#7c7ff2", "grey58"
+TEAL, INDIGO, SOFT = ink.ACCENT, ink.SECOND, ink.MUTED
 TOOL_KEYS = {str(k): tool_id for k, tool_id in enumerate(TOOLS, 1)}
 SCIENCE = ("sim", "open", "fit", "check", "results", "show", "repeat", "compare", "export", "models", "brain", "analyze",
            "phase", "bifurcation", "map", "sensitivity", "stim", "sort", "decode", "data", "docs", "example")
@@ -58,7 +59,7 @@ def good(text: str) -> None:
 
 
 def bad(text: str) -> None:
-    console.print(Text.assemble(("✗ ", "bold #e8637a"), text))
+    console.print(Text.assemble(("✗ ", f"bold {ink.BAD}"), text))
 
 
 def title(text: str, note: str = "") -> None:

@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from neurolab.core import launcher
-from neurolab.engine.custom import tomllib
+from neurolab.engine.language.custom import tomllib
 from neurolab.core.deps import (
     format_missing_report,
     install_hint,

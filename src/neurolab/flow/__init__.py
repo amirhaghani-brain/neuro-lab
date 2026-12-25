@@ -86,7 +86,7 @@ class Flow:
 
     def recording(self, done: Mapping[str, Outcome], show: Sequence[str] = ()) -> Recording:
         """What was found, as a result that can be kept. Without ``show``: the blocks that no other one listens to."""
-        from ..engine.panels import analysis
+        from ..engine.analysis.panels import analysis
 
         heard = {w["from"][0] for w in self.data["wires"]}
         ends = [id for id in show if id in done] or [b["id"] for b in self.data["blocks"] if b["id"] in done and b["id"] not in heard and done[b["id"]].panels] or list(done)[-1:]

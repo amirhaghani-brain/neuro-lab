@@ -14,7 +14,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-from ..engine import panels as P
+from ..engine.analysis import panels as P
 from ..engine.recording import Recording
 from . import cells as N
 from . import equation as E
@@ -264,7 +264,7 @@ def recording(s: Mapping[str, Any], got: Any, world: World) -> Outcome:
         raise FlowError("Choose a recording.")
     try:
         if text.startswith("practice/"):
-            from ..engine.practice import practice
+            from ..engine.files.practice import practice
 
             rec = practice(text)
         elif text.startswith("run/"):
@@ -272,7 +272,7 @@ def recording(s: Mapping[str, Any], got: Any, world: World) -> Outcome:
 
             rec = find_run((world.workspace or Path(".")) / "results", text[4:]).load()
         else:
-            from ..engine.importer import open_recording
+            from ..engine.files.importer import open_recording
 
             rec = open_recording(_place(text, world))
     except (ValueError, OSError, LookupError) as error:
@@ -535,7 +535,7 @@ def _brain_ports(s: Mapping[str, Any]) -> Tuple[List[Port], List[Port]]:
        {"type": "text", "key": "listen", "label": "Listen to", "value": "left lateral occipital, left superior frontal", "hint": "regions"}, takes=_brain_ports,
        more="The living brain of NeuroLab: one neural mass (Jansen and Rit) for each region. Its wiring is a sketch, and its regions are averages of millions of cells.")
 def brain(s: Mapping[str, Any], got: Dict[str, List[Arrived]], world: World) -> Outcome:
-    from ..engine.program import Brain
+    from ..engine.brains.program import Brain
 
     made = Brain(s["state"], seed=world.seed)
     try:
@@ -640,7 +640,7 @@ def find(s: Mapping[str, Any], got: Dict[str, List[Arrived]], world: World) -> O
        number("level", "Count as a spike above", 4.5, 3, 8, "× noise", least=2, most=20), takes=[("in", "signal", ("signal",), False, True)], gives=[("spikes", "spikes", ("spikes",))],
        more="For recordings from outside the cells, with at least a few thousand samples per second. It takes some seconds.")
 def sort(s: Mapping[str, Any], got: Dict[str, List[Arrived]], world: World) -> Outcome:
-    from ..engine.sorting import sort as work
+    from ..engine.analysis.sorting import sort as work
 
     x = _one_signal(got)
     if x.rate < 5000:
@@ -754,7 +754,7 @@ def chart(s: Mapping[str, Any], got: Dict[str, List[Arrived]], world: World) -> 
 @block("spectrum", "Rhythms", "Look", "How strong every rhythm is", number("low", "From", 1, 0, 100, "Hz", least=0), number("high", "To", 100, 5, 1000, "Hz", least=0.01),
        takes=[("in", "signal", ("signal",), False, True)], gives=[("table", "spectrum", ("table",))], more="Welch's method: the signal is cut into overlapping stretches, and their spectra are averaged.")
 def spectrum(s: Mapping[str, Any], got: Dict[str, List[Arrived]], world: World) -> Outcome:
-    from ..engine.measure import spectrum as work
+    from ..engine.analysis.measure import spectrum as work
 
     x = _one_signal(got)
     lines, best, outs = [], None, {}

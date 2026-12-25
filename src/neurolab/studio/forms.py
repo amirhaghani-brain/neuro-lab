@@ -61,7 +61,7 @@ def form(command: str) -> Dict[str, Any]:
 
 def all_tools() -> List[Dict[str, Any]]:
     """The tools with their questions, examples and forms."""
-    from ..engine.opendata import DATASETS, size_text
+    from ..engine.files.opendata import DATASETS, size_text
     from ..core.toolbox import LEVELS, TOOLS
 
     out = []

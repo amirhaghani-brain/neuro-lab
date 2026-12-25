@@ -8,8 +8,8 @@
   const cache = new Map();
   const read = text => {
     if (cache.has(text)) return cache.get(text);
-    const T = []; const re = /\s*(?:(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|(d([A-Za-zα-ω]\w*)\/dt\b)|([A-Za-zα-ωΑ-Ω∞]\w*'?)|(>=|<=|==|!=|\*\*|->|[-+*/^(),<>=~·]))/gy; let k = 0;
-    while (k < text.length) { re.lastIndex = k; const q = re.exec(text); if (!q) { if (/^\s*$/.test(text.slice(k))) break; throw new Error(`I cannot read '${text.slice(k)}'`); } T.push(q[1] ? { t: "num", v: +q[1], raw: q[1] } : q[2] ? { t: "rate", n: q[3] } : q[4] ? (q[4].endsWith("'") ? { t: "rate", n: q[4].slice(0, -1) } : { t: "name", n: q[4] }) : { t: "op", o: q[5] === "**" ? "^" : q[5] === "·" ? "*" : q[5] }); k = re.lastIndex; }
+    const T = []; const re = /\s*(?:(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|(d(2?)([A-Za-zα-ω]\w*)\/d([a-z][A-Za-z]*)(2?)\b)|([A-Za-zα-ωΑ-Ω∞]\w*'?)|(>=|<=|==|!=|\*\*|->|[-+*/^(),<>=~·]))/gy; let k = 0;
+    while (k < text.length) { re.lastIndex = k; const q = re.exec(text); if (!q) { if (/^\s*$/.test(text.slice(k))) break; throw new Error(`I cannot read '${text.slice(k)}'`); } T.push(q[1] ? { t: "num", v: +q[1], raw: q[1] } : q[2] ? { t: "rate", n: q[4], by: q[5], twice: !!q[3] } : q[7] ? (q[7].endsWith("'") ? { t: "rate", n: q[7].slice(0, -1), by: "t" } : { t: "name", n: q[7] }) : { t: "op", o: q[8] === "**" ? "^" : q[8] === "·" ? "*" : q[8], dot: q[8] === "·" }); k = re.lastIndex; }
     let i = 0; const is = o => T[i] && T[i].t === "op" && T[i].o === o, eat = o => { if (!is(o)) throw new Error(`I expected '${o}' in '${text}'`); i++; };
     const atom = () => {
       const q = T[i]; if (!q) throw new Error(`'${text}' stops too early`);
@@ -18,7 +18,7 @@
     }, mul1 = e => e;
     const LEVELS = [["=", "~", "->"], ["<", ">", "<=", ">=", "==", "!="], ["+", "-"], ["*", "/"]];
     const power = () => { let a = atom(); if (is("^")) { i++; const b = is("-") ? (i++, { t: "neg", a: power() }) : power(); a = { t: "bin", o: "^", a, b }; } return a; };
-    const level = n => { if (n > 3) return power(); let a = n === 2 && is("-") ? (i++, { t: "neg", a: level(3) }) : level(n + 1); while (T[i] && T[i].t === "op" && LEVELS[n].includes(T[i].o)) { const o = T[i++].o; a = { t: "bin", o, a, b: level(n + 1) }; } return a; };
+    const level = n => { if (n > 3) return power(); let a = n === 2 && is("-") ? (i++, { t: "neg", a: level(3) }) : level(n + 1); while (T[i] && T[i].t === "op" && LEVELS[n].includes(T[i].o)) { const { o, dot } = T[i++]; a = { t: "bin", o, dot, a, b: level(n + 1) }; } return a; };
     const tree = level(0); if (i < T.length) throw new Error(`I cannot read '${text}'`);
     cache.set(text, tree); if (cache.size > 800) cache.delete(cache.keys().next().value); return tree;
   };
@@ -48,17 +48,17 @@
     switch (a.t) {
       case "num": return m("mn", a.raw.replace(/^\./, "0.")); case "group": return wrap(w(a.a), inside > 0 && !["name", "num", "call"].includes(bare(a).t));
       case "name": { if (opts.env && a.n in opts.env) { const v = opts.env[a.n]; if (typeof v !== "object") return number(v); if (opts.deep) return number(run(v, opts.env)); } const e = symbol(a.n, opts.kind ? opts.kind(a.n) : ""); e.setAttribute("data-name", a.n); return e; }
-      case "rate": return m("mfrac", m("mrow", m("mi", "d"), symbol(a.n, opts.kind ? opts.kind(a.n) : "")), m("mrow", m("mi", "d"), m("mi", "t")));
+      case "rate": { const d = () => m("mi", "d"), two = e => a.twice ? m("msup", e, m("mn", "2")) : e; return m("mfrac", m("mrow", two(d()), symbol(a.n, opts.kind ? opts.kind(a.n) : "")), m("mrow", d(), two(symbol(a.by || "t")))); }
       case "neg": return m("mrow", m("mo", "−"), w(a.a, 2));
       case "call": {
-        const [x, y] = a.args; if (a.f === "sqrt") return m("msqrt", w(x)); if (a.f === "abs") return m("mrow", m("mo", "|"), w(x), m("mo", "|")); if (a.f === "exp") return m("msup", m("mi", "e"), w(x));
+        const [x, y] = a.args; if (a.f === "sqrt") return m("msqrt", w(x)); if (a.f === "abs") return m("mrow", m("mo", "|"), w(x), m("mo", "|")); if (a.f === "exp") return m("msup", m("mi", "e"), w(x)); if (a.f === "factorial") return m("mrow", w(x, 2), m("mo", "!"));
         if (a.f === "mean" && x.t !== "bin" && x.t !== "call") return m("mover", w(x), m("mo", "¯")); if (a.f === "sum") return m("mrow", y ? m("munder", m("mo", "∑"), w(y)) : m("mo", "∑"), w(x, 1));
         return m("mrow", word(a.f), m("mo", "("), a.args.map((q, i) => i ? [m("mo", ","), w(q)] : w(q)), m("mo", ")"));
       }
       default: {
         if (a.o === "/") return m("mfrac", w(bare(a.a)), w(bare(a.b)));
         if (a.o === "^") { const base = bare(a.a); return m("msup", wrap(w(base), !["name", "num"].includes(base.t) && !(base.t === "call" && base.f === "abs")), w(bare(a.b))); }
-        if (a.o === "*") { const l = bare(a.a), r = bare(a.b), tight = !opts.env && !(r.t === "num") && !(r.t === "bin" && r.o === "*" && false); return m("mrow", w(a.a, 1), tight ? m("mspace") : m("mo", "×"), w(a.b, 1)); }
+        if (a.o === "*") { const l = bare(a.a), r = bare(a.b), tight = !opts.env && !(r.t === "num") && !(r.t === "bin" && r.o === "*" && false); return m("mrow", w(a.a, 1), a.dot ? m("mo", "·") : tight ? m("mspace") : m("mo", "×"), w(a.b, 1)); }
         const sign = { "-": "−", "~": "≈", ">=": "≥", "<=": "≤", "!=": "≠", "==": "=", "->": "→" }[a.o] || a.o, sum = a.o === "+" || a.o === "-";
         return wrap(m("mrow", w(a.a, 0), m("mo", sign), w(a.b, sum && a.o === "-" && ["+", "-"].includes(bare(a.b).o) ? 1 : 0)), sum && inside > 1);
       }

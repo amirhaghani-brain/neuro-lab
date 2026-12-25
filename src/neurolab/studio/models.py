@@ -6,11 +6,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
 
 from ..core.actions import catalogue, locate
-from ..engine import circuit as C
-from ..engine.circuit import _cell_of
-from ..engine.custom import CustomModel
-from ..engine.library import as_equations, find_model
-from ..engine.neuro import compile_text
+from ..engine.networks import circuit as C
+from ..engine.networks.circuit import _cell_of
+from ..engine.language.custom import CustomModel
+from ..engine.language.library import as_equations, find_model
+from ..engine.language.neuro import compile_text
 
 
 def listing(workspace: Path) -> List[Dict[str, Any]]:

@@ -15,7 +15,8 @@ from textual.widgets.option_list import Option
 
 from ..engine.runs import Run, compare, list_runs, rerun
 from ..views.present import checks_text, comparison_table, heading, picture, same_part, sentences, time_text, verdict_mark
-from ..views.term import MUTED, WARM, soft
+from ..views.ink import MUTED, WARM
+from ..views.term import soft
 from .background import aside, keep_going, tell
 
 EMPTY = ("No runs yet.\n\nPress l for the live neuron and s to keep what you see,\n"
@@ -138,7 +139,7 @@ class RunsPane(Horizontal):
 
     @aside("work", replace=False)
     def repeat(self, run: Run) -> None:
-        from ..engine.trust import identical
+        from ..engine.analysis.trust import identical
 
         tell(self.app, self.app.say, f"Repeating {run.title}")
         try:
@@ -165,7 +166,7 @@ class RunsPane(Horizontal):
         tell(self.app, self.fill)
 
     def action_export(self) -> None:
-        from ..engine.export import brian2_script
+        from ..engine.files.export import brian2_script
 
         run = self.current
         if not run:

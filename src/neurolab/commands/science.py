@@ -14,6 +14,8 @@ from typing import Any, Callable, Iterator, Optional
 
 import click
 
+from ..views import ink
+
 # numpy and the engine are imported inside the commands that need them, so that
 # `lab --help` and `lab new` stay instant.
 
@@ -71,7 +73,7 @@ def progress(text: str) -> Iterator[Callable[..., None]]:
     from rich.console import Console
     from rich.progress import BarColumn, Progress, TextColumn, TimeRemainingColumn
 
-    with Progress(TextColumn("{task.description}"), BarColumn(width=32, complete_style="#0ea5a0"), TimeRemainingColumn(),
+    with Progress(TextColumn("{task.description}"), BarColumn(width=32, complete_style=ink.ACCENT), TimeRemainingColumn(),
                   console=Console(stderr=True), transient=True) as bar:
         task = bar.add_task(text, total=1.0)
         yield lambda done, *_: bar.update(task, completed=done)
@@ -147,7 +149,7 @@ def find_result(ctx: click.Context, text: str, data: bool = True) -> Any:
 
 def shared_data(text: str) -> Optional[Path]:
     """The recording that an open data set holds: ``eeg-rest`` or ``eeg-rest/eyes-open``. Nothing if TEXT is no data set."""
-    from ..engine import opendata
+    from ..engine.files import opendata
 
     name, _, file = text.strip("/").partition("/")
     if name.lower() not in opendata.DATASETS:
@@ -169,7 +171,7 @@ def shared_data(text: str) -> Optional[Path]:
 
 def shared_sweep(text: str, sweep: str) -> str:
     """The sweeps that a part such as ``human-neuron/noise`` stands for, unless --sweep says otherwise."""
-    from ..engine import opendata
+    from ..engine.files import opendata
 
     name, _, part = text.strip("/").partition("/")
     data = opendata.DATASETS.get(name.lower())
@@ -183,9 +185,9 @@ def shared_sweep(text: str, sweep: str) -> str:
 
 def load_result(ctx: click.Context, text: str, data: bool = True, **reading: Any) -> Any:
     """The recording inside a saved run or a file. For DATA, see ``find_result``."""
-    from ..engine import opendata
-    from ..engine.importer import open_recording
-    from ..engine.practice import is_practice, practice
+    from ..engine.files import opendata
+    from ..engine.files.importer import open_recording
+    from ..engine.files.practice import is_practice, practice
 
     if is_practice(text):
         return practice(text)
@@ -301,8 +303,8 @@ def sim(ctx, model, preset, params, sweep, duration, seed, dt, stimulus, start, 
     `lab new cell` or `lab new network`.
     """
     from ..core import actions
-    from ..engine.measure import measure
-    from ..engine.simulate import Stimulus
+    from ..engine.analysis.measure import measure
+    from ..engine.neurons.simulate import Stimulus
     from ..views.present import show_recording
 
     console = screen()
@@ -376,14 +378,14 @@ def open_cmd(ctx, file, kind, time_unit, rate, threshold, variable, sweep, save,
     NWB, Spike2, Blackrock, Plexon and more). It says what it had to guess.
     """
     from ..core import actions
-    from ..engine.measure import measure
-    from ..engine.trust import check_data
+    from ..engine.analysis.measure import measure
+    from ..engine.analysis.trust import check_data
     from ..views.present import show_recording
 
     console = screen()
     with explained():
-        from ..engine.importer import open_recording
-        from ..engine.practice import is_practice, practice
+        from ..engine.files.importer import open_recording
+        from ..engine.files.practice import is_practice, practice
 
         ours = is_practice(file) and not file.expanduser().is_file()
         path = file if ours or file.expanduser().is_file() else shared_data(str(file)) or locate(ctx, file)
@@ -411,7 +413,7 @@ def open_cmd(ctx, file, kind, time_unit, rate, threshold, variable, sweep, save,
 @click.pass_context
 def example_cmd(ctx, force):
     """Make an example recording, to try things before you have your own."""
-    from ..engine.example import ABOUT, NAME, write_example
+    from ..engine.files.example import ABOUT, NAME, write_example
 
     console, path = screen(), ctx.obj["workspace"] / "data" / NAME
     with explained():
@@ -458,7 +460,7 @@ def fit(ctx, recording, model, neuron, effort, seed, kind, time_unit, rate, thre
     alone, many neurons can explain the data, and it says so.
     """
     from ..core import actions
-    from ..engine.fit import fit as fit_model
+    from ..engine.analysis.fit import fit as fit_model
     from ..views.present import heading, picture, sentences, table
 
     console = screen()
@@ -515,7 +517,7 @@ def check(ctx, result, kind, time_unit, rate, threshold, variable, sweep, as_jso
     something fails, so scripts can rely on it.
     """
     from ..core import actions
-    from ..engine.trust import verify
+    from ..engine.analysis.trust import verify
     from ..views.present import checks_text, heading
 
     console = screen()
@@ -639,7 +641,7 @@ def repeat(ctx, run, params, seed, duration, dt, save):
     lab repeat 3 -p I=350      the same run with a stronger current
     """
     from ..engine.runs import compare as compare_runs, find_run, rerun
-    from ..engine.trust import identical
+    from ..engine.analysis.trust import identical
     from ..views.present import comparison_table, heading
 
     console = screen()
@@ -660,9 +662,9 @@ def repeat(ctx, run, params, seed, duration, dt, save):
             console.print(heading(found.title))
             console.print()
             if same:
-                console.print("[bold #0ea5a0]✓[/] Exactly the same result, to the last digit.")
+                console.print(f"[bold {ink.GOOD}]✓[/] Exactly the same result, to the last digit.")
             else:
-                console.print("[bold #e8637a]✗[/] The result is different now. The run was made with "
+                console.print(f"[bold {ink.BAD}]✗[/] The result is different now. The run was made with "
                               + ", ".join(f"{k} {v}" for k, v in (found.info.get("made_with") or {}).items()) + ".")
                 console.print(comparison_table(compare_runs(old, new), "saved", "now"))
         else:
@@ -734,7 +736,7 @@ def export(ctx, result, output, signals, force, kind, time_unit, rate, threshold
     lab export last figure.svg        every chart, as vectors
     lab export last model.py          the same neuron or network, for Brian 2
     """
-    from ..engine import export as exporter
+    from ..engine.files import export as exporter
 
     console = screen()
     with explained():
@@ -749,7 +751,7 @@ def export(ctx, result, output, signals, force, kind, time_unit, rate, threshold
             output.write_text(exporter.brian2_script(rec), encoding="utf-8")
             said = "a Brian 2 script. Run it with: lab run " + short(output)
         elif ending == ".svg":
-            from ..engine.panels import of_recording
+            from ..engine.analysis.panels import of_recording
             from ..views.figure import write_svg
 
             output.write_text(write_svg(of_recording(rec)), encoding="utf-8")
@@ -809,7 +811,7 @@ def models(ctx, name, equations, as_json):
                 for k in some:
                     about = Text(k.summary)
                     if k.presets:
-                        about.append("\n" + "  ".join(p.name for p in k.presets), style="#0ea5a0")
+                        about.append("\n" + "  ".join(p.name for p in k.presets), style=ink.ACCENT)
                     rows.append([Text(k.id, style="bold"), about])
                 console.print(table(["", ""], rows))
                 console.print()
@@ -827,12 +829,12 @@ def models(ctx, name, equations, as_json):
                 console.print(f"\n{kind.reference}", style="grey58", markup=False)
             return
         if kind.presets:
-            console.print(table(["preset", ""], [[Text(p.name, style="#0ea5a0"), p.blurb] for p in kind.presets]))
+            console.print(table(["preset", ""], [[Text(p.name, style=ink.ACCENT), p.blurb] for p in kind.presets]))
             console.print()
         console.print(table(["parameter", "default", "usual range", "unit", ""], [
             [Text(p.name, style="bold"), p.default, f"{p.low:g} to {p.high:g}", p.unit, p.help] for p in kind.params], (1,)))
         if kind.id == "brain":
-            from ..engine.brain import regions, roles
+            from ..engine.brains.brain import regions, roles
 
             about = roles()
             console.print()

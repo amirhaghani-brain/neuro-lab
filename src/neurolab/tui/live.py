@@ -17,11 +17,12 @@ from textual.widget import Widget
 from textual.widgets import Static
 
 from ..core.actions import Request, command_line
-from ..engine import library
-from ..engine.cells import Param
-from ..engine.measure import PATTERN_WORDS, measure_train
-from ..engine.simulate import LiveCell, Stimulus
-from ..views.term import ACCENT, FAINT, HOT, MUTED, SECOND, Canvas, draw_lines, frame, soft
+from ..engine.language import library
+from ..engine.neurons.cells import Param
+from ..engine.analysis.measure import PATTERN_WORDS, measure_train
+from ..engine.neurons.simulate import LiveCell, Stimulus
+from ..views.ink import ACCENT, FAINT, HOT, MUTED, SECOND
+from ..views.term import Canvas, draw_lines, frame, soft
 
 SAMPLE = 0.5  # ms between points on the screen
 

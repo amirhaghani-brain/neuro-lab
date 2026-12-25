@@ -117,7 +117,7 @@ def scene(rec: Recording) -> Tuple[Dict[str, Any], bytes, Dict[str, Any]]:
         head = cell_head(rec.meta, rec.duration, every.dt, every.data.shape[0])
         return head, squeeze(every.data.T, head["low"], head["high"]), {"frames": every.data.shape[1], **cell_tail(rec)}
     if kind == "brain":
-        from . import brain as B
+        from .brains import brain as B
 
         activity = rec.trace("activity")
         matrix = B.unpack(rec.meta["matrix"]) if rec.meta.get("matrix") else B.sketch_connectome()
@@ -166,7 +166,7 @@ def plot(*series: Any, title: str = "", x: str = "", y: str = "", names: Sequenc
 
     In the Studio the chart appears beside your code. Anywhere else it opens as a page with :func:`neurolab.show`.
     """
-    from . import panels
+    from .analysis import panels
 
     if len(series) in (1, 2) and not isinstance(series[0], (tuple, dict)):
         values = np.asarray(series[-1], dtype=float)

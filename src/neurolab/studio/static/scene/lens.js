@@ -61,7 +61,7 @@ void main(){float d=far(q);vec3 c=texture(x,q).rgb;float s=texture(a,q).r;c*=mix
       const gl = this.gl, c = this.canvas, r = Math.min(devicePixelRatio || 1, 2) * this.quality, w = Math.max(2, Math.round(c.clientWidth * r)), h = Math.max(2, Math.round(c.clientHeight * r));
       if (c.width === w && c.height === h && this.T) return; c.width = w; c.height = h;
       if (this.T) this.T.forEach(t => { gl.deleteFramebuffer(t.fb); (t.tx || []).forEach(x => gl.deleteTexture(x)); (t.rb || []).forEach(x => gl.deleteRenderbuffer(x)); });
-      const kind = this.hdr ? gl.RGBA16F : gl.RGBA8, many = Math.min(4, gl.getParameter(gl.MAX_SAMPLES)), T = this.T = [];
+      const kind = this.hdr ? gl.RGBA16F : gl.RGBA8, many = this.quality < .6 ? 0 : Math.min(4, gl.getParameter(gl.MAX_SAMPLES)), T = this.T = [];
       const fb = gl.createFramebuffer(), rb = [gl.createRenderbuffer(), gl.createRenderbuffer()]; gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
       gl.bindRenderbuffer(gl.RENDERBUFFER, rb[0]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, many, kind, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb[0]);
       gl.bindRenderbuffer(gl.RENDERBUFFER, rb[1]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, many, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb[1]); T.push({ fb, rb, w, h });

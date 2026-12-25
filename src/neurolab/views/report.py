@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from ..engine.measure import spectrum
+from ..engine.analysis.measure import spectrum
 from ..engine.recording import Recording, Trace, plain
 
 HERE = Path(__file__).resolve().parent
@@ -118,7 +118,7 @@ def report_data(rec: Recording, info: Dict[str, Any]) -> Dict[str, Any]:
 
 def circuit_panels(rec: Recording) -> List[Dict[str, Any]]:
     """What the report adds for a network from a file: rates by group, learning, and who talks to whom."""
-    from ..engine import panels
+    from ..engine.analysis import panels
 
     spec = rec.meta["circuit"]
     names = [name for name, _, _ in rec.groups]
@@ -147,7 +147,7 @@ def circuit_panels(rec: Recording) -> List[Dict[str, Any]]:
 
 
 def _brain_panel(rec: Recording) -> Dict[str, Any]:
-    from ..engine.brain import regions
+    from ..engine.brains.brain import regions
 
     trace = rec.trace("activity")
     places = regions()

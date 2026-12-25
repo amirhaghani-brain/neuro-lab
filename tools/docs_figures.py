@@ -21,7 +21,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE / "src"))
-from neurolab.engine import panels as pn  # noqa: E402
+from neurolab.engine.analysis import panels as pn  # noqa: E402
 from neurolab.engine.recording import Recording  # noqa: E402
 from neurolab.engine.runs import Run, list_runs  # noqa: E402
 

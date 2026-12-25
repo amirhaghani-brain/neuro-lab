@@ -18,10 +18,11 @@ from textual.widgets.option_list import Option
 
 from ..core.launcher import launch_nengo_gui, open_in_editor, run_script_interactive
 from ..core.workspace import TOOLS, create_file_from_template, list_workspace_registry
-from ..engine import example
-from ..engine.importer import list_recordings
+from ..engine.files import example
+from ..engine.files.importer import list_recordings
 from ..views.present import checks_text, heading, picture, sentences, time_text
-from ..views.term import ACCENT, MUTED, SECOND, WARM, soft
+from ..views.ink import ACCENT, MUTED, SECOND, WARM
+from ..views.term import soft
 from .background import aside, keep_going, tell
 
 PREVIEW_LIMIT = 60_000_000  # bytes: larger recordings open on request, not while you scroll past
@@ -181,9 +182,9 @@ class FilesPane(Horizontal):
                                          theme="nord" if dark else "friendly"))
 
     def heard(self, file: Path, width: int) -> Any:
-        from ..engine.importer import open_recording
-        from ..engine.measure import describe, measure
-        from ..engine.trust import check_data
+        from ..engine.files.importer import open_recording
+        from ..engine.analysis.measure import describe, measure
+        from ..engine.analysis.trust import check_data
 
         size = file.stat().st_size
         if size > PREVIEW_LIMIT:
@@ -248,9 +249,9 @@ class FilesPane(Horizontal):
     @aside("work", replace=False)
     def keep(self, file: Path) -> None:
         """Save the recording as a run and open its report."""
-        from ..engine.importer import open_recording
+        from ..engine.files.importer import open_recording
         from ..engine.runs import save_run
-        from ..engine.trust import check_data
+        from ..engine.analysis.trust import check_data
 
         try:
             rec = open_recording(file)
@@ -263,8 +264,8 @@ class FilesPane(Horizontal):
     @aside("work", replace=False)
     def fitted(self, file: Path) -> None:
         from ..core.actions import fit_as_run
-        from ..engine.fit import fit
-        from ..engine.importer import open_recording
+        from ..engine.analysis.fit import fit
+        from ..engine.files.importer import open_recording
         from ..engine.runs import save_run
 
         view, bar = self.query_one("#files-view", Static), 30

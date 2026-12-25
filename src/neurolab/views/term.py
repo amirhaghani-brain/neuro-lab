@@ -14,15 +14,12 @@ import numpy as np
 from rich.text import Text
 
 from ..engine.recording import Recording, Trace
+from .ink import FAINT, MUTED, SERIES
 
-SERIES = ("#0ea5a0", "#7c7ff2", "#e8637a", "#c98a12")
-ACCENT, SECOND, HOT, WARM = SERIES
-MUTED = "grey58"
-FAINT = "grey42"
 _BITS = np.array([[0x01, 0x08], [0x02, 0x10], [0x04, 0x20], [0x40, 0x80]], dtype=np.uint8)
 _LEVELS = " ▁▂▃▄▅▆▇█"
-# Dark navy, through teal, to near white: one hue family, so brighter is more.
-_HEAT = ((11, 18, 32), (14, 62, 82), (14, 120, 130), (45, 190, 180), (200, 250, 240))
+# Near black, through teal, to near white: one hue family, so brighter is more.
+_HEAT = ((19, 22, 26), (20, 62, 62), (19, 114, 107), (60, 190, 176), (214, 250, 243))
 
 
 def soft(text: str, color: str = MUTED) -> Text:
@@ -293,7 +290,7 @@ def plot_heat(data: np.ndarray, width: int, height: int) -> List[Text]:
 
 def plot_brain(rec: Recording, width: int = 80, height: int = 12) -> Text:
     """All 76 regions over time, front of the brain at the top, left half first."""
-    from ..engine.brain import regions
+    from ..engine.brains.brain import regions
 
     trace = rec.trace("activity")
     places = regions()

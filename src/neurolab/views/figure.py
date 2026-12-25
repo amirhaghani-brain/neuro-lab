@@ -11,12 +11,14 @@ from rich.console import RenderableType
 from rich.table import Table
 from rich.text import Text
 
-from ..engine.panels import pictures_of
-from .term import ACCENT, FAINT, MUTED, SECOND, SERIES, HOT, Canvas, _axis, draw_lines, frame, heat as heat_color, nice_ticks
+from ..engine.analysis.panels import pictures_of
+from .ink import PAPER
+from .ink import ACCENT, FAINT, MUTED, SECOND, SERIES, HOT
+from .term import Canvas, _axis, draw_lines, frame, heat as heat_color, nice_ticks
 
 GREY = len(SERIES)
-INKS = (*SERIES, "#7d8ba0")
-_DIVERGE = ((124, 127, 242), (24, 32, 48), (14, 165, 160))
+INKS = (*SERIES, "#858d98")
+_DIVERGE = ((127, 134, 245), (26, 30, 36), (23, 163, 152))
 
 
 def _values(values: Sequence[Any]) -> np.ndarray:
@@ -325,7 +327,7 @@ def _text_heat(panel: Mapping[str, Any], width: int, height: int) -> List[Render
 
     def color(value: float) -> str:
         if not np.isfinite(value):
-            return "#1c2740"
+            return "#262b33"
         if kinds:
             return kinds[min(max(int(round(value)), 0), len(kinds) - 1)][1]
         if panel.get("diverging"):
@@ -416,7 +418,6 @@ def _text_raster(panel: Mapping[str, Any], width: int, height: int) -> List[Rend
 
 # -- a vector file for a paper ----------------------------------------------------------------------
 
-PAPER = ("#0b7a75", "#4f46e5", "#c2375a", "#9a6410", "#6b7785")
 FONT = "Helvetica, Arial, sans-serif"
 
 
@@ -434,7 +435,7 @@ def write_svg(panels: Sequence[Mapping[str, Any]], width: float = 510.0) -> str:
         out += {"xy": _svg_xy, "bars": _svg_bars, "heat": _svg_heat, "table": _svg_table, "raster": _svg_raster, "pictures": _svg_pictures}[p["type"]](p, width, height)
         out.append("</g>")
         top += height + 16
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:g} {top:.0f}" width="180mm" font-family="{FONT}" font-size="8" fill="#1a2230">'
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:g} {top:.0f}" width="180mm" font-family="{FONT}" font-size="8" fill="#15171a">'
             f'<rect width="100%" height="100%" fill="#fff"/>{"".join(out)}</svg>\n')
 
 
@@ -466,15 +467,15 @@ def _svg_box(width: float, height: float, right: float = 12.0) -> Tuple[float, f
 def _svg_axes(p: Mapping[str, Any], box: Tuple[float, float, float, float], x: Tuple[float, float], y: Tuple[float, float],
               yticks: bool = True, xticks: bool = True) -> List[str]:
     bx, by, bw, bh = box
-    out = [f'<path d="M{bx:.1f} {by:.1f}V{by + bh:.1f}H{bx + bw:.1f}" fill="none" stroke="#1a2230" stroke-width=".8"/>']
+    out = [f'<path d="M{bx:.1f} {by:.1f}V{by + bh:.1f}H{bx + bw:.1f}" fill="none" stroke="#15171a" stroke-width=".8"/>']
     if xticks:
         for t, label in ticks_for(x[0], x[1], 7, bool(p.get("log_x"))):
             px = bx + (t - x[0]) / (x[1] - x[0]) * bw
-            out.append(f'<path d="M{px:.1f} {by + bh:.1f}v3" stroke="#1a2230" stroke-width=".8"/><text x="{px:.1f}" y="{by + bh + 12:.1f}" text-anchor="middle">{label}</text>')
+            out.append(f'<path d="M{px:.1f} {by + bh:.1f}v3" stroke="#15171a" stroke-width=".8"/><text x="{px:.1f}" y="{by + bh + 12:.1f}" text-anchor="middle">{label}</text>')
     if yticks:
         for t, label in ticks_for(y[0], y[1], 5, bool(p.get("log_y"))):
             py = by + bh - (t - y[0]) / (y[1] - y[0]) * bh
-            out.append(f'<path d="M{bx:.1f} {py:.1f}h-3" stroke="#1a2230" stroke-width=".8"/><text x="{bx - 5:.1f}" y="{py + 2.8:.1f}" text-anchor="end">{label}</text>')
+            out.append(f'<path d="M{bx:.1f} {py:.1f}h-3" stroke="#15171a" stroke-width=".8"/><text x="{bx - 5:.1f}" y="{py + 2.8:.1f}" text-anchor="end">{label}</text>')
     if p.get("x"):
         out.append(f'<text x="{bx + bw / 2:.1f}" y="{by + bh + 25:.1f}" text-anchor="middle">{escape(str(p["x"]))}</text>')
     if p.get("y"):
@@ -528,10 +529,10 @@ def _svg_xy(p: Mapping[str, Any], width: float, height: float) -> List[str]:
     for m in p.get("marks", []):
         if m.get("x") is not None:
             at, _ = place([m["x"]], [1])
-            out.append(f'<path d="M{at[0]:.1f} {by}v{bh}" stroke="#6b7785" stroke-width=".7" stroke-dasharray="2 2"/><text x="{at[0] + 3:.1f}" y="{by + 8}" fill="#4a5a70">{escape(str(m.get("label", "")))}</text>')
+            out.append(f'<path d="M{at[0]:.1f} {by}v{bh}" stroke="#6d7178" stroke-width=".7" stroke-dasharray="2 2"/><text x="{at[0] + 3:.1f}" y="{by + 8}" fill="#54585f">{escape(str(m.get("label", "")))}</text>')
         elif m.get("y") is not None:
             _, at = place([1], [m["y"]])
-            out.append(f'<path d="M{bx} {at[0]:.1f}h{bw}" stroke="#6b7785" stroke-width=".7" stroke-dasharray="2 2"/><text x="{bx + bw - 3:.1f}" y="{at[0] - 3:.1f}" text-anchor="end" fill="#4a5a70">{escape(str(m.get("label", "")))}</text>')
+            out.append(f'<path d="M{bx} {at[0]:.1f}h{bw}" stroke="#6d7178" stroke-width=".7" stroke-dasharray="2 2"/><text x="{bx + bw - 3:.1f}" y="{at[0] - 3:.1f}" text-anchor="end" fill="#54585f">{escape(str(m.get("label", "")))}</text>')
     out.append("</svg>")
     if len(named) > 1:
         out += _svg_names(named, bx + bw)
@@ -552,7 +553,7 @@ def _svg_arrows(field: Mapping[str, Any], place: Any, bw: float, bh: float) -> s
         turn, tx, ty = math.atan2(dy, dx), a + dx / 2, b + dy / 2
         path.append(f"M{a - dx / 2:.1f} {b - dy / 2:.1f}L{tx:.1f} {ty:.1f}L{tx - 2 * math.cos(turn - 0.5):.1f} {ty - 2 * math.sin(turn - 0.5):.1f}"
                     f"M{tx:.1f} {ty:.1f}L{tx - 2 * math.cos(turn + 0.5):.1f} {ty - 2 * math.sin(turn + 0.5):.1f}")
-    return f'<path d="{"".join(path)}" fill="none" stroke="#6b7785" stroke-width=".5" opacity=".6"/>'
+    return f'<path d="{"".join(path)}" fill="none" stroke="#6d7178" stroke-width=".5" opacity=".6"/>'
 
 
 def _svg_names(named: Sequence[Tuple[str, str]], right: float) -> List[str]:
@@ -579,11 +580,11 @@ def _svg_lying_bars(p: Mapping[str, Any], width: float) -> List[str]:
             long = v / (high - low) * reach
             out.append(f'<rect x="{min(zero, zero + long):.1f}" y="{y:.1f}" width="{abs(long):.1f}" height="8.5" fill="{PAPER[0]}"/>'
                        f'<text x="{max(zero, zero + long) + 4:.1f}" y="{y + 7:.1f}">{v:.3g}</text>')
-    out.append(f'<path d="M{zero:.1f} {top - 2}V{top + 11 * len(row)}" stroke="#1a2230" stroke-width=".8"/>'
-               f'<text x="{left:.1f}" y="{top + 11 + 11 * len(row)}" fill="#4a5a70">{escape(str(p.get("y", "")))}</text>')
+    out.append(f'<path d="M{zero:.1f} {top - 2}V{top + 11 * len(row)}" stroke="#15171a" stroke-width=".8"/>'
+               f'<text x="{left:.1f}" y="{top + 11 + 11 * len(row)}" fill="#54585f">{escape(str(p.get("y", "")))}</text>')
     if line is not None:
         x = zero + line / (high - low) * reach
-        out.append(f'<path d="M{x:.1f} {top - 6}V{top + 11 * len(row)}" stroke="#1a2230" stroke-width=".8" stroke-dasharray="3 2"/>'
+        out.append(f'<path d="M{x:.1f} {top - 6}V{top + 11 * len(row)}" stroke="#15171a" stroke-width=".8" stroke-dasharray="3 2"/>'
                    f'<text x="{x:.1f}" y="{top - 9}" text-anchor="{"end" if x > left + reach / 2 else "start"}">{escape(p.get("line_label", ""))}</text>')
     return out
 
@@ -611,12 +612,12 @@ def _svg_bars(p: Mapping[str, Any], width: float, height: float) -> List[str]:
                 out.append(f'<rect x="{left:.1f}" y="{min(zero, zero - tall):.1f}" width="{max(0.5, each - 0.8):.1f}" height="{abs(tall):.1f}" fill="{PAPER[min(k, 4)]}"/>')
                 if errors:
                     e = errors[k][i] / (high - low) * bh
-                    out.append(f'<path d="M{left + each / 2:.1f} {zero - tall - e:.1f}V{zero - tall + e:.1f}" stroke="#1a2230" stroke-width=".8"/>')
+                    out.append(f'<path d="M{left + each / 2:.1f} {zero - tall - e:.1f}V{zero - tall + e:.1f}" stroke="#15171a" stroke-width=".8"/>')
         if n <= 30 or i % math.ceil(n / 12) == 0:
             out.append(f'<text x="{bx + (i + 0.5) * slot:.1f}" y="{by + bh + 11:.1f}" text-anchor="middle">{escape(label)}</text>')
     if p.get("line_at") is not None:
         at = by + bh - (p["line_at"] - low) / (high - low) * bh
-        out.append(f'<path d="M{bx} {at:.1f}h{bw}" stroke="#6b7785" stroke-width=".8" stroke-dasharray="3 2"/><text x="{bx + bw}" y="{at - 3:.1f}" text-anchor="end" fill="#4a5a70">{escape(p.get("line_label", ""))}</text>')
+        out.append(f'<path d="M{bx} {at:.1f}h{bw}" stroke="#6d7178" stroke-width=".8" stroke-dasharray="3 2"/><text x="{bx + bw}" y="{at - 3:.1f}" text-anchor="end" fill="#54585f">{escape(p.get("line_label", ""))}</text>')
     if len(p["names"]) > 1:
         out += _svg_names([(name, PAPER[min(k, 4)]) for k, name in enumerate(p["names"])], bx + bw)
     return out
@@ -645,13 +646,13 @@ def _svg_head(p: Mapping[str, Any], width: float, height: float) -> List[str]:
                 level = (grid[r, c] - low) / (high - low or 1)
                 out.append(f'<rect x="{cx - m + (c - 0.5) * step:.2f}" y="{cy + m - (r + 0.5) * step:.2f}" width="{step + 0.2:.2f}" height="{step + 0.2:.2f}" '
                            f'fill="{paper_heat(level, bool(p.get("diverging")))}"/>')
-    out.append(f'</g><g fill="none" stroke="#1a2230" stroke-width="1"><circle cx="{cx:.1f}" cy="{cy:.1f}" r="{u:.1f}"/>'
+    out.append(f'</g><g fill="none" stroke="#15171a" stroke-width="1"><circle cx="{cx:.1f}" cy="{cy:.1f}" r="{u:.1f}"/>'
                f'<path d="M{cx - u * .12:.1f} {cy - u * .985:.1f}L{cx:.1f} {cy - u * 1.1:.1f}L{cx + u * .12:.1f} {cy - u * .985:.1f}"/>'
                f'<ellipse cx="{cx - u * 1.05:.1f}" cy="{cy:.1f}" rx="{u * .05:.1f}" ry="{u * .16:.1f}"/><ellipse cx="{cx + u * 1.05:.1f}" cy="{cy:.1f}" rx="{u * .05:.1f}" ry="{u * .16:.1f}"/></g>')
     top = sorted(p["head"], key=lambda q: -abs(q[3]))[:3]
     for q in p["head"]:
         x, y = cx + q[1] * u, cy - q[2] * u
-        out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="1.1" fill="#1a2230"/>')
+        out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="1.1" fill="#15171a"/>')
         if q in top:
             out.append(f'<text x="{x:.1f}" y="{y - 3:.1f}" text-anchor="middle" font-size="6.5">{escape(str(q[0]))}</text>')
     kx, kh = cx + m + 12, m * 1.2
@@ -674,7 +675,7 @@ def _svg_pictures(p: Mapping[str, Any], width: float, height: float) -> List[str
     for k, picture in enumerate(pictures_of(p)):
         x, y = 52 + (k % across) * (size + 6), 18 + (k // across) * step
         out.append(f'<image x="{x:.1f}" y="{y:.1f}" width="{size:g}" height="{size:g}" style="image-rendering:pixelated" href="{png(picture, bool(p["signed"]))}"/>'
-                   f'<rect x="{x:.1f}" y="{y:.1f}" width="{size:g}" height="{size:g}" fill="none" stroke="#c9cfd6" stroke-width=".5"/>')
+                   f'<rect x="{x:.1f}" y="{y:.1f}" width="{size:g}" height="{size:g}" fill="none" stroke="#cfccc5" stroke-width=".5"/>')
         if p["labels"]:
             out.append(f'<text x="{x:.1f}" y="{y + size + 9:.1f}" font-size="7">{escape(str(p["labels"][k]))[:18]}</text>')
     return out
@@ -736,8 +737,8 @@ def _svg_table(p: Mapping[str, Any], width: float, height: float) -> List[str]:
     from .present import number
 
     step = (width - 60) / max(1, len(p["columns"]))
-    out = [f'<text x="{52 + i * step:.1f}" y="26" fill="#4a5a70">{escape(str(c))}</text>' for i, c in enumerate(p["columns"])]
-    out.append(f'<path d="M52 30H{width - 8:.0f}" stroke="#1a2230" stroke-width=".6"/>')
+    out = [f'<text x="{52 + i * step:.1f}" y="26" fill="#54585f">{escape(str(c))}</text>' for i, c in enumerate(p["columns"])]
+    out.append(f'<path d="M52 30H{width - 8:.0f}" stroke="#15171a" stroke-width=".6"/>')
     for r, row in enumerate(p["rows"]):
         out += [f'<text x="{52 + i * step:.1f}" y="{40 + r * 12}">{escape(number(v))}</text>' for i, v in enumerate(row)]
     return out

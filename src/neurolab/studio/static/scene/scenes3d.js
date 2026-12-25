@@ -4,7 +4,6 @@
 (NL => {
   const V = NL.V3;
   const ION = NL.ION = { Na: { hue: [1., .62, .12], name: "sodium" }, K: { hue: [.42, .40, 1.], name: "potassium" }, Ca: { hue: [1., .22, .36], name: "calcium" }, Cl: { hue: [.35, .85, .45], name: "chloride" }, leak: { hue: [.62, .66, .72], name: "leak" }, other: { hue: [.08, .95, .80], name: "other ions" } };
-  const weave = (a, b) => a;
   const LIPID = (() => { // a head and two tails, pointing down
     const [hd, hi] = NL.ballOf(7, 10), data = [], index = []; for (let i = 0; i < hd.length; i += 6) data.push(hd[i] * .42, hd[i + 1] * .42, hd[i + 2] * .42 - .1, hd[i + 3], hd[i + 4], hd[i + 5], 0); index.push(...hi);
     for (const sx of [-1, 1]) { const base = data.length / 7, n = 7; for (let k = 0; k <= n; k++) { const z = -.4 - k * .27, x = sx * (.17 + .05 * Math.sin(k * 1.7 + sx)), y = .05 * Math.cos(k * 1.3 + sx); for (let s = 0; s < 5; s++) { const a = s * 1.2566; data.push(x + Math.cos(a) * .085, y + Math.sin(a) * .085, z, Math.cos(a), Math.sin(a), 0, 1); if (k) { const q = base + k * 5 + s, p = base + k * 5 + (s + 1) % 5; index.push(q - 5, p - 5, q, p - 5, p, q); } } } }

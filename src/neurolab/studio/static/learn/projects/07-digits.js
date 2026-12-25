@@ -1,7 +1,7 @@
 // Project 7: gradient descent and chances, by teaching networks to read handwriting.
 "use strict";
 (NL => {
-  const num = NL.num, clamp = NL.clamp, { near, curve, frame, put, key } = NL.teach, S8 = 8, P = 64, button = NL.button, el = NL.el;
+  const num = NL.num, clamp = NL.clamp, { near, curve, frame, put, key } = NL.teach, S8 = 8, P = 64, button = NL.button;
 
   // 5,620 pictures of 8 by 8 points. The first 3,823 are there to learn from, the rest is the exam.
   let asked = null; const pictures = () => asked = asked || NL.ask("/api/digits").then(d => { const raw = atob(d.ink), x = new Float32Array(raw.length); for (let i = 0; i < x.length; i++) x[i] = raw.charCodeAt(i) / 16; return { x, y: Uint8Array.from(d.y, Number), known: d.known, n: d.y.length }; }).catch(e => { asked = null; throw e; });

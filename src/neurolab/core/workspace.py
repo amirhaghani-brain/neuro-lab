@@ -19,7 +19,6 @@ class ToolDefinition:
     extensions: List[str]
     template_name: str
     tag: str
-    color: str
     default_filename: str
     icon: str = "🔬"
 
@@ -33,7 +32,6 @@ TOOLS: Dict[str, ToolDefinition] = {
         extensions=[".ipynb"],
         template_name="jupyter_starter.ipynb",
         tag="jupyter",
-        color="#f0883e",
         default_filename="experiment_01.ipynb",
         icon="🪐",
     ),
@@ -45,7 +43,6 @@ TOOLS: Dict[str, ToolDefinition] = {
         extensions=[".py"],
         template_name="brian2_lif.py",
         tag="brian2",
-        color="#58a6ff",
         default_filename="brian2_model.py",
         icon="⚡",
     ),
@@ -57,7 +54,6 @@ TOOLS: Dict[str, ToolDefinition] = {
         extensions=[".py", ".hoc", ".mod"],
         template_name="neuron_soma.py",
         tag="neuron",
-        color="#3fb950",
         default_filename="neuron_cell.py",
         icon="🧬",
     ),
@@ -69,7 +65,6 @@ TOOLS: Dict[str, ToolDefinition] = {
         extensions=[".py"],
         template_name="nengo_network.py",
         tag="nengo",
-        color="#bc8cff",
         default_filename="nengo_circuit.py",
         icon="🧠",
     ),
@@ -81,7 +76,6 @@ TOOLS: Dict[str, ToolDefinition] = {
         extensions=[".py"],
         template_name="snntorch_model.py",
         tag="snntorch",
-        color="#f85149",
         default_filename="snn_classifier.py",
         icon="🔥",
     ),
@@ -93,7 +87,6 @@ TOOLS: Dict[str, ToolDefinition] = {
         extensions=[".py"],
         template_name="neo_analysis.py",
         tag="neo",
-        color="#e3b341",
         default_filename="electrophys_analysis.py",
         icon="📈",
     ),

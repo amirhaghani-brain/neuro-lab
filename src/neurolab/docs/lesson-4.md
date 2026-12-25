@@ -57,12 +57,12 @@ lab sim memory                    # a thought that stays after its cue is gone
 
 ## Try it yourself
 
-1. In `decision`, evidence for left arrives at 45 per second and for right at 35. Make them equal with `-p evidence_left.rate=35`, and run it with `--seed 4`, `--seed 5` and `--seed 6`. Who wins?
+1. In `decision`, evidence for left arrives at 45 per second and for right at 35. Make them equal with `-p evidence_left.rate=40 -p evidence_right.rate=40`, and run it with `--seed 3`, `--seed 4` and `--seed 5`. Who wins?
 2. In `gamma`, cut the inhibition with `-p IE.weight=0`. What happens to the rhythm?
 
 [[answer What you should find]]
 
-With equal evidence the winner depends on the random numbers, just as you choose at random when you cannot tell. The network still decides. It does not stay in the middle.
+With equal evidence the winner depends on the random numbers, just as you choose at random when you cannot tell. Right wins with seed 3, left with 4 and 5. Most runs still decide. Now and then neither has won when the evidence ends, as with seed 2.
 
 Without inhibition the beat is gone and the exciting cells fire as fast as they can. Epilepsy is sometimes described this way: too little inhibition, and nothing left to tell the group to pause.
 

@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Mapping, Sequence, Tuple
 
 import numpy as np
 
-from ..engine import panels as P
+from ..engine.analysis import panels as P
 from . import teach as T
 from .blocks import Arrived, Outcome, Port, World, block, choice, number, show_examples
 from .pictures import set_aside
