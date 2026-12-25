@@ -369,7 +369,7 @@ class CustomModel(CellModel):
         share = None
         hold = s["_hold"]
         if self._pause is not None and hold.any():
-            share = np.clip(1.0 - hold / dt, 0.0, 1.0)
+            share = np.minimum(np.maximum(1.0 - hold / dt, 0.0), 1.0)
             s["_hold"] = np.maximum(hold - dt, 0.0)
         after = self._step(before, p, current, dt, share, level if self.resets else None)
         above = np.broadcast_to(self._level(*after, *values)[0], level.shape)
@@ -382,7 +382,7 @@ class CustomModel(CellModel):
         if fired.size:
             rise = gap1[fired] - gap0[fired]
             part = np.where(np.isfinite(rise) & (rise > 0), -gap0[fired] / np.where(rise > 0, rise, 1.0), 1.0)
-            part = np.clip(np.nan_to_num(part, nan=1.0), 1e-9, 1.0)
+            part = np.minimum(np.maximum(np.where(np.isnan(part), 1.0, part), 1e-9), 1.0)
             when[fired] = part
             if self.resets:
                 self._land(after, before, fired, part, level, p, values, current, dt, s)
@@ -410,7 +410,7 @@ class CustomModel(CellModel):
         if self._pause is not None:
             pause = np.broadcast_to(self._pause(*mine)[0], fired.shape)
             s["_hold"][fired] = np.maximum(pause - left, 0.0)
-            share = np.clip(1.0 - pause / np.maximum(left, 1e-12), 0.0, 1.0)
+            share = np.minimum(np.maximum(1.0 - pause / np.maximum(left, 1e-12), 0.0), 1.0)
         few = {q.name: v for q, v in zip(self.params, mine)}
         drive = np.broadcast_to(current, level.shape)[fired]
         x = self._step(x, few, drive, left, share, level[fired])

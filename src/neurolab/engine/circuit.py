@@ -572,12 +572,16 @@ def _spread_params(cell: CellModel, group: Mapping[str, Any], rng: np.random.Gen
 
 
 def simulate_circuit(spec: Mapping[str, Any], *, params: Optional[Mapping[str, float]] = None, duration: Optional[float] = None,
-                     seed: int = 1, dt: Optional[float] = None, progress: Optional[Callable[[float], None]] = None, stimulator: Any = None) -> Recording:
+                     seed: int = 1, dt: Optional[float] = None, progress: Optional[Callable[[float], None]] = None, stimulator: Any = None,
+                     feeds: Optional[Mapping[str, Sequence[Callable[[np.ndarray], np.ndarray]]]] = None) -> Recording:
     """Run a network that :func:`read_circuit` or :func:`complete` described.
 
     A ``stimulator`` listens while the network runs. It has the names of the groups it reads and
     drives (``reads``, ``into``), ``begin(dt, steps)``, and ``step(k, heard)``, which gets the mean
     synaptic current that the first ones receive and answers with the current to inject next.
+
+    ``feeds`` are currents that come from outside, for each group: functions that get the times of
+    all steps and give one current for each, or one row for every neuron.
     """
     spec = change(spec, params or {})
     duration = float(duration or spec["time"])
@@ -631,6 +635,13 @@ def simulate_circuit(spec: Mapping[str, Any], *, params: Optional[Mapping[str, f
             n = spec["groups"][to]["count"]
             part = slice(int(round(row["part"][0] * n)), max(int(round(row["part"][0] * n)) + 1, int(round(row["part"][1] * n))))
             pushes[to].append((shape, None if part == slice(0, n) else part))
+    fed: Dict[str, List[np.ndarray]] = {key: [] for key in cells}
+    for to, sources in (feeds or {}).items():
+        for source in sources:
+            flow = np.asarray(source(clock), dtype=float)
+            if flow.ndim > 1 and len(flow) not in (1, spec["groups"][to]["count"]):
+                raise ValueError(f"{to} has {spec['groups'][to]['count']} neurons and the current has {len(flow)} rows. Give one row for each neuron, or one for all")
+            fed[to].append(flow.ravel() if flow.ndim == 1 or len(flow) == 1 else flow.T)
     senders = {key: _Sender(row, dt, steps, duration, lots["inputs"]) for key, row in spec["inputs"].items()}
 
     order = [*cells, *senders]
@@ -710,6 +721,8 @@ def simulate_circuit(spec: Mapping[str, Any], *, params: Optional[Mapping[str, f
                     else:
                         current = np.array(np.broadcast_to(current, v.shape))
                         current[part] += shape[k]
+            for flow in fed[key]:
+                current = current + flow[k]
             if jitter[key]:
                 current = current + jitter[key] * lots["noise"].standard_normal(v.size)
             when = cell.advance(state, p, np.asarray(current), dt)

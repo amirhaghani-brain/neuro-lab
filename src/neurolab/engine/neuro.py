@@ -30,32 +30,21 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+import numpy as np
+
 from . import circuit as C
 from .custom import CustomModel, from_text
 from .formula import CONSTANTS, FUNCTIONS, TAKEN, Formula, FormulaError, closest, read
+from .grammar import ALSO, NAME, NUMBER, UNITS, Grammar, NeuroError
+from .grammar import bare as _bare
+from .grammar import pieces as _pieces
 from .library import as_equations, find_model, is_known, key_of
 from .morph import GROWN
 
 LARGEST = 100_000
-NUMBER = r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?"
-NAME = r"[A-Za-z_]\w*"
-# What a unit is worth in the engine, which counts in ms and mV. Units of current and conductance are only labels.
-UNITS: Dict[str, float] = {
-    "ms": 1, "s": 1000, "us": 0.001, "mV": 1, "V": 1000, "Hz": 1, "kHz": 1000, "%": 0.01,
-    **{u: 1 for u in ("pA", "nA", "uA", "nS", "uS", "mS", "pF", "nF", "uF", "MOhm", "GOhm", "kOhm", "uA/cm2", "mS/cm2", "uF/cm2", "S/cm2", "mM", "um")},
-}
-ALSO = {"msec": "ms", "sec": "s", "second": "s", "seconds": "s", "hz": "Hz", "mv": "mV", "µA": "uA", "µS": "uS", "µm": "um", "µs": "us", "MΩ": "MOhm", "GΩ": "GOhm"}
 CONDUCTANCE = ("nS", "uS", "mS", "mS/cm2", "S/cm2")
 WORDS = ("neuron", "push", "rain", "source", "run", "seed", "step", "watch", "title", "with", "from", "to", "fire", "then", "pause", "start", "noise",
          "shape", "scatter", "again", "all", "at", "on", "for", "every", "strength", "delay", "chance")
-
-
-class NeuroError(ValueError):
-    """A mistake in a program, with the line it is on."""
-
-    def __init__(self, line: int, message: str, part: str = ""):
-        super().__init__(f"Line {line}: {message}" if line else message)
-        self.line, self.message, self.part = line, message, part
 
 
 @dataclass
@@ -105,30 +94,6 @@ def quantity(text: str, line: int, what: str = "") -> Quantity:
     return Quantity(float(m.group(1)) * scale, label, abs(float(m.group(2))) * scale if m.group(2) else 0.0)
 
 
-def _bare(text: str) -> str:
-    """A formula without its units: ``-w / 100 ms`` becomes ``-w / 100``. The engine counts in ms and mV."""
-    def number(m: "re.Match[str]") -> str:
-        unit = ALSO.get(m.group(2), m.group(2)).replace("µ", "u")
-        if unit not in UNITS:
-            return m.group(0)
-        return f"{float(m.group(1)) * UNITS[unit]:.12g}"
-
-    return re.sub(r"(?<![\w.])((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*([A-Za-zµΩ]+(?:/cm2)?)(?![\w(])", number, text)
-
-
-def _pieces(text: str, marks: str = ",;") -> List[str]:
-    """Split at commas, but not inside brackets."""
-    out, depth, here = [], 0, ""
-    for ch in text:
-        depth += (ch in "([{") - (ch in ")]}")
-        if ch in marks and depth == 0:
-            out.append(here)
-            here = ""
-        else:
-            here += ch
-    return [p.strip() for p in [*out, here] if p.strip()]
-
-
 def _names_in(text: str) -> List[str]:
     return [w for w in re.split(r"[,\s]+|\band\b", text.strip()) if w]
 
@@ -162,6 +127,7 @@ class _Reader:
         self.watch: List[Tuple[str, int]] = []
         self.numbers: List[Dict[str, Any]] = []
         self.seed = 1
+        self.grammar = Grammar()
         self.rows: List[str] = text.replace("\r\n", "\n").replace("\t", "    ").split("\n")
 
     # -- lines and blocks --------------------------------------------------------------------------------
@@ -171,12 +137,12 @@ class _Reader:
             raise NeuroError(1, "this program is too long")
         later: List[Tuple[str, int]] = []
         block: Optional[_Neuron] = None
-        for number, raw in enumerate(self.rows, 1):
-            line = raw.split("#", 1)[0].rstrip()
-            if not line.strip():
-                continue
+        lines = self.grammar.unfold(self.rows)
+        for name, number in self.grammar.where.items():
+            self._number(number, self.grammar.values[name], "", name)
+        for line, number in lines:
             inside = line[0] == " "
-            said = line.strip()
+            said = line.strip() if inside else self._filled(line)
             head = re.fullmatch(rf"neuron\s+({NAME})\s*(?:like\s+([\w.:-]+))?\s*(:.*)?", said)
             if head and not inside:
                 name = head.group(1)
@@ -210,10 +176,17 @@ class _Reader:
             self.data["time"] = 500.0
         return self._program()
 
+    def _filled(self, said: str) -> str:
+        """A line with the values that stand at the left edge put in: ``cell E[size]``."""
+        values = self.grammar.values
+        if not values:
+            return said
+        return re.sub(rf"\b(?:{'|'.join(values)})\b(?!\s*=)", lambda m: values[m.group(0)], said)
+
     def _fresh(self, name: str, line: int) -> None:
         if name in WORDS or name in TAKEN:
             raise NeuroError(line, f"'{name}' has a meaning of its own here, so it cannot be a name", name)
-        for where in (self.neurons, self.data["groups"], self.data["inputs"]):
+        for where in (self.neurons, self.data["groups"], self.data["inputs"], self.grammar.values):
             if name in where:
                 raise NeuroError(line, f"there is already something called '{name}'", name)
 
@@ -314,7 +287,7 @@ class _Reader:
 
     def _formula(self, text: str, line: int, known: Sequence[str]) -> Formula:
         try:
-            f = read(text)
+            f = read(self.grammar.plain(text))
         except FormulaError as error:
             raise NeuroError(line, _lower(str(error)), text) from None
         for name in sorted(f.names):
@@ -344,18 +317,22 @@ class _Reader:
         params = dict(n.params)
         params.setdefault("I", (Quantity(0.0), n.line))
         order = [h[0] for h in n.helpers]
+        everything = " ".join([*[r[1] for r in n.rates], *[h[1] for h in n.helpers], *[s[0] for s in n.steps], *[x[0] for x in (n.fire, n.again, n.pause) if x], *[b[1] for b in n.begin]])
+        for key, said in self.grammar.values.items():       # a value from the left edge that this neuron uses and does not set itself
+            if key not in params and key not in states and key not in order and re.search(rf"\b{re.escape(key)}\b", everything):
+                params[key] = (quantity(said, self.grammar.where[key], key), self.grammar.where[key])
+                n.params[key] = params[key]
         known = [*states, *params, *order, *CONSTANTS]
-        for _, said, line in [*n.rates, *n.helpers]:
-            self._formula(said, line, known)
-        used = set().union(*[read(said).names for _, said, _ in [*n.rates, *n.helpers]])
+        used = set().union(*[self._formula(said, line, known).names for _, said, line in [*n.rates, *n.helpers]])
         if "I" not in used:
             raise NeuroError(next(r[2] for r in n.rates if r[0] == "v"), "v' never uses I, the current that arrives, so nothing could ever push this neuron. Add + I", "v'")
-        data: Dict[str, Any] = {"name": n.name, "equations": "\n".join([f"d{k}/dt = {_one(f)}" for k, f, _ in n.rates] + [f"{k} = {_one(f)}" for k, f, _ in n.helpers])}
+        plain = self.grammar.plain
+        data: Dict[str, Any] = {"name": n.name, "equations": "\n".join([f"d{k}/dt = {_one(plain(f))}" for k, f, _ in n.rates] + [f"{k} = {_one(plain(f))}" for k, f, _ in self._sorted(n.helpers)])}
         if n.fire:
             self._formula(n.fire[0], n.fire[1], known)
             if not re.match(r"^\s*v\s*>=?\s*[^<>=]+$", n.fire[0]):
                 raise NeuroError(n.fire[1], "a neuron fires when its voltage passes a level, so write it as v > something", n.fire[0])
-            data["threshold"] = n.fire[0]
+            data["threshold"] = plain(n.fire[0])
         elif n.steps:
             raise NeuroError(n.steps[0][1], "this says what happens after a spike, but not when it fires. Add: fire when v > -50", n.steps[0][0])
         if n.steps:
@@ -364,10 +341,10 @@ class _Reader:
                 if key not in states:
                     raise NeuroError(line, f"only something with an equation can change after a spike, and '{key}' has none.{closest(key, states)}", key)
                 self._formula(said, line, known)
-            data["reset"] = "\n".join(_one(s) for s, _ in n.steps)
+            data["reset"] = "\n".join(_one(re.sub(r"^(\s*\w+\s*[-+*/]?=\s*)(.+)$", lambda m: m.group(1) + plain(m.group(2)), s)) for s, _ in n.steps)
         if n.again:
             self._formula(n.again[0], n.again[1], known)
-            data["rearm"] = n.again[0]
+            data["rearm"] = plain(n.again[0])
         if n.pause:
             said, line = n.pause
             data["refractory"] = str(quantity(said, line, "pause").value) if re.match(rf"\s*{NUMBER}", said) else said
@@ -380,7 +357,7 @@ class _Reader:
             if key not in states:
                 raise NeuroError(line, f"'{key}' has no equation, so it does not start anywhere.{closest(key, states)}", key)
             q = re.fullmatch(rf"\s*({NUMBER})\s*([A-Za-zµ]+)?\s*", said)
-            begin[key] = quantity(said, line).value if q else _one(said)
+            begin[key] = quantity(said, line).value if q else _one(plain(said))
             if not q:
                 self._formula(said, line, list(params))
         if "v" not in begin:
@@ -400,9 +377,25 @@ class _Reader:
             model = from_text(text, n.name)
         except (ValueError, FormulaError) as error:
             raise NeuroError(n.line, _lower(re.sub(rf"^{re.escape(n.name)}[^:]*:\s*", "", str(error))), n.name) from None
+        if _is_calm(model):
+            # Straight-line equations are followed as well by half the work: steps of 0.1 ms, each with two looks.
+            text = _toml({**data, "dt": 0.1, "method": "rk2"})
+            model = from_text(text, n.name)
         self.data["neurons"][n.name] = text
         self.models[n.name] = n.name
         n.model = model                                                     # type: ignore[attr-defined]
+
+    def _sorted(self, helpers: Sequence[Tuple[str, str, int]]) -> List[Tuple[str, str, int]]:
+        """Lines so that each comes after the ones it needs. Their order in the text is free."""
+        left, out = list(helpers), []
+        while left:
+            waits = {h[0] for h in left}
+            ready = [h for h in left if not read(self.grammar.plain(h[1])).names & waits]
+            if not ready:
+                raise NeuroError(left[0][2], f"{left[0][0]} needs itself to be calculated. Give it a rate instead: {left[0][0]}' = ...", left[0][0])
+            out += ready
+            left = [h for h in left if h not in ready]
+        return out
 
     def _like(self, n: _Neuron) -> None:
         base, preset = self._base(n.like, n.line)
@@ -635,7 +628,8 @@ class _Reader:
                 row["spread"] = q.spread
             if given.get("slow"):
                 if q.unit in CONDUCTANCE:
-                    row.update(decay=100.0, rise=2.0, **({} if holds else {"magnesium": 1.0}))
+                    # Slow excitation is NMDA with its magnesium block, slow inhibition is GABA-B.
+                    row.update(**({"decay": 150.0, "rise": 60.0, "reversal": -90.0} if holds else {"decay": 100.0, "rise": 2.0, "magnesium": 1.0}))
                 elif q.unit == "mV":
                     raise NeuroError(line, "a kick in mV is over at once, so it cannot be slow. Give the strength without mV", said)
                 else:
@@ -771,9 +765,13 @@ class _Reader:
             if state and state not in states:
                 raise NeuroError(line, f"{group} has no '{state}'.{closest(state, states)} It has: {', '.join(states)}", state)
             watch.append(f"{group}.{state or 'v'}")
-        numbers = []
+        numbers: List[Dict[str, Any]] = []
         for n in self.numbers:
             paths = n.pop("paths", None) or ([] if n["path"].startswith("*") or not n["path"] else [n["path"]])
+            same = next((q for q in numbers if (q["line"], q["from"]) == (n["line"], n["from"])), None)
+            if same:                                                        # a line that is repeated reaches several places
+                same["paths"] += paths
+                continue
             numbers.append({**{k: v for k, v in n.items() if k != "path"}, "paths": paths})
         return Program(self.text, self.data["name"], data, spec, self.lines, self.shapes, watch, equations, numbers, self.seed)
 
@@ -811,6 +809,24 @@ def _worth(said: str, params: Mapping[str, Tuple[Quantity, int]]) -> Optional[fl
         return float(said)
     except ValueError:
         return None
+
+
+def _is_calm(model: CustomModel) -> bool:
+    """Whether all rates are straight lines in the variables, and none is faster than 2 ms."""
+    n, rng = len(model.states), np.random.default_rng(1)
+    p = {q.name: np.array([float(q.default)]) for q in model.params}
+
+    def rates(x: np.ndarray) -> np.ndarray:
+        return np.array([float(np.ravel(r)[0]) for r in model.rates([np.array([v]) for v in x], p, np.zeros(1))])
+
+    with np.errstate(all="ignore"):
+        zero = rates(np.zeros(n))
+        slopes = np.array([rates(np.eye(n)[k]) - zero for k in range(n)]).T
+        for _ in range(4):
+            x = rng.uniform(-80, 80, n)
+            if not np.allclose(rates(x), zero + slopes @ x, rtol=1e-9, atol=1e-9):
+                return False
+    return bool(np.isfinite(slopes).all() and np.abs(np.linalg.eigvals(slopes)).max() <= 0.5)
 
 
 def _range(value: float) -> Dict[str, List[float]]:

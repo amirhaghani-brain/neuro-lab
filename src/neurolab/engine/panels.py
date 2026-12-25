@@ -114,6 +114,18 @@ def table(title: str, columns: Sequence[str], rows: Iterable[Sequence[Any]], *, 
     return {"type": "table", "title": title, "note": note, "columns": list(columns), "rows": plain([list(r) for r in rows])}
 
 
+def pictures(title: str, images: Any, labels: Sequence[str] = (), *, note: str = "", signed: bool = False, limit: Optional[float] = None) -> Panel:
+    """Small grey pictures side by side. ``signed`` ones have two colours, for numbers above and below zero."""
+    import base64
+
+    grid = np.nan_to_num(np.asarray(images, dtype=float))
+    grid = grid[None] if grid.ndim == 2 else grid
+    top = float(limit or np.abs(grid).max() or 1.0)
+    code = np.clip(np.round(grid / top * 127 + 128) if signed else np.round(grid / top * 255), 0, 255).astype(np.uint8)
+    return {"type": "pictures", "title": title, "note": note, "rows": grid.shape[1], "cols": grid.shape[2], "count": len(grid), "signed": signed, "top": float(f"{top:.4g}"),
+            "data": base64.b64encode(code.tobytes()).decode(), "labels": [str(v) for v in labels]}
+
+
 def raster(title: str, trains: Sequence[Any], *, names: Sequence[str] = (), note: str = "", colors: Optional[Sequence[int]] = None,
            x: str = "Time (ms)", span: Optional[Sequence[float]] = None) -> Panel:
     """Rows of spikes, such as one row for each trial."""
