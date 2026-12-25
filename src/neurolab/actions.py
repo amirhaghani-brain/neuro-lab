@@ -62,6 +62,9 @@ def _circuit_kind(path: Path, name: str = "") -> Kind:
     """Only the words at the top, so that listing many files stays quick."""
     from .engine.custom import read_toml
 
+    if path.suffix.lower() == ".neuro":
+        said = next((line.lstrip("# ").strip() for line in path.read_text(encoding="utf-8-sig").splitlines() if line.startswith("#") and line.strip("# ")), "")
+        return Kind(name or path.stem, path.stem, said or "A program in Neuro.", (), (), "", "circuit", path)
     data = read_toml(path.read_text(encoding="utf-8-sig"), path.name)
     return Kind(name or path.stem, str(data.get("name") or path.stem), str(data.get("about") or "A network from a file."), (), (),
                 str(data.get("reference") or ""), "circuit", path)
@@ -174,8 +177,8 @@ def locate(name: str, workspace: Optional[Path] = None) -> Optional[Path]:
     path = Path(str(name)).expanduser()
     tries = [path]
     if workspace:
-        tries += [Path(workspace) / path, Path(workspace) / "models" / (path if path.suffix else f"{path}.toml")]
-    return next((p for p in tries if p.suffix == ".toml" and p.is_file()), None)
+        tries += [Path(workspace) / path, *[Path(workspace) / "models" / n for n in ((path,) if path.suffix else (f"{path}.toml", f"{path}.neuro"))]]
+    return next((p for p in tries if p.suffix in (".toml", ".neuro") and p.is_file()), None)
 
 
 @dataclass

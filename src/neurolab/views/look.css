@@ -1,6 +1,8 @@
 /* The look of every NeuroLab page. The interface is grey: colour belongs to the data. */
 @font-face{font-family:"Plex Sans";src:url(__SANS__) format("woff2");font-weight:100 700;font-display:swap}
 @font-face{font-family:"Plex Mono";src:url(__MONO__) format("woff2");font-weight:400;font-display:swap}
+/*MATH*/@font-face{font-family:"Neuro Math";src:url(__MATH__) format("woff2");font-display:swap}
+math{font-family:"Neuro Math",math}/*END*/
 :root{color-scheme:light dark;
 --sans:"Plex Sans","IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"Plex Mono","IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
 --bg:light-dark(#f1f0ec,#0b0d10);--panel:light-dark(#fff,#13161a);--card:var(--panel);--raise:light-dark(#f7f6f3,#1a1e24);--press:light-dark(#e8e6e0,#262c34);

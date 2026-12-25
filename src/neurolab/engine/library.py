@@ -41,15 +41,17 @@ def as_equations(name: str) -> CustomModel:
 
 
 def own_files(workspace: Optional[Path], what: str = "neuron") -> List[Path]:
-    """Your own model files: TOML files in the workspace's ``models/`` that hold a neuron, a network or a brain."""
+    """Your own model files in the workspace's ``models/``: TOML files with a neuron, a network or a brain, and programs in Neuro."""
     folder = Path(workspace) / "models" if workspace else None
     if folder is None or not folder.is_dir():
         return []
-    return [p for p in sorted(folder.rglob("*.toml")) if what_is(p) == what]
+    return [p for p in sorted([*folder.rglob("*.toml"), *folder.rglob("*.neuro")]) if what_is(p) == what]
 
 
 def what_is(path: Path) -> str:
     """``neuron``, ``network``, ``brain`` or ``""``, from the words in the file."""
+    if path.suffix.lower() == ".neuro":
+        return "network"
     try:
         if path.stat().st_size > 2_000_000:
             return ""

@@ -27,7 +27,7 @@ from ..views.term import ACCENT, HOT, MUTED, WARM
 from .background import aside, keep_going, tell
 
 # These open a screen of their own, or wait for a person, so they do not fit in here.
-ELSEWHERE = {"tui": "You are in it.", "shell": "Type it in a terminal.", "mcp": "An assistant starts this one.", "editor": "Press e on the Files page.",
+ELSEWHERE = {"tui": "You are in it.", "shell": "Type it in a terminal.", "mcp": "An assistant starts this one.", "studio": "Type it in a terminal.", "editor": "Press e on the Files page.",
              "projects": "Type it in a terminal.", "run": "Press Enter on a file on the Files page.", "docs": "Press Escape, then d."}
 MOST_LINES = 1500
 

@@ -99,7 +99,7 @@ def kernel(model: CustomModel) -> str:
 def cell_script(name: str, workspace: Optional[Path] = None, shown: Optional[CellModel] = None) -> str:
     """The model as one JavaScript object: its description, and the functions that run it."""
     shown = shown or find_model(name, workspace)
-    model = as_equations(key_of(name)) if key_of(name) in MODELS else shown
+    model = as_equations(key_of(name)) if not isinstance(shown, CustomModel) and key_of(name) in MODELS else shown
     if not isinstance(model, CustomModel):
         raise ValueError(f"{shown.name} has no equations to run")
     js = model.javascript()

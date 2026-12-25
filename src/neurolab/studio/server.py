@@ -18,15 +18,15 @@ import mimetypes
 import os
 import re
 import secrets
-import shlex
 import sys
 import threading
 from functools import lru_cache
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from time import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from .. import __version__
 from ..core.workspace import _settings_file, ensure_workspace_dirs
@@ -57,9 +57,23 @@ class Studio:
     def __init__(self, workspace: Path, key: str = ""):
         self.workspace = Path(workspace).resolve()
         self.key = key or secrets.token_urlsafe(32)
+        self.tickets: Dict[str, float] = {}
         self.jobs = Jobs(self.workspace)
         self.live: Dict[str, str] = {}
         self.lock = threading.RLock()
+
+    def ticket(self) -> str:
+        """A key that opens the window once, within two minutes. Other people on this computer can see how a browser
+        was started, so what they see there must be worth nothing."""
+        ticket = secrets.token_urlsafe(24)
+        self.tickets[ticket] = time() + 120
+        return ticket
+
+    def lets_in(self, key: str) -> bool:
+        if hmac.compare_digest(key.encode(), self.key.encode()):
+            return True
+        with self.lock:
+            return self.tickets.pop(key, 0.0) > time()
 
     # -- files ---------------------------------------------------------------------------------------------
 
@@ -223,6 +237,17 @@ def _stamp(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:16]
 
 
+def _whole(value: Any) -> Any:
+    """Numbers that JSON does not have, such as "not a number", become null."""
+    if isinstance(value, float):
+        return value if value == value and abs(value) != float("inf") else None
+    if isinstance(value, dict):
+        return {str(k): _whole(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_whole(v) for v in value]
+    return value
+
+
 def _few(numbers: Dict[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in numbers.items() if isinstance(v, (int, float, str)) and not isinstance(v, bool)}
 
@@ -233,11 +258,21 @@ def split_command(text: str) -> List[str]:
 
     try:
         words = split(text)
+        if words[0] == "studio":
+            raise ValueError("You are in it.")
     except ValueError as error:
         raise Refused(HTTPStatus.BAD_REQUEST, str(error)) from None
-    if words[0] in ("studio",):
-        raise Refused(HTTPStatus.BAD_REQUEST, "You are in it.")
     return words
+
+
+@lru_cache(maxsize=64)
+def _shape(name: str, seed: int) -> bytes:
+    """A grown neuron, for the picture."""
+    from ..engine.morph import grow
+
+    s = grow(name, seed)
+    return json.dumps({"x": s.points.round(1).tolist(), "r": s.radius.round(2).tolist(), "up": s.parent.tolist(), "part": s.part.tolist(),
+                       "path": s.path.round(1).tolist()}, separators=(",", ":")).encode()
 
 
 @lru_cache(maxsize=1)
@@ -318,7 +353,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _json(self, value: Any, status: int = 200) -> None:
-        self._send(json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str).replace("NaN", "null").encode(), status=status)
+        self._send(json.dumps(_whole(value), ensure_ascii=False, separators=(",", ":"), default=str).encode(), status=status)
 
     def _refuse(self, error: Refused) -> None:
         self.close_connection = True
@@ -351,9 +386,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def _get(self, path: str, ask: Dict[str, List[str]]) -> None:
         if path == "/" and "key" in ask:
-            if self.headers.get("Host", "") not in (f"127.0.0.1:{self.port}", f"localhost:{self.port}") or not hmac.compare_digest(ask["key"][0].encode(), self.studio.key.encode()):
+            if self.headers.get("Host", "") not in (f"127.0.0.1:{self.port}", f"localhost:{self.port}") or not self.studio.lets_in(ask["key"][0]):
                 raise Refused(HTTPStatus.UNAUTHORIZED, "This link is not valid any more. Open the Studio with: lab studio")
-            where = "/#" + re.sub(r"[^\w/:.=&%,-]", "", ask["at"][0]) if ask.get("at") else "/"
+            where = "/#" + re.sub(r"[^\w/?:.=&%,-]", "", ask["at"][0]) if ask.get("at") else "/"
             self._send(b"", "text/plain", HTTPStatus.SEE_OTHER, more={"Location": where, "Set-Cookie": f"neurolab_{self.port}={self.studio.key}; HttpOnly; SameSite=Strict; Path=/"})
             return
         self._guard(False)
@@ -371,12 +406,15 @@ class Handler(BaseHTTPRequestHandler):
             self._send(body.encode(), "text/javascript", keep=True)
         elif first == "brain":
             self._brain(path)
+        elif first == "shape":
+            _, _, name, seed = path.split("/")
+            self._send(_shape(name[:40], max(1, min(99, int(seed)))), keep=True)
         elif first == "docs":
             from ..views.docs import render_docs
 
             self._send(render_docs().encode(), "text/html", policy=FRAME)
         elif first == "run":
-            self._run(path)
+            self._run(path, ask)
         elif first == "job":
             self._job_file(path)
         elif first == "api":
@@ -410,20 +448,21 @@ class Handler(BaseHTTPRequestHandler):
         else:
             raise Refused(HTTPStatus.NOT_FOUND, "There is nothing here.")
 
-    def _run(self, path: str) -> None:
+    def _run(self, path: str, ask: Dict[str, List[str]]) -> None:
         parts = path.split("/")
         run = self.studio.run(parts[2])
         what = parts[3] if len(parts) > 3 else ""
         if what == "":
             from ..views.report import render_report
 
-            self._send(render_report(run.load(), run.info, inside=True).encode(), "text/html", policy=FRAME)
+            self._send(render_report(run.load(), run.info, inside=True, theme=(ask.get("theme") or [""])[0]).encode(), "text/html", policy=FRAME)
         elif what in ("scene.json", "scene.bin", "scene.end"):
             from ..engine import stage
 
             head, frames, tail = stage.scene(run.load())
             if what == "scene.bin":
-                self._send(frames, "application/octet-stream")
+                begin = max(0, int((ask.get("from") or ["0"])[0]))
+                self._send(frames[begin:begin + 8_000_000], "application/octet-stream")
             else:
                 self._send(stage._text(head if what == "scene.json" else tail).encode())
         elif what == "thumb.svg":
@@ -624,8 +663,32 @@ def serve(workspace: Path, port: int = 0, key: str = "") -> Tuple[ThreadingHTTPS
     return server, studio
 
 
-def address(server: ThreadingHTTPServer, studio: Studio, at: str = "") -> str:
-    return f"http://127.0.0.1:{server.server_address[1]}/?key={studio.key}" + (f"&at={at}" if at else "")
+def address(server: ThreadingHTTPServer, studio: Studio, at: str = "", once: bool = False) -> str:
+    """The link that opens the window. ONCE makes one that works a single time."""
+    return f"http://127.0.0.1:{server.server_address[1]}/?key={studio.ticket() if once else studio.key}" + (f"&at={quote(at, safe='/?=&')}" if at else "")
 
 
-__all__ = ["Studio", "address", "serve", "shlex"]
+def run_studio(workspace: Path, port: int = 0, browser: bool = True, at: str = "") -> None:
+    """Start the server, open the window, and wait until somebody stops it."""
+    import webbrowser
+
+    server, studio = serve(workspace, port)
+    link = address(server, studio, at)
+    print(f"NeuroLab Studio is open for {workspace}")
+    print(f"  {link}")
+    print("This address works on this computer only. Press Ctrl C to stop.", flush=True)
+    if browser:
+        try:
+            webbrowser.open(address(server, studio, at, once=True))
+        except webbrowser.Error:
+            print("No browser could be opened. Copy the address above into one.")
+    try:
+        server.serve_forever(poll_interval=0.2)
+    except KeyboardInterrupt:
+        print("\nThe Studio has stopped.")
+    finally:
+        server.server_close()
+        studio.jobs.close()
+
+
+__all__ = ["Studio", "address", "run_studio", "serve"]

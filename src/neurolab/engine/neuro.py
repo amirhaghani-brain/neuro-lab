@@ -1,12 +1,12 @@
 """Neuro: a small language in which equations become neurons, and neurons become networks.
 
-    neuron cell
+    neuron leaky
       v' = (rest - v + R*I) / tau        # how the voltage changes, per ms
       rest = -65, R = 10, tau = 10 ms
       fire when v > -50, then v = rest
 
-    cell A, B
-    cell crowd[80]
+    cell A, B                            # two neurons of the kind described last
+    cell leaky crowd[80]                 # the same with its kind, and eighty of them
     A -> B  strength 2  delay 3 ms       # A excites B
     B -| A  strength 1                   # B holds A back
     push A with 2 from 50 to 300 ms
@@ -103,6 +103,17 @@ def quantity(text: str, line: int, what: str = "") -> Quantity:
     scale = UNITS.get(unit, 1)
     label = {"s": "ms", "us": "ms", "V": "mV", "kHz": "Hz", "%": ""}.get(unit, unit)
     return Quantity(float(m.group(1)) * scale, label, abs(float(m.group(2))) * scale if m.group(2) else 0.0)
+
+
+def _bare(text: str) -> str:
+    """A formula without its units: ``-w / 100 ms`` becomes ``-w / 100``. The engine counts in ms and mV."""
+    def number(m: "re.Match[str]") -> str:
+        unit = ALSO.get(m.group(2), m.group(2)).replace("µ", "u")
+        if unit not in UNITS:
+            return m.group(0)
+        return f"{float(m.group(1)) * UNITS[unit]:.12g}"
+
+    return re.sub(r"(?<![\w.])((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*([A-Za-zµΩ]+(?:/cm2)?)(?![\w(])", number, text)
 
 
 def _pieces(text: str, marks: str = ",;") -> List[str]:
@@ -215,6 +226,7 @@ class _Reader:
             if not m:
                 raise NeuroError(line, "say when it fires, such as: fire when v > -50, then v = -65", said)
             rule = m.group(1).rstrip(" ,")
+            rule = _bare(rule)
             n.fire = (rule if re.search(r"[<>]", rule) else f"v > {rule}", line)
             for step in _pieces(m.group(2) or ""):
                 self._step(n, step, line)
@@ -227,10 +239,11 @@ class _Reader:
             m = re.fullmatch(r"again\s+(?:when|if)\s+(.+)", said, re.I)
             if not m:
                 raise NeuroError(line, "say when it is ready again, such as: again when v < -30", said)
-            n.again = (m.group(1), line)
+            n.again = (_bare(m.group(1)), line)
             return
-        for part in _pieces(said):
-            self._part(n, part, line)
+        begins = low.startswith("start ")               # "start v = -65, u = -13" says where both begin
+        for k, part in enumerate(_pieces(said)):
+            self._part(n, f"start {part}" if begins and k and not part.startswith("start ") else part, line)
 
     def _step(self, n: _Neuron, step: str, line: int) -> None:
         m = re.fullmatch(rf"pause\s+(?:for\s+)?(.+)", step)
@@ -239,14 +252,14 @@ class _Reader:
             return
         if not re.fullmatch(rf"{NAME}\s*(?:[+\-*/]?=)\s*.+", step):
             raise NeuroError(line, f"after 'then' comes a change, such as v = -65 or w += 2, not '{step}'", step)
-        n.steps.append((step, line))
+        n.steps.append((_bare(step), line))
 
     def _part(self, n: _Neuron, part: str, line: int) -> None:
         m = re.fullmatch(rf"({NAME})\s*'\s*=\s*(.+)", part) or re.fullmatch(rf"d({NAME})\s*/\s*dt\s*=\s*(.+)", part)
         if m:
             if any(m.group(1) == r[0] for r in n.rates):
                 raise NeuroError(line, f"{m.group(1)}' is already given above", part)
-            n.rates.append((m.group(1), m.group(2), line))
+            n.rates.append((m.group(1), _bare(m.group(2)), line))
             return
         m = re.fullmatch(rf"start\s+(?:at\s+)?({NAME})\s*=\s*(.+)", part)
         if m:
@@ -276,7 +289,7 @@ class _Reader:
             n.params[key] = (quantity(said, line, key), line)
             self._number(line, said, f"*{n.name}.{key}", key)
         else:
-            n.helpers.append((key, said, line))
+            n.helpers.append((key, _bare(said), line))
 
     def _shape(self, text: str, line: int) -> str:
         wanted = text.strip().lower().replace("_", " ").replace("-", " ")
@@ -314,9 +327,15 @@ class _Reader:
         if n.like:
             self._like(n)
             return
+        if not n.rates and any(h[0] == "v" for h in n.helpers):
+            _, said, line = next(h for h in n.helpers if h[0] == "v")
+            raise NeuroError(line, f"v = ... would fix the voltage. To say how it changes, write it with a prime: v' = {said}", "v =")
         if not n.rates:
             raise NeuroError(n.line, f"'{n.name}' has no equation yet. Try: v' = (-65 - v + 10*I) / 10", n.name)
         states = [r[0] for r in n.rates]
+        lone = next((h for h in n.helpers if h[0] == "v"), None)
+        if lone:
+            raise NeuroError(lone[2], f"v = ... would fix the voltage. To say how it changes, write it with a prime: v' = {lone[1]}", "v =")
         if "v" not in states:
             raise NeuroError(n.rates[0][2], "one equation has to be v', because v is the voltage that other neurons feel", n.rates[0][0])
         for key, (_, line) in n.params.items():
@@ -439,6 +458,17 @@ class _Reader:
                 self.lines[name] = line
                 self._number(line, m.group(2), f"{name}.rate")
             return True
+        # "cell A, B" makes neurons of the kind that was described last, "cell quick A" names the kind.
+        m = re.fullmatch(r"cells?\s+(.+)", said)
+        if m and not re.match(r"cells?\b", next(iter([k for k in self.neurons if k in ("cell", "cells")]), "")) and not re.search(r"->|-\||<->", said):
+            first = re.match(rf"([\w-]+(?::[\w-]+)?)\s+(?!with\b|shape\b|x\b){NAME}", m.group(1))
+            if first and (first.group(1) in self.neurons or is_known(first.group(1).partition(":")[0])):
+                said = m.group(1)
+            else:
+                above = [n.name for n in self.neurons.values() if n.line < line] or list(self.neurons)
+                if not above:
+                    raise NeuroError(line, "say first what kind of neuron it is, with: neuron leaky. Or take a known one: cell adex A", said)
+                said = f"{above[-1]} {m.group(1)}"
         m = re.fullmatch(rf"([\w-]+(?::[\w-]+)?)\s+({NAME}\s*(?:\[|,|$|\bx\b|\bwith\b|\bshape\b).*)", said)
         if not m or m.group(1) in WORDS or re.search(r"->|-\||<->", said):
             return False

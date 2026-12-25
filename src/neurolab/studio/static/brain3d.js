@@ -18,11 +18,11 @@ vec3 lit(vec3 base,vec3 n,vec3 v,float ao,float wet){vec3 r=normalize(cross(vec3
  vec3 key=normalize(v*.62+u*.72-r*.52),fill=normalize(v*.45-u*.05+r*.85),rim=normalize(-v*.55+u*.55+r*.35);
  vec3 wrap=vec3(.42,.24,.20);float nk=dot(n,key);vec3 d=clamp((vec3(nk)+wrap)/(1.+wrap),0.,1.);
  float sky=.5+.5*n.z,open=mix(ao,1.,.12);
- vec3 c=base*(d*d*vec3(2.05,1.96,1.86)*mix(1.,ao,.55)+max(dot(n,fill),0.)*vec3(.26,.31,.40)*open+mix(vec3(.13,.12,.13),vec3(.36,.39,.44),sky)*open*1.25);
+ vec3 c=base*(d*d*vec3(1.50,1.39,1.28)*mix(1.,ao,.72)+max(dot(n,fill),0.)*vec3(.26,.31,.40)*open+mix(vec3(.13,.12,.13),vec3(.36,.39,.44),sky)*open*1.25);
  vec3 h=normalize(key+v);float nv=max(dot(n,v),1e-3),f=.035+.965*pow(1.-max(dot(h,v),0.),5.);c+=wet*ggx(max(dot(n,h),0.),.40)*f*max(nk,0.)*2.6*mix(.25,1.,ao);
  h=normalize(fill+v);c+=wet*ggx(max(dot(n,h),0.),.5)*.035*max(dot(n,fill),0.)*1.2*ao;
  c+=vec3(.55,.66,.80)*pow(1.-nv,3.6)*max(dot(n,rim)*.7+.45,0.)*.55*open;return c;}
-vec3 shown(vec3 base,float a,out vec3 glow){float g=clamp(abs(a),0.,1.);vec3 hue=a>0.?UP:DOWN;float k=smoothstep(0.,1.,pow(g,.8));glow=linear(hue)*k*k*(1.-paper);return mix(base,linear(a>0.?mix(UP,vec3(0.,.54,.47),paper):mix(DOWN,vec3(.31,.27,.90),paper)),k*mix(.80,.88,paper));}`;
+vec3 shown(vec3 base,float a,out vec3 glow){float g=clamp(abs(a),0.,1.);vec3 hue=a>0.?UP:DOWN;float k=smoothstep(0.,1.,pow(g+1e-6,.8));glow=linear(hue)*k*k*(1.-paper);return mix(base,linear(a>0.?mix(UP,vec3(0.,.54,.47),paper):mix(DOWN,vec3(.31,.27,.90),paper))*mix(.42,1.,paper),k*mix(.62,.88,paper));}`;
 
   NL.Brain3D = class {
     // D holds the meshes, the regions and where the scan sits; TRACTS is a list of [name, from, to].
@@ -50,23 +50,25 @@ vec3 shown(vec3 base,float a,out vec3 glow){float g=clamp(abs(a),0.,1.);vec3 hue
 vec3 unfold(vec2 f){f=f*2.-1.;vec3 n=vec3(f,1.-abs(f.x)-abs(f.y));float k=max(-n.z,0.);n.x+=n.x>=0.?-k:k;n.y+=n.y>=0.?-k:k;return normalize(n);}`;
       this.body = this.program(`${layout}uniform float sel,hov;out vec3 N,W,O;out vec4 S;out vec4 E;out vec2 A;flat out int I;
 vec4 of(int k){return k<${N}?st[k]:vec4(0.,0.,0.,0.);}
-void main(){int a=int(t.x+.5),b=int(t.y+.5);float w=t.z;S=mix(of(b),of(a),w);A=vec2(t.w,bend);I=a;float s=(a==int(sel)?w:0.)+(b==int(sel)&&b!=a?1.-w:0.),h=(a==int(hov)?w:0.)+(b==int(hov)&&b!=a?1.-w:0.);E=vec4(s,h,w,a<${N}?1.:0.);O=p;W=moved(p,side,deep);N=turned(unfold(o),side,deep);gl_Position=m*vec4(W,1.);}`,
-      `in vec3 N,W,O;in vec4 S;in vec4 E;in vec2 A;flat in int I;uniform float glass,deep,plain,borders,sel,hov;uniform vec4 clip;out vec4 o;${LIGHT}
+void main(){int a=int(t.x+.5),b=int(t.y+.5);float w=t.z/255.;S=mix(of(b),of(a),w);A=vec2(t.w/255.,bend);I=a;float s=(a==int(sel)?w:0.)+(b==int(sel)&&b!=a?1.-w:0.),h=(a==int(hov)?w:0.)+(b==int(hov)&&b!=a?1.-w:0.);E=vec4(s,h,w,a<${N}?1.:0.);O=p;W=moved(p,side,deep);N=turned(unfold(o),side,deep);gl_Position=m*vec4(W,1.);}`,
+      `in vec3 N,W,O;in vec4 S;in vec4 E;in vec2 A;flat in int I;uniform float glass,links,deep,plain,borders,sel,hov;uniform vec4 clip;out vec4 o;${LIGHT}${NL.NOISE}
+float vein(vec3 p,float f,float w){float q=abs(n3(p*f+vec3(n3(p*f*2.7),n3(p*f*2.7+9.),n3(p*f*2.7+17.))*1.3)-.5);return smoothstep(w,w*.25,q);}
 void main(){if(dot(O,clip.xyz)>clip.w)discard;vec3 v=normalize(eye-W),n=normalize(N);bool back=!gl_FrontFacing;if(back)n=-n;float ao=A.x*A.x*.35+A.x*.65,nv=max(dot(n,v),0.),f=1.-nv;
- vec3 ridge=vec3(.80,.70,.655),groove=vec3(.46,.285,.265);vec3 base=mix(ridge,groove,smoothstep(.50,.92,A.y)*.55+smoothstep(.62,.12,ao)*.5);if(deep>.5)base=vec3(.70,.58,.535);if(plain>.5)base=mix(vec3(.56,.475,.445),vec3(.36,.25,.24),smoothstep(.6,.15,ao));
- base=linear(mix(base,vec3(dot(base,vec3(.33)))*vec3(.98,1.,1.04),.42));if(back)base*=.35;
- vec3 glow;float off=clamp(S.y,0.,1.);base=mix(base,base*.16+.004,off);vec3 c0=shown(base,S.x*(1.-off),glow);vec3 c=lit(c0,n,v,ao,mix(1.,.5,deep)*(1.-off*.7));c+=glow*(.42+.40*ao)*1.55;
+ vec3 g_=g3(O*1.35);if(deep<.5)n=normalize(n-(g_-dot(g_,n)*n)*.16);vec3 ridge=vec3(.84,.665,.60),groove=vec3(.47,.225,.205);vec3 base=mix(ridge,groove,smoothstep(.50,.92,A.y)*.55+smoothstep(.62,.12,ao)*.5);if(deep>.5)base=vec3(.70,.58,.535);if(plain>.5)base=mix(vec3(.56,.475,.445),vec3(.36,.25,.24),smoothstep(.6,.15,ao));
+ base*=.90+.20*n3(O*.35);if(deep<.5&&plain<.5&&!back){float low=.25+.75*smoothstep(.75,.25,ao),art=vein(O,.034,.015)*.9+vein(O+31.,.075,.012)*.5,ven=vein(O+77.,.040,.020)*.8;base=mix(base,vec3(.56,.13,.11),art*.42*low*(1.-glass));base=mix(base,vec3(.32,.17,.27),ven*.42*low*(1.-glass));}
+ base=linear(mix(base,vec3(dot(base,vec3(.33)))*vec3(1.,.99,1.),.22));if(back)base*=.35;
+ vec3 glow;float off=clamp(S.y,0.,1.);base=mix(base,base*.16+.004,off);vec3 c0=shown(base,S.x*(1.-off),glow);vec3 c=lit(c0,n,v,ao,mix(1.,.5,deep)*(1.-off*.7));float fold=mix(.30,1.,smoothstep(.15,.85,ao))*mix(1.15,.55,smoothstep(.45,.85,A.y))*(.72+.56*n3(O*.55));c+=glow*(.46*fold+.75*pow(f,2.2))*1.35;
  c+=linear(vec3(1.,.42,.46))*S.z*(.10+.9*pow(f,1.8))*(1.-paper*.5);
- float px=fwidth(E.x),ring=(1.-smoothstep(px*.6,px*1.8,abs(E.x-.5)))*step(.02,E.x)*step(px,.5);vec3 ink=paper>.5?vec3(.02):vec3(1.7);if(sel>=0.){c=mix(c,ink,ring*.95);if(deep>.5&&E.x>.5)c=mix(c,ink,pow(f,2.2)*.8);c*=1.+.22*smoothstep(.45,.6,E.x)*(1.-paper);}
+ float px=max(fwidth(E.x),1e-4),ring=(1.-smoothstep(px*.6,px*1.8,abs(E.x-.5)))*step(.02,E.x)*step(px,.5);vec3 ink=paper>.5?vec3(.02):vec3(1.7);if(sel>=0.){c=mix(c,ink,ring*.95);if(deep>.5&&E.x>.5)c=mix(c,ink,pow(f,2.2)*.8);c*=1.+.22*smoothstep(.45,.6,E.x)*(1.-paper);}
  c*=1.+.30*smoothstep(.45,.6,E.y);
  if(borders>0.&&E.w>.99){float q=1.-smoothstep(.505,.505+max(fwidth(E.z)*1.3,.012),E.z);c=mix(c,paper>.5?vec3(.05):vec3(0.),q*.55*borders);}
- float al=mix(1.,clamp(.035+.55*pow(f,2.4)+.42*abs(S.x)*(1.-off)+.25*smoothstep(.45,.55,E.x)+ring*.8+off*.12,0.,1.),glass);o=vec4(c*al,al);}`);
+ float al=mix(1.,clamp((.03+.50*pow(f,2.6)+.40*abs(S.x)*(1.-off)*(.35+.65*f))*(1.-.62*links)+.22*smoothstep(.45,.55,E.x)+ring*.8+off*.12,0.,1.),glass);o=vec4(c*al,al);}`);
       this.ids = this.program(`${layout}out vec3 O;flat out int I;void main(){I=int(t.x+.5);O=p;gl_Position=m*vec4(moved(p,side,deep),1.);}`, `in vec3 O;flat in int I;uniform vec4 clip;out vec4 o;void main(){if(dot(O,clip.xyz)>clip.w)discard;o=vec4(float(I)/255.,0.,0.,1.);}`);
       // The face of a cut: the scan itself, with the regions coloured by what they do.
       const plane = `uniform mat4 m;uniform vec4 clip;uniform vec3 low,high;out vec3 O;void main(){vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1);vec3 p=clip.x!=0.?vec3(clip.w*clip.x,mix(low.yz,high.yz,q)):clip.y!=0.?vec3(mix(low.x,high.x,q.x),clip.w*clip.y,mix(low.z,high.z,q.y)):vec3(mix(low.xy,high.xy,q),clip.w*clip.z);O=p;gl_Position=m*vec4(p,1.);}`;
-      this.cap = this.program(plane, `in vec3 O;uniform sampler3D scan,part;uniform vec3 start,size;uniform vec4 st[${N}];uniform float sel;out vec4 o;${LIGHT}
+      this.cap = this.program(plane, `in vec3 O;uniform vec4 clip;uniform sampler3D scan,part;uniform vec3 start,size;uniform vec4 st[${N}];uniform float sel;out vec4 o;${LIGHT}
 void main(){vec3 q=(O-start)/size;if(any(lessThan(q,vec3(0.)))||any(greaterThan(q,vec3(1.))))discard;float s=texture(scan,q).r;if(s<.16)discard;
- float k=smoothstep(.30,.98,s);vec3 c=linear(mix(vec3(.30,.20,.19),vec3(.93,.88,.82),k));int i=int(texture(part,q).r*255.+.5);vec3 glow=vec3(0.);if(i<${N}){vec4 z=st[i];float g=smoothstep(.93,.60,s);vec3 t=shown(c,z.x*(1.-z.y),glow);c=mix(c,t,mix(.30,.85,g));glow*=g*.8;c=mix(c,c*.18,z.y);if(float(i)==sel)c=mix(c,vec3(1.),.16);}
+ float k=smoothstep(.30,.98,s);vec3 c=linear(mix(vec3(.30,.20,.19),vec3(.93,.88,.82),k));int i=int(texture(part,q).r*255.+.5);vec3 glow=vec3(0.);vec4 z=vec4(0.);float many=0.;for(int k=0;k<14;k++){float a=float(k)*2.39996,r=1.7*sqrt(float(k)/14.);vec2 e=vec2(cos(a),sin(a))*r;vec3 w=clip.x!=0.?vec3(0.,e):clip.y!=0.?vec3(e.x,0.,e.y):vec3(e,0.);int j=int(texture(part,q+w/size).r*255.+.5);if(j<${N}){z+=st[j];many+=1.;}}if(many>0.){z/=many;float g=smoothstep(.93,.60,s);vec3 t=shown(c,z.x*(1.-z.y),glow);c=mix(c,t,mix(.22,.95,g)*many/14.);glow*=many/14.;glow*=g*.8;c=mix(c,c*.18,z.y);if(float(i)==sel)c=mix(c,vec3(1.),.16);}
  float e=smoothstep(.16,.24,s);o=vec4((c*.92+glow*.7)*mix(.45,1.,e),1.);}`);
       this.capIds = this.program(plane, `in vec3 O;uniform sampler3D scan,part;uniform vec3 start,size;out vec4 o;void main(){vec3 q=(O-start)/size;if(any(lessThan(q,vec3(0.)))||any(greaterThan(q,vec3(1.)))||texture(scan,q).r<.16)discard;o=vec4(texture(part,q).r,0.,0.,1.);}`);
       // Pathways: bundles of fibres. What runs along them is the activity of their two ends, as late as it arrives.
@@ -75,10 +77,10 @@ vec3 at(float t){return a*(1.-t)*(1.-t)+2.*c*t*(1.-t)+b*t*t;}
 float then(int r,float ago){return texelFetch(past,ivec2(r,int(mod(head-1.-ago+256.,128.))),0).r;}
 void main(){float t=float(gl_VertexID>>1)/31.;U=float(gl_VertexID&1)*2.-1.;T=t;vec3 p=at(t),q=at(t+.02);D=normalize(q-p);W=p;int f=int(k.x+.5),g=int(k.y+.5);float late=k.z*slow;
  float x=max(then(f,t*late),0.)*(1.-t*.35),y=max(then(g,(1.-t)*late),0.)*(.65+t*.35);G=max(x,y);bool hit=float(f)==sel||float(g)==sel;bool any=sel>=0.;Z=(hit?1.:any?.34:.62)*(1.-max(st[f].y,st[g].y));
- vec4 A=m*vec4(p,1.),B=m*vec4(q,1.);vec2 d=(B.xy/B.w-A.xy/A.w)*size;d=length(d)>1e-5?normalize(d):vec2(1,0);float w=wide*(hit?1.5:1.)*(.8+.4*k.w)*(1.+G*.5);A.xy+=vec2(-d.y,d.x)*U*w/size*2.*A.w*(260./A.w);gl_Position=A;}`,
+ vec4 A=m*vec4(p,1.),B=m*vec4(q,1.);vec2 d=(B.xy/B.w-A.xy/A.w)*size;d=length(d)>1e-5?normalize(d):vec2(1,0);float w=wide*(hit?1.7:1.)*(.6+.8*k.w)*(1.+G*.7);A.xy+=vec2(-d.y,d.x)*U*w/size*2.*A.w*(260./A.w);gl_Position=A;}`,
       `in float T,U,Z,G;in vec3 D,W;out vec4 o;${LIGHT}
-void main(){vec3 v=normalize(eye-W),s=normalize(cross(D,v)),n=normalize(s*U+cross(s,D)*sqrt(max(1.-U*U,0.)));if(dot(n,v)<0.)n=-n;float g=clamp(G,0.,1.);g=g*g;vec3 base=linear(mix(vec3(.62,.66,.72),vec3(.30,.34,.42),paper));vec3 c=lit(base,n,v,1.,.6)*.62;c=mix(c,linear(paper>.5?vec3(0.,.54,.47):UP)*(paper>.5?1.:2.2),g*.92);
- float al=Z*(.42+.58*g)*smoothstep(1.,.72,abs(U));o=vec4(c*al,al);}`);
+void main(){vec3 v=normalize(eye-W),s=normalize(cross(D,v)),n=normalize(s*U+cross(s,D)*sqrt(max(1.-U*U,0.)));if(dot(n,v)<0.)n=-n;float g=clamp(G,0.,1.);g=g*g;vec3 base=linear(mix(mix(vec3(.88,.80,.70),abs(D.xzy)*vec3(1.,.9,.95),.35),vec3(.30,.34,.42),paper));vec3 c=lit(base,n,v,1.,.6)*.72;c=mix(c,linear(paper>.5?vec3(0.,.54,.47):UP)*(paper>.5?1.:2.2),g*.9);
+ float al=Z*(.55+.45*g)*smoothstep(1.,.72,abs(U));o=vec4(c*al,al);}`);
       const full = "out vec2 q;void main(){q=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(q*2.-1.,0.,1.);}";
       this.down = this.program(full, `in vec2 q;uniform sampler2D x;uniform vec2 px;uniform float first;out vec4 o;void main(){vec3 c=texture(x,q).rgb*.25;for(int i=0;i<4;i++){vec2 d=vec2(i&1,i>>1)*2.-1.;c+=texture(x,q+d*px).rgb*.125+texture(x,q+d*px*.5).rgb*.0625;}if(first>.5){float l=max(c.r,max(c.g,c.b));c*=smoothstep(.62,1.5,l);c=min(c,vec3(6.));}o=vec4(c,1.);}`);
       this.up = this.program(full, `in vec2 q;uniform sampler2D x;uniform vec2 px;uniform float k;out vec4 o;void main(){vec3 c=texture(x,q).rgb*4.;for(int i=0;i<4;i++){vec2 d=vec2(i&1,i>>1)*2.-1.;c+=texture(x,q+d*px).rgb;c+=texture(x,q+vec2(d.x,d.x*d.y)*px*vec2(i<2?1.4:0.,i<2?0.:1.4)).rgb*2.;}o=vec4(c/16.*k,1.);}`);
@@ -118,7 +120,7 @@ void main(){vec4 c=texture(x,q);vec2 d=(q-vec2(.5,.52))*vec2(ratio,1.);float r=d
     swung(q, h) { const b = this.now.burst, a = h * b * 1.02, c = Math.cos(a), s = Math.sin(a), x = q[0], y = q[1] + 16; return [x * c - y * s + h * 58 * b, x * s + y * c - 16, q[2]]; }
     setTracts(tracts, lag) { this.tracts = tracts; this.lag = lag; if (this.fibres) this.weave(); }
     weave() {
-      const gl = this.gl, out = [], lots = NL.lots(5), MANY = this.tracts.length > 220 ? 4 : 9;
+      const gl = this.gl, out = [], lots = NL.lots(5), MANY = this.tracts.length > 220 ? 6 : 16;
       this.tracts.forEach(([, a, b, strength = 1], k) => {
         const p = this.place(a), q = this.place(b), far = V3.len(V3.sub(p, q)), cross = this.R[a].side !== this.R[b].side, mid = p.map((x, i) => (x + q[i]) / 2);
         // Bend inwards, as white matter does: towards the core, or over the ventricles.
@@ -173,7 +175,7 @@ void main(){vec4 c=texture(x,q);vec2 d=(q-vec2(.5,.52))*vec2(ratio,1.);float r=d
       if (this.fresh) { gl.bindTexture(gl.TEXTURE_2D, this.past); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.n, 128, gl.RED, gl.FLOAT, this.history); this.fresh = false; }
       gl.bindFramebuffer(gl.FRAMEBUFFER, S[0].fb); gl.viewport(0, 0, S[0].w, S[0].h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(true);
       const b = this.body, glass = Math.max(G.glass, G.links * .94);
-      gl.useProgram(b.p); gl.uniformMatrix4fv(b.u.m, false, M.vp); gl.uniform3fv(b.u.eye, M.eye); gl.uniform4fv(b.u.st, st); gl.uniform1f(b.u.burst, G.burst); gl.uniform1f(b.u.paper, this.paper); gl.uniform1f(b.u.sel, this.chosen); gl.uniform1f(b.u.hov, this.hover); gl.uniform1f(b.u.borders, G.borders);
+      gl.useProgram(b.p); gl.uniformMatrix4fv(b.u.m, false, M.vp); gl.uniform3fv(b.u.eye, M.eye); gl.uniform4fv(b.u.st, st); gl.uniform1f(b.u.burst, G.burst); gl.uniform1f(b.u.paper, this.paper); gl.uniform1f(b.u.sel, this.chosen); gl.uniform1f(b.u.hov, this.hover); gl.uniform1f(b.u.borders, G.borders); gl.uniform1f(b.u.links, G.links);
       const pass = (m, g) => { const deep = m.kind === "deep"; gl.uniform4fv(b.u.clip, clip); gl.uniform1f(b.u.glass, g); gl.uniform1f(b.u.deep, deep ? 1 : 0); gl.uniform1f(b.u.plain, m.kind === "context" ? 1 : 0); gl.uniform1f(b.u.side, m.side === "L" ? -1 : m.side === "R" ? 1 : 0); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0); };
       for (const m of this.meshes) if (m.kind === "deep" || glass < .01) pass(m, 0);
       if (cutting && this.scan) {
@@ -181,7 +183,7 @@ void main(){vec4 c=texture(x,q);vec2 d=(q-vec2(.5,.52))*vec2(ratio,1.);float r=d
       }
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       if (G.links > .01) {
-        const w = this.wire; gl.useProgram(w.p); gl.depthMask(false); gl.uniformMatrix4fv(w.u.m, false, M.vp); gl.uniform3fv(w.u.eye, M.eye); gl.uniform2f(w.u.size, S[0].w, S[0].h); gl.uniform4fv(w.u.st, st); gl.uniform1f(w.u.sel, this.chosen); gl.uniform1f(w.u.paper, this.paper); gl.uniform1f(w.u.head, this.head); gl.uniform1f(w.u.slow, 5); gl.uniform1f(w.u.wide, (S[0].h / 900) * 2.1 * G.links); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.past); gl.uniform1i(w.u.past, 0);
+        const w = this.wire; gl.useProgram(w.p); gl.depthMask(false); gl.uniformMatrix4fv(w.u.m, false, M.vp); gl.uniform3fv(w.u.eye, M.eye); gl.uniform2f(w.u.size, S[0].w, S[0].h); gl.uniform4fv(w.u.st, st); gl.uniform1f(w.u.sel, this.chosen); gl.uniform1f(w.u.paper, this.paper); gl.uniform1f(w.u.head, this.head); gl.uniform1f(w.u.slow, 5); gl.uniform1f(w.u.wide, (S[0].h / 900) * 1.7 * G.links); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.past); gl.uniform1i(w.u.past, 0);
         gl.bindVertexArray(this.fibres); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 64, this.fibreCount); gl.depthMask(true); gl.useProgram(b.p);
       }
       if (glass >= .01) {

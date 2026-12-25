@@ -79,7 +79,7 @@ def main(ctx: click.Context, workspace: Optional[Path]) -> None:
             launch_tui(path)
         else:
             interactive_repl(path)
-    elif not workspace and found.reason in REASONS and ctx.invoked_subcommand not in ("doctor", "models", "tui", "shell", "mcp", "docs"):
+    elif not workspace and found.reason in REASONS and ctx.invoked_subcommand not in ("doctor", "models", "tui", "shell", "mcp", "docs", "studio"):
         # Never work somewhere else without saying so.
         click.echo(click.style(f"Workspace: {path} ({REASONS[found.reason]})", dim=True), err=True)
 
@@ -100,6 +100,25 @@ def launch_tui(workspace: Path) -> None:
 def tui(ctx: click.Context) -> None:
     """Open the full-screen dashboard."""
     launch_tui(ctx.obj["workspace"])
+
+
+@main.command()
+@click.option("--port", type=click.IntRange(0, 65535), default=0, help="Use this port. Without it, any free one.")
+@click.option("--browser/--no-browser", default=True, show_default=True, help="Open the window. Without it, only the address is printed.")
+@click.option("--at", default="", help="The page to open first, such as station, learn or brain.")
+@click.pass_context
+def studio(ctx: click.Context, port: int, browser: bool, at: str) -> None:
+    """Learn and work in one window: lessons, the Station, the brain and every tool.
+
+    The window opens in your browser, but nothing leaves this computer: only
+    the window that this command opened can reach it. Press Ctrl C here to stop.
+    """
+    from .studio.server import run_studio
+
+    try:
+        run_studio(ctx.obj["workspace"], port, browser, at)
+    except OSError as error:
+        raise click.ClickException(f"The Studio could not start: {error.strerror or error}" + (". Is it already open? Leave out --port to use another one." if port else "")) from None
 
 
 @main.command()

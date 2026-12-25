@@ -280,6 +280,20 @@ class Brain:
 
         return add
 
+    def poke(self, where: Any, strength: float = 250.0, start: float = 0.0, length: float = 100.0) -> "Brain":
+        """Extra input to one region or several, for a while: ``brain.poke("occipital")`` is ``brain["occipital"].poke()``."""
+        self[where].poke(strength, start, length)
+        return self
+
+    def silence(self, where: Any) -> "Brain":
+        """Take a region out. ``wake`` brings it back."""
+        self[where].silence()
+        return self
+
+    def wake(self, where: Any) -> "Brain":
+        self[where].wake()
+        return self
+
     def say(self, text: str) -> None:
         """Write a line on the time axis, such as "stimulation on"."""
         self.said.append((self.t, str(text)))

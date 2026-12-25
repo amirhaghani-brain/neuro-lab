@@ -186,6 +186,9 @@ class Cell:
             pick = self.those(str(at[0]))
             return int(pick[np.argmin(np.abs(q.path[pick] - float(at[1])))])
         text = str(at).strip().lower()
+        words = text.rsplit(None, 1)  # "apical 300" says the same as ("apical", 300)
+        if len(words) == 2 and words[1].replace(".", "", 1).isdigit():
+            return self.where((words[0], float(words[1])))
         if text in ("soma", "cell body", "body"):
             return 0
         if text in ("start of the axon", "axon start", "hillock", "start"):
@@ -208,7 +211,7 @@ class Cell:
             pick = self.those(text) if text == "axon" and not (q.part == NODE).any() else self.those("node")
             return int(pick[len(pick) // 2])
         raise KeyError(f"I do not know the place '{at}'. Use soma, start of the axon, axon, axon end, trunk, tuft or dendrite, "
-                       'a pair such as ("apical", 300) with a distance in micrometres, a point (x, y, z), or the number of a piece.')
+                       '"apical 300" with a distance in micrometres, a point (x, y, z), or the number of a piece.')
 
     def those(self, *names: str) -> np.ndarray:
         """All pieces of a part: soma, dendrite, apical, dendrites, start, axon, myelin, node, all."""
@@ -462,7 +465,7 @@ class Cell:
             "channels": self.channels, "note": s.note, "inputs": [i.told() for i in self.inputs],
             "ears": [[name, list(at)] for name, at in self.ears], "blocked": [list(b) for b in self.blocked], "watched": [[a, int(b)] for a, b in self.watched],
             "shape": {"x": np.round(s.points, 2).tolist(), "r": np.round(s.radius, 3).tolist(), "up": s.parent.tolist(), "part": s.part.tolist(),
-                      "piece": q.of.tolist(), "path": np.round(q.path, 1).tolist()},
+                      "piece": q.of.tolist(), "path": np.round(s.path, 1).tolist()},
             # what a reader needs to work out every current of a piece again
             "membrane": {"area": np.round(self.area, 2).tolist(), "inside": self.inside, "pull": self.pull, "length": np.round(q.length, 2).tolist(),
                          "radius": np.round(q.radius, 3).tolist(), "parent": q.parent.tolist(), "part": q.part.tolist(),

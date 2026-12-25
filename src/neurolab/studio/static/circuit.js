@@ -54,12 +54,12 @@
     }
     wire(name, row, from, to, channel, lots) {
       const n = from.n, m = to.n, same = from === to, steps = Math.max(1, Math.round(row.delay / this.h)), q = { name, row, from, to, channel, steps, scale: 1, count: 0 };
-      if (row.pattern === "all" && !row.near && !row.spread && !row.delay_spread) { q.uniform = true; q.same = same; q.count = n * m - (same ? n : 0); }
+      if (row.pattern === "all" && !row.near && !row.spread && !row.delay_spread && !row.learn) { q.uniform = true; q.same = same; q.count = n * m - (same ? n : 0); }
       else {
         const lists = Array.from({ length: n }, () => []), away = row.near ? (i, j) => { let d = Math.abs((i + .5) / n - (j + .5) / m); d = Math.min(d, 1 - d); return Math.exp(-.5 * (d / row.near) ** 2); } : null, factors = away && row.pattern === "all" ? lists.map(() => []) : null;
         if (row.pattern === "one-to-one") for (let i = 0; i < Math.min(n, m); i++) lists[i].push(i);
         else if (row.each) for (let j = 0; j < m; j++) { const taken = new Set(); while (taken.size < Math.min(row.each, n - same)) { const i = Math.floor(lots() * n); if (!(same && i === j)) taken.add(i); } taken.forEach(i => lists[i].push(j)); }
-        else if (row.pattern === "all") for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const f = away(i, j); if (f > 1e-3 && !(same && i === j)) { lists[i].push(j); factors[i].push(f); } }
+        else if (row.pattern === "all") for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const f = away ? away(i, j) : 1; if (f > 1e-3 && !(same && i === j)) { lists[i].push(j); if (factors) factors[i].push(f); } }
         else for (let i = 0; i < n; i++) {
           // Jumping to the next synapse is much faster than asking every pair.
           const p = row.chance, skip = p < 1 ? Math.log(1 - p) : -Infinity;

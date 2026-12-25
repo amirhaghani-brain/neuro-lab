@@ -98,8 +98,21 @@ def short(path: Path) -> str:
     return str(path)
 
 
+def in_studio() -> bool:
+    """True when NeuroLab Studio started this command. It then shows runs and pages in its own window."""
+    return bool(os.environ.get("NEUROLAB_STUDIO"))
+
+
+def mark(what: str, text: Any) -> None:
+    """Tell the Studio something that is not for people to read."""
+    print(f"\x1e{what} {text}", file=sys.stderr, flush=True)
+
+
 def open_page(path: Path) -> bool:
     """Show a local page in the browser. False when there is no browser to show it in."""
+    if in_studio():
+        mark("SHOW", path.resolve())
+        return True
     try:
         return webbrowser.open(path.resolve().as_uri())
     except webbrowser.Error:
@@ -220,13 +233,18 @@ def keep(ctx: click.Context, console: Any, rec: Any, *, title: str = "", checks:
         if rec.meta.get("command"):
             rec.meta["command"] = re.sub(rf"(?<!\S){text}(?!\S)", name, rec.meta["command"], count=1)
     run = save_run(rec, results_folder(ctx), title=title, checks=checks, extra=extra)
-    if not quiet:
+    if in_studio():
+        mark("SAVED", run.folder)
+        from .engine import stage
+
+        stage.send(rec)
+    elif not quiet:
         console.print()
         line = f"Saved in {short(run.folder)}"
         console.print(line, style="grey58", markup=False, soft_wrap=True)
         if not report:
             console.print("See it in the browser with: lab show last --report", style="grey58", markup=False)
-    if report:
+    if report and not in_studio():
         show_page(console, run.report)
     return run
 
@@ -262,10 +280,11 @@ def keep(ctx: click.Context, console: Any, rec: Any, *, title: str = "", checks:
               "On by default for single neurons, except hh.")
 @click.option("--save/--no-save", default=True, help="Keep the run in results/.", show_default=True)
 @click.option("--report", is_flag=True, help="Open the interactive report in the browser.")
+@click.option("--title", default="", help="A name for the saved run.")
 @click.option("--json", "as_json", is_flag=True, help="Print the measurements as JSON.")
 @click.pass_context
 def sim(ctx, model, preset, params, sweep, duration, seed, dt, stimulus, start, stop, frequency, width, noise, inject,
-        pokes, silence, overexcite, split, wiring, check, save, report, as_json):
+        pokes, silence, overexcite, split, wiring, check, save, report, title, as_json):
     """Simulate a neuron, a network or a whole brain.
 
     \b
@@ -305,7 +324,7 @@ def sim(ctx, model, preset, params, sweep, duration, seed, dt, stimulus, start, 
                 checks = actions.checks_for(rec)
         numbers = measure(rec)
         if as_json:
-            run = keep(ctx, console, rec, checks=checks, report=report, quiet=True) if save else None
+            run = keep(ctx, console, rec, title=title, checks=checks, report=report, quiet=True) if save else None
             print_json({"title": rec.name, "command": rec.meta.get("command"), "folder": str(run.folder) if run else None,
                         "numbers": numbers, "checks": as_rows(checks)})
             return
@@ -313,7 +332,7 @@ def sim(ctx, model, preset, params, sweep, duration, seed, dt, stimulus, start, 
         if checks is None:
             console.print("\nNot checked yet. Add --check to repeat it with a finer time step.", style="grey58", markup=False)
         if save:
-            keep(ctx, console, rec, checks=checks, report=report)
+            keep(ctx, console, rec, title=title, checks=checks, report=report)
 
 
 def as_rows(checks: Any) -> Any:

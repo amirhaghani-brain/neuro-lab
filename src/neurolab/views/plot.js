@@ -5,13 +5,13 @@ const css=n=>{const p=document.createElement('i');p.style.color=`var(--${n})`;do
 let C={};const colours=()=>{C=Object.fromEntries(['ink','soft','rule','card','a','b','c','d'].map(n=>[n,css(n)]))};colours();
 const SERIES=['a','b','c','d'];
 const nice=(lo,hi,n)=>{const r=(hi-lo)/n,m=10**Math.floor(Math.log10(r)),s=[1,2,2.5,5,10].find(x=>x*m>=r)*m,o=[];for(let v=Math.ceil(lo/s-1e-9)*s;v<=hi+s*1e-6;v+=s)o.push(+v.toPrecision(12));return o};
-const plots=[];
+const plots=[];if(document.fonts)document.fonts.ready.then(()=>plots.forEach(p=>p.draw()));
 // Every time plot shares one window, so zooming one zooms all.
 const view={lo:0,hi:D.duration};
 const setView=(lo,hi)=>{const w=Math.max(hi-lo,D.duration/5000);lo=Math.max(0,Math.min(lo,D.duration-w));view.lo=lo;view.hi=Math.min(D.duration,lo+w);plots.forEach(p=>p.time&&p.draw())};
 function plot(host,height,draw,{time=false,pad=[8,10,28,58],tip=null}={}){
   const cv=$('canvas',{role:'img'}),tp=$('div',{class:'tip'}),box=$('div',{class:'plot'},cv,tp);host.append(box);
-  const p={time,draw(){const w=box.clientWidth,h=typeof height==='function'?height(w):height,r=devicePixelRatio||1;if(!w)return;cv.width=w*r;cv.height=h*r;cv.style.height=h+'px';const g=cv.getContext('2d');g.scale(r,r);g.clearRect(0,0,w,h);g.font='13px Inter,"Segoe UI",system-ui,sans-serif';p.g=g;p.box={x:pad[3],y:pad[0],w:w-pad[1]-pad[3],h:h-pad[0]-pad[2]};draw(g,p.box,p)}};
+  const p={time,draw(){const w=box.clientWidth,h=typeof height==='function'?height(w):height,r=devicePixelRatio||1;if(!w)return;cv.width=w*r;cv.height=h*r;cv.style.height=h+'px';const g=cv.getContext('2d');g.scale(r,r);g.clearRect(0,0,w,h);g.font='13px "Plex Sans",system-ui,sans-serif';p.g=g;p.box={x:pad[3],y:pad[0],w:w-pad[1]-pad[3],h:h-pad[0]-pad[2]};draw(g,p.box,p)}};
   plots.push(p);new ResizeObserver(()=>p.draw()).observe(box);
   const at=e=>{const b=cv.getBoundingClientRect();return[(e.clientX-b.left-p.box.x)/p.box.w,(e.clientY-b.top-p.box.y)/p.box.h,e.clientX-b.left,e.clientY-b.top]};
   let drag=null;

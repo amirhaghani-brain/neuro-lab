@@ -67,6 +67,10 @@ MOST_SYNAPSES = 30_000_000
 def read_circuit(path: Path) -> Dict[str, Any]:
     """Read a network file. The neurons it uses are copied in, so the result stands alone."""
     path = Path(path)
+    if path.suffix.lower() == ".neuro":
+        from .neuro import compile_file
+
+        return compile_file(path).spec
     return complete(read_toml(path.read_text(encoding="utf-8-sig"), path.name), path.name, path.parent)
 
 

@@ -72,6 +72,16 @@ class Recording:
         highest = int(ids.max()) + 1 if ids.size else 0
         self.units = max(int(self.units), highest)
 
+    def __repr__(self) -> str:
+        parts = [f"{self.duration:g} ms"]
+        if self.units:
+            parts.append(f"{self.units} neuron{'s' * (self.units != 1)}, {len(self.spike_times)} spike{'s' * (len(self.spike_times) != 1)}")
+        if self.units and len(self.spike_times) and self.duration > 0:
+            parts.append(f"{1000.0 * len(self.spike_times) / self.units / self.duration:.3g} per second each")
+        if self.traces:
+            parts.append("signals: " + ", ".join(t.name for t in self.traces[:6]) + (" and more" if len(self.traces) > 6 else ""))
+        return f"<{self.name or 'recording'}: {'; '.join(parts)}>"
+
     # -- looking inside ----------------------------------------------------
 
     def trace(self, name: str) -> Optional[Trace]:

@@ -166,8 +166,13 @@ def _brain_panel(rec: Recording) -> Dict[str, Any]:
             "freqs": freqs[keep].tolist(), "spectra": spectra}
 
 
-def render_report(rec: Recording, info: Dict[str, Any]) -> str:
-    page = (HERE / "report.html").read_text(encoding="utf-8")
+def render_report(rec: Recording, info: Dict[str, Any], *, inside: bool = False, theme: str = "") -> str:
+    """The whole page. INSIDE is for the Studio, which has a frame of its own around it."""
+    from .look import dressed
+
+    page = dressed((HERE / "report.html").read_text(encoding="utf-8"))
+    mark = (' class="inside"' if inside else "") + (f' data-theme="{theme}"' if theme in ("light", "dark") else "")
+    page = page.replace('<html lang="en">', f'<html lang="en"{mark}>', 1)
     for mark, file in (("__PLOT__", "plot.js"), ("__PANELS__", "panels.js")):
         page = page.replace(mark, (HERE / file).read_text(encoding="utf-8"))
     return page.replace("__TITLE__", _escape(str(info.get("title", rec.name)))).replace(
