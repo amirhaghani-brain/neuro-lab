@@ -1,0 +1,90 @@
+{
+ "flow": 1,
+ "id": "decode",
+ "title": "Read a movement from neurons",
+ "about": "While an arm moves, neurons in the brain fire. From their spikes alone, this finds out where the arm goes. This is the heart of every brain-computer interface.\n\nIt learns from the first 70% of the recording. Only the rest counts, because it has never seen it. The recording is made by NeuroLab, so the right answer is known.\n\nTry this: let it look back 20 ms instead of 100.",
+ "time": 1000,
+ "seed": 1,
+ "blocks": [
+  {
+   "id": "b1",
+   "kind": "recording",
+   "name": "Neurons of a moving arm",
+   "set": {},
+   "at": [
+    60,
+    60
+   ]
+  },
+  {
+   "id": "b2",
+   "kind": "learn",
+   "name": "Learn the movement",
+   "set": {},
+   "at": [
+    380,
+    60
+   ]
+  },
+  {
+   "id": "b3",
+   "kind": "chart",
+   "set": {
+    "start": 44000,
+    "length": 8000
+   },
+   "at": [
+    700,
+    60
+   ],
+   "w": 400,
+   "h": 190
+  }
+ ],
+ "wires": [
+  {
+   "from": [
+    "b1",
+    "spikes"
+   ],
+   "to": [
+    "b2",
+    "from"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b1",
+    "movement"
+   ],
+   "to": [
+    "b2",
+    "to"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b2",
+    "guess"
+   ],
+   "to": [
+    "b3",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b1",
+    "movement"
+   ],
+   "to": [
+    "b3",
+    "in"
+   ],
+   "set": {}
+  }
+ ]
+}

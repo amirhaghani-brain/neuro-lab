@@ -3,10 +3,11 @@
 (NL => {
   const el = NL.el;
   const KEYS = {
-    neuro: /(#.*$)|("[^"\n]*")|\b(neuron|cell|like|source|push|rain|run|seed|step|watch|title|fire|when|then|pause|start|noise|scatter|shape|with|from|to|at|for|every|part|on|as|strength|delay|chance|each|near|fade|rise|toward|saturates|learns|tires|slow|again|one)\b|(<->|->|-\||')|(±|\b\d+\.?\d*(?:[eE][+-]?\d+)?\b)|\b(ms|mV|nA|pA|uA|nS|uS|mS|Hz|kHz|MOhm|um|pF|uF)\b/gm,
+    neuro: /(#.*$)|("[^"\n]*")|\b(neuron|cell|like|source|push|rain|run|seed|step|watch|title|fire|when|then|pause|start|noise|scatter|shape|with|from|to|at|for|every|part|on|as|strength|delay|chance|each|near|fade|rise|toward|saturates|learns|tires|slow|again|one|if|elif|else|and|or|not|in|look)\b|(<->|->|-\||'|\?)|(±|\b\d+\.?\d*(?:[eE][+-]?\d+)?\b)|\b(ms|mV|nA|pA|uA|nS|uS|mS|Hz|kHz|MOhm|um|pF|uF)\b/gm,
     python: /(#.*$)|("""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|f?r?"(?:\\.|[^"\\\n])*"?|f?r?'(?:\\.|[^'\\\n])*'?)|\b(and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield|None|True|False)\b|(@\w[\w.]*)|(\b\d[\d_]*\.?\d*(?:[eE][+-]?\d+)?\b)|\b(print|range|len|enumerate|zip|sum|min|max|abs|round|list|dict|set|tuple|float|int|str|sorted|np|nl|neurolab)\b/gm,
   };
   KEYS.toml = /(#.*$)|("""[\s\S]*?(?:"""|$)|"(?:\\.|[^"\\\n])*"?)|^(\s*\[+[^\]\n]*\]+)|(=)|(\b\d[\d_]*\.?\d*(?:[eE][+-]?\d+)?\b)|\b(true|false)\b/gm;
+  KEYS.learn = KEYS.neuro;
   const CLASS = ["", "note", "text", "word", "mark", "number", "unit"];
 
   NL.Editor = class {
@@ -24,7 +25,7 @@
         if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); onRun(); return; } if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (onSave) onSave(); return; }
         if (e.key === "Escape") { this.free = true; return; } if (e.key !== "Tab") this.free = false; const from = v.lastIndexOf("\n", s - 1) + 1, step = lang === "python" ? "    " : "  ";
         if (e.key === "Tab" && !this.free) { e.preventDefault(); if (s !== z || e.shiftKey) { const to = v.indexOf("\n", z - 1) < 0 ? v.length : v.indexOf("\n", z - 1), t = v.slice(from, to).split("\n").map(l => e.shiftKey ? l.replace(new RegExp(`^ {1,${step.length}}`), "") : l ? step + l : l).join("\n"); a.setSelectionRange(from, to); put(t); a.setSelectionRange(from, from + t.length); } else put(step); }
-        else if (e.key === "Enter") { const l = v.slice(from, s), ind = /^\s*/.exec(l)[0], more = lang === "python" ? /:\s*(#.*)?$/.test(l) : lang === "neuro" && /^neuron\b/.test(l); e.preventDefault(); put("\n" + ind + (more ? step : "")); }
+        else if (e.key === "Enter") { const l = v.slice(from, s), ind = /^\s*/.exec(l)[0], more = lang === "python" ? /:\s*(#.*)?$/.test(l) : ["neuro", "learn"].includes(lang) && (/^neuron\b/.test(l) || /^\s*(if|elif|else|for)\b/.test(l)); e.preventDefault(); put("\n" + ind + (more ? step : "")); }
         else if ((e.ctrlKey || e.metaKey) && e.key === "/") { e.preventDefault(); const to = v.indexOf("\n", z) < 0 ? v.length : v.indexOf("\n", z), rows = v.slice(from, to).split("\n"), all = rows.every(l => /^\s*#|^\s*$/.test(l)), t = rows.map(l => !l.trim() ? l : all ? l.replace(/# ?/, "") : l.replace(/^(\s*)/, "$1# ")).join("\n"); a.setSelectionRange(from, to); put(t); }
       });
       // Numbers: press one and pull it to the right or to the left.
@@ -52,7 +53,7 @@
     draw(text, hot) {
       const re = KEYS[this.lang] || KEYS.python, out = []; let k = 0; re.lastIndex = 0;
       const put = (t, c, from) => { if (hot && from < hot[1] && from + t.length > hot[0]) { const a = Math.max(0, hot[0] - from), b = Math.min(t.length, hot[1] - from); if (a) out.push(el("span", { class: c }, t.slice(0, a))); out.push(el("span", { class: `${c} pull` }, t.slice(a, b))); if (b < t.length) out.push(el("span", { class: c }, t.slice(b))); } else out.push(c ? el("span", { class: c }, t) : t); };
-      for (const q of text.matchAll(re)) { if (!q[0]) continue; if (q.index > k) put(text.slice(k, q.index), "", k); const n = q.slice(1).findIndex(x => x !== undefined) + 1, own = n === 3 && this.lang === "neuro" && new RegExp(`\\b${q[0]}\\s*=`).test(text); put(q[0], own ? "" : CLASS[n], q.index); k = q.index + q[0].length; }
+      for (const q of text.matchAll(re)) { if (!q[0]) continue; if (q.index > k) put(text.slice(k, q.index), "", k); const n = q.slice(1).findIndex(x => x !== undefined) + 1, own = n === 3 && this.lang !== "python" && this.lang !== "toml" && new RegExp(`\\b${q[0]}\\s*=`).test(text); put(q[0], own ? "" : CLASS[n], q.index); k = q.index + q[0].length; }
       if (k < text.length) put(text.slice(k), "", k); this.back.replaceChildren(...out, "\n\n");
     }
     paintLines() { const n = this.text.split("\n").length; if (this.gutter.childElementCount !== n) this.gutter.replaceChildren(...Array.from({ length: n }, (_, i) => el("i", {}, String(i + 1)))); [...this.gutter.children].forEach((e, i) => e.className = i + 1 === this.bad ? "bad" : this.marked.has(i + 1) ? "marked" : i + 1 === this.line ? "here" : ""); }

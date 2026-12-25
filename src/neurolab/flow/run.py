@@ -235,6 +235,20 @@ class Runner:
     def kinds(self) -> Dict[str, B.Kind]:
         return {**B.KINDS, **own_blocks(self.workspace)}
 
+    def told(self) -> List[Dict[str, Any]]:
+        """All kinds as plain data, for a page that offers them. Folded blocks that were kept have the ports of their insides."""
+        out = [k.told() for k in self.kinds().values()]
+        for key, folded in own_flows(self.workspace).items():
+            row = {"key": key, "name": folded["name"], "group": "Yours", "about": str(folded.get("about") or "Blocks that you folded into one"), "more": f"From blocks/{key[4:]}.flow", "settings": [], "presets": [], "in": [], "out": [], "folded": folded}
+            try:
+                steps, _, groups = self._steps({"blocks": [{"id": "b1", "kind": key}], "wires": []})
+                port = _Folded(groups, steps, lambda news: None).of(groups[0])
+                row["in"], row["out"] = port["in"], port["out"]
+            except (FlowError, LookupError, TypeError, ValueError) as error:
+                row["about"] = f"It cannot be read: {error}"
+            out.append(row)
+        return out
+
     def _steps(self, flow: Mapping[str, Any]) -> Tuple[Dict[str, Step], List[Dict[str, Any]], List[Group]]:
         blocks, wires = check(flow)
         blocks, wires, groups = unfold(blocks, wires, own_flows(self.workspace))
@@ -317,7 +331,6 @@ class Runner:
             self.kept.pop(old)
         for old in list(self.memo)[:-120]:
             del self.memo[old]
-        self.made = {**self.made, **marks}
         return done
 
     def _arrivals(self, step: Step, steps: Mapping[str, Step], done: Mapping[str, B.Outcome], marks: Mapping[str, str], inside: Set[str] = frozenset()) -> Tuple[Dict[str, List[B.Arrived]], List[Any]]:      # type: ignore[assignment]
@@ -397,6 +410,7 @@ class Runner:
 
     def _keep(self, step: Step, mark: str, out: B.Outcome, done: Dict[str, B.Outcome], marks: Dict[str, str], tell: Tell, seconds: float) -> None:
         self.kept[mark] = out                              # last in line, so that it is forgotten last
+        self.made[step.id] = mark
         done[step.id], marks[step.id] = out, mark
         news = {"block": step.id, "state": "done", "mark": mark, "text": out.say, "seconds": round(seconds, 3), "gives": {k: {"kind": v.kind, "said": v.said(), "unit": getattr(v, "unit", "")} for k, v in out.outs.items()},
                 "panel": out.panels[0] if out.panels else None, "panels": len(out.panels), "scene": out.scene is not None, "notes": out.notes, "printed": bool(out.text)}

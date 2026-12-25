@@ -1,0 +1,402 @@
+{
+ "flow": 1,
+ "id": "digits",
+ "title": "Which number is it?",
+ "about": "Draw a number, and ten networks say what it is.\n\nEach network knows one number only. The first one finds zeros and nothing else, the next one finds ones. For every picture it says how sure it is, and the surest of the ten wins.\n\nThey learn from 3,823 numbers that 30 people wrote by hand. The exam is 1,797 numbers by 13 other people, which no network has seen while it learned.\n\nTry this: take one network away and draw its number. Press one of them to see what it looks for.",
+ "time": 1000.0,
+ "seed": 1,
+ "blocks": [
+  {
+   "id": "b1",
+   "kind": "digits",
+   "set": {},
+   "at": [
+    60,
+    60
+   ]
+  },
+  {
+   "id": "b2",
+   "kind": "pad",
+   "set": {
+    "strokes": "[[0.3, 0.2, 0.42, 0.13, 0.58, 0.14, 0.68, 0.24, 0.66, 0.36, 0.5, 0.46, 0.64, 0.53, 0.71, 0.66, 0.65, 0.8, 0.5, 0.88, 0.3, 0.82]]"
+   },
+   "at": [
+    370,
+    60
+   ]
+  },
+  {
+   "id": "b3",
+   "kind": "train",
+   "name": "Finds 0",
+   "set": {
+    "one": "0"
+   },
+   "at": [
+    690,
+    60
+   ],
+   "small": true
+  },
+  {
+   "id": "b4",
+   "kind": "train",
+   "name": "Finds 1",
+   "set": {
+    "one": "1"
+   },
+   "at": [
+    690,
+    130
+   ],
+   "small": true
+  },
+  {
+   "id": "b5",
+   "kind": "train",
+   "name": "Finds 2",
+   "set": {
+    "one": "2"
+   },
+   "at": [
+    690,
+    200
+   ],
+   "small": true
+  },
+  {
+   "id": "b6",
+   "kind": "train",
+   "name": "Finds 3",
+   "set": {
+    "one": "3"
+   },
+   "at": [
+    690,
+    270
+   ],
+   "small": true
+  },
+  {
+   "id": "b7",
+   "kind": "train",
+   "name": "Finds 4",
+   "set": {
+    "one": "4"
+   },
+   "at": [
+    690,
+    340
+   ],
+   "small": true
+  },
+  {
+   "id": "b8",
+   "kind": "train",
+   "name": "Finds 5",
+   "set": {
+    "one": "5"
+   },
+   "at": [
+    690,
+    410
+   ],
+   "small": true
+  },
+  {
+   "id": "b9",
+   "kind": "train",
+   "name": "Finds 6",
+   "set": {
+    "one": "6"
+   },
+   "at": [
+    690,
+    480
+   ],
+   "small": true
+  },
+  {
+   "id": "b10",
+   "kind": "train",
+   "name": "Finds 7",
+   "set": {
+    "one": "7"
+   },
+   "at": [
+    690,
+    550
+   ],
+   "small": true
+  },
+  {
+   "id": "b11",
+   "kind": "train",
+   "name": "Finds 8",
+   "set": {
+    "one": "8"
+   },
+   "at": [
+    690,
+    620
+   ],
+   "small": true
+  },
+  {
+   "id": "b12",
+   "kind": "train",
+   "name": "Finds 9",
+   "set": {
+    "one": "9"
+   },
+   "at": [
+    690,
+    690
+   ],
+   "small": true
+  },
+  {
+   "id": "b13",
+   "kind": "decide",
+   "set": {},
+   "at": [
+    1040,
+    290
+   ]
+  }
+ ],
+ "wires": [
+  {
+   "from": [
+    "b1",
+    "pictures"
+   ],
+   "to": [
+    "b2",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b2",
+    "pictures"
+   ],
+   "to": [
+    "b3",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b3",
+    "answer"
+   ],
+   "to": [
+    "b13",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b2",
+    "pictures"
+   ],
+   "to": [
+    "b4",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b4",
+    "answer"
+   ],
+   "to": [
+    "b13",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b2",
+    "pictures"
+   ],
+   "to": [
+    "b5",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b5",
+    "answer"
+   ],
+   "to": [
+    "b13",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b2",
+    "pictures"
+   ],
+   "to": [
+    "b6",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b6",
+    "answer"
+   ],
+   "to": [
+    "b13",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b2",
+    "pictures"
+   ],
+   "to": [
+    "b7",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b7",
+    "answer"
+   ],
+   "to": [
+    "b13",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b2",
+    "pictures"
+   ],
+   "to": [
+    "b8",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b8",
+    "answer"
+   ],
+   "to": [
+    "b13",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b2",
+    "pictures"
+   ],
+   "to": [
+    "b9",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b9",
+    "answer"
+   ],
+   "to": [
+    "b13",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b2",
+    "pictures"
+   ],
+   "to": [
+    "b10",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b10",
+    "answer"
+   ],
+   "to": [
+    "b13",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b2",
+    "pictures"
+   ],
+   "to": [
+    "b11",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b11",
+    "answer"
+   ],
+   "to": [
+    "b13",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b2",
+    "pictures"
+   ],
+   "to": [
+    "b12",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b12",
+    "answer"
+   ],
+   "to": [
+    "b13",
+    "in"
+   ],
+   "set": {}
+  }
+ ]
+}

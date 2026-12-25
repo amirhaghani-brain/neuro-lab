@@ -30,6 +30,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from .. import __version__
 from ..core.workspace import _settings_file, ensure_workspace_dirs
+from .flows import Canvases
 from .jobs import Jobs
 
 HERE = Path(__file__).resolve().parent
@@ -37,7 +38,7 @@ STATIC = HERE / "static"
 FONTS = HERE.parent / "views" / "fonts"
 LARGEST_BODY = 4_000_000
 LARGEST_UPLOAD = 2_000_000_000
-OWN = {".py": "scripts", ".neuro": "models", ".toml": "models"}
+OWN = {".py": "scripts", ".neuro": "models", ".toml": "models", ".flow": "flows"}
 PAGE = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; "
         "frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 # A framed page may run its own scripts, but it is a stranger to the Studio: no cookie, no requests, no way to its parent.
@@ -59,6 +60,7 @@ class Studio:
         self.key = key or secrets.token_urlsafe(32)
         self.tickets: Dict[str, float] = {}
         self.jobs = Jobs(self.workspace)
+        self.canvases = Canvases(self.workspace, self.jobs.scratch)
         self.live: Dict[str, str] = {}
         self.lock = threading.RLock()
 
@@ -101,8 +103,9 @@ class Studio:
         scripts += list(self.workspace.glob("*.py"))
         programs = [p for folder in ("scripts", "models") for p in (self.workspace / folder).rglob("*.neuro")] + list(self.workspace.glob("*.neuro"))
         models = [p for p in (self.workspace / "models").rglob("*.toml")]
+        flows = [p for folder in ("flows", "models") for p in (self.workspace / folder).rglob("*.flow")] + list(self.workspace.glob("*.flow"))
         out = {"scripts": [row(p) for p in sorted(set(scripts)) if visible(p)][:400], "programs": [row(p) for p in sorted(set(programs)) if visible(p)][:400],
-               "models": [row(p, what=what_is(p)) for p in sorted(models) if visible(p)][:400]}
+               "models": [row(p, what=what_is(p)) for p in sorted(models) if visible(p)][:400], "flows": [row(p) for p in sorted(set(flows)) if visible(p)][:400]}
         try:
             out["recordings"] = [row(p) for p in list_recordings(self.workspace)][:400]
         except OSError:
@@ -122,7 +125,7 @@ class Studio:
         """Save a script or a model. A file that changed outside, or that was there before, is not overwritten in silence."""
         path = self.inside(name)
         if path.suffix not in OWN:
-            raise Refused(HTTPStatus.BAD_REQUEST, "The Studio saves .neuro, .py and .toml files.")
+            raise Refused(HTTPStatus.BAD_REQUEST, "The Studio saves .neuro, .py, .toml and .flow files.")
         parts = path.relative_to(self.workspace).parts
         if any(p.startswith(".") for p in parts) or parts[0] in ("results", "data"):
             raise Refused(HTTPStatus.FORBIDDEN, "Scripts and models do not go there.")
@@ -443,6 +446,8 @@ class Handler(BaseHTTPRequestHandler):
             self._run(path, ask)
         elif first == "job":
             self._job_file(path)
+        elif first == "canvas":
+            self._canvas_file(path, ask)
         elif first == "api":
             self._api(path[5:], ask)
         else:
@@ -534,6 +539,22 @@ class Handler(BaseHTTPRequestHandler):
             body = source.read(8_000_000)
         self._send(body, {"json": "application/json", "end": "application/json", "png": "image/png"}.get(file.suffix[1:], "application/octet-stream"))
 
+    def _canvas_file(self, path: str, ask: Dict[str, List[str]]) -> None:
+        """Moving pictures of a block, and its result as a table."""
+        _, _, name, what, *_ = path.split("/") + ["", ""]
+        canvas = self.studio.canvases.get(name)
+        if what == "table.csv":
+            block, out = (ask.get("block") or [""])[0], (ask.get("out") or [""])[0]
+            text = canvas.ask(do="table", block=block, out=out)["text"]
+            title = re.sub(r"[^A-Za-z0-9_.-]+", "-", (ask.get("title") or ["result"])[0]).strip("-")[:60] or "result"
+            self._send(text.encode(), "text/csv", more={"Content-Disposition": f'attachment; filename="{title}.csv"'})
+            return
+        if not re.fullmatch(r"[\w-]+\.(json|bin|end)", what) or not (canvas.folder / what).is_file():
+            raise Refused(HTTPStatus.NOT_FOUND, "There is nothing here.")
+        with open(canvas.folder / what, "rb") as source:
+            source.seek(max(0, int((ask.get("from") or ["0"])[0])))
+            self._send(source.read(8_000_000), "application/octet-stream" if what.endswith(".bin") else "application/json")
+
     def _api(self, what: str, ask: Dict[str, List[str]]) -> None:
         studio = self.studio
         if what == "state":
@@ -564,6 +585,14 @@ class Handler(BaseHTTPRequestHandler):
             from .forms import form
 
             self._json(form((ask.get("command") or [""])[0]))
+        elif what == "kinds":
+            from ..flow import Runner
+
+            self._json({"kinds": Runner(studio.workspace).told(), "examples": _examples()})
+        elif what == "flow":
+            self._json(studio.canvases.get((ask.get("canvas") or [""])[0]).since(int((ask.get("since") or ["0"])[0])))
+        elif what in ("flow/panels", "flow/scene"):
+            self._json(studio.canvases.get((ask.get("canvas") or [""])[0]).ask(do=what[5:], block=(ask.get("block") or [""])[0]))
         else:
             raise Refused(HTTPStatus.NOT_FOUND, "There is nothing here.")
 
@@ -594,6 +623,14 @@ class Handler(BaseHTTPRequestHandler):
             self._json(job.told())
         elif path == "/api/script":
             self._json(self._script(given).told())
+        elif path == "/api/flow":
+            self._json(studio.canvases.get(str(given.get("canvas", "")), make=True).run(given.get("flow"), bool(given.get("scripts"))))
+        elif path == "/api/flow/stop":
+            studio.canvases.get(str(given.get("canvas", ""))).stop()
+            self._json({"stopped": True})
+        elif path == "/api/flow/close":
+            studio.canvases.close(str(given.get("canvas", "")) or "-")
+            self._json({"closed": True})
         elif path == "/api/stop":
             self._json({"stopped": studio.jobs.stop(str(given.get("id", "")))})
         elif path == "/api/file":
@@ -657,6 +694,12 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"path": target.relative_to(self.studio.workspace).as_posix()})
 
 
+@lru_cache(maxsize=1)
+def _examples() -> List[Dict[str, Any]]:
+    """Flows to begin with, which come with NeuroLab."""
+    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted((HERE.parent / "data" / "flows").glob("*.flow"))]
+
+
 @lru_cache(maxsize=8)
 def _has_numpy(python: str) -> bool:
     import subprocess
@@ -712,6 +755,7 @@ def run_studio(workspace: Path, port: int = 0, browser: bool = True, at: str = "
         print("\nThe Studio has stopped.")
     finally:
         server.server_close()
+        studio.canvases.close()
         studio.jobs.close()
 
 

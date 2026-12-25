@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>NeuroLab Studio</title><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="/static/mark.svg"><link rel="stylesheet" href="/static/studio.css"></head>
+<link rel="icon" href="/static/mark.svg"><link rel="stylesheet" href="/static/studio.css"><link rel="stylesheet" href="/static/canvas/canvas.css"></head>
 <body><div id="app"><nav id="rail" aria-label="Pages"></nav><main id="desk"></main><footer id="foot"></footer></div><div id="toasts" role="status"></div>
 <noscript>The Studio needs JavaScript.</noscript>
 <!-- core: drawing, mathematics, the editor, the window with its tabs and panes -->
@@ -15,11 +15,17 @@
 <script src="/static/scene/neuron3d.js"></script>
 <script src="/static/scene/scenes3d.js"></script>
 <script src="/static/scene/brain3d.js"></script>
+<script src="/static/core/panels.js"></script>
 <script src="/static/core/shell.js"></script>
 <script src="/static/scene/stage.js"></script>
 <script src="/static/scene/track.js"></script>
+<!-- canvas: blocks and wires, and what stands beside them -->
+<script src="/static/canvas/model.js"></script>
+<script src="/static/canvas/board.js"></script>
+<script src="/static/canvas/side.js"></script>
 <!-- pages -->
 <script src="/static/pages/station.js"></script>
+<script src="/static/pages/canvas.js"></script>
 <script src="/static/pages/home.js"></script>
 <script src="/static/pages/instruments.js"></script>
 <script src="/brain/engine.js"></script>

@@ -1,0 +1,114 @@
+{
+ "flow": 1,
+ "id": "rhythm",
+ "title": "Two groups make a rhythm",
+ "about": "One group excites, the other calms it down. Neither has a rhythm of its own. Join them in a circle, and they beat together, about as fast as the gamma rhythm of the cortex.\n\nWhat goes in a circle is computed as one network.\n\nTry this: press the wire that holds back, and make it weaker. What happens to the peak on the right?",
+ "time": 1000,
+ "seed": 1,
+ "blocks": [
+  {
+   "id": "b1",
+   "kind": "network",
+   "name": "Eighty that excite",
+   "set": {
+    "text": "neuron leaky\n  v' = (rest - v + I) / tau\n  rest = -65 mV, tau = 20 ms\n  fire when v > -50, then v = -60, pause 2 ms\n\ncell E[80] with rest = -65 ± 1\nrain on E at 2400 Hz strength 0.5 mV\n"
+   },
+   "at": [
+    60,
+    60
+   ]
+  },
+  {
+   "id": "b2",
+   "kind": "network",
+   "name": "Twenty that calm",
+   "set": {
+    "text": "neuron quick\n  v' = (rest - v + I) / tau\n  rest = -65 mV, tau = 10 ms\n  fire when v > -50, then v = -60, pause 1 ms\n\ncell I[20]\nrain on I at 1200 Hz strength 0.5 mV\n"
+   },
+   "at": [
+    390,
+    300
+   ]
+  },
+  {
+   "id": "b3",
+   "kind": "rate",
+   "name": "How busy they are",
+   "set": {
+    "width": 3
+   },
+   "at": [
+    720,
+    60
+   ]
+  },
+  {
+   "id": "b4",
+   "kind": "spectrum",
+   "name": "Which rhythm",
+   "set": {
+    "high": 100
+   },
+   "at": [
+    1030,
+    60
+   ]
+  }
+ ],
+ "wires": [
+  {
+   "from": [
+    "b1",
+    "E"
+   ],
+   "to": [
+    "b2",
+    "I"
+   ],
+   "set": {
+    "strength": 0.55,
+    "way": "jump",
+    "chance": 50
+   }
+  },
+  {
+   "from": [
+    "b2",
+    "I"
+   ],
+   "to": [
+    "b1",
+    "E"
+   ],
+   "set": {
+    "strength": 1.4,
+    "way": "jump",
+    "holds": true,
+    "chance": 60,
+    "delay": 2
+   }
+  },
+  {
+   "from": [
+    "b1",
+    "E"
+   ],
+   "to": [
+    "b3",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b3",
+    "out"
+   ],
+   "to": [
+    "b4",
+    "in"
+   ],
+   "set": {}
+  }
+ ]
+}

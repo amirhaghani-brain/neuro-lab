@@ -63,6 +63,9 @@ def read_block(text: str) -> Equations:
                 raise FlowError(str(error).lstrip(": "), number) from None
             if name == "t":
                 raise FlowError("t is the time in ms, so it cannot be something else.", number)
+            unknown = re.fullmatch(r"\?\s*([A-Za-zµΩ%/²0-9]*)", right)
+            if unknown:                                        # nothing is known about it: begin with a usual size
+                right = f"{10 if unknown[1] in ('ms', 'Hz') else 1} {unknown[1]} ?"
             if NUMBER.match(right) and not rate:
                 try:
                     q = quantity(right.rstrip("? "), number)
