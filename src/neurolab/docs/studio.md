@@ -14,11 +14,12 @@ It runs on your computer and nowhere else. No other computer can reach it, and o
 | Page | What you do there |
 | :-- | :-- |
 | **Learn** | Small projects. You guess, you try, you write the equation yourself, and you see what it means |
-| **Station** | Write [Neuro](#neuro) or Python and watch it come alive: the cells in 3D, the voltages, the maths |
-| **Canvas** | Connect blocks: data, equations, neurons, networks that learn. [More about it](#canvas) |
-| **Instruments** | All tools of NeuroLab as forms, each under the question it answers |
+| **Station** | **Write** [Neuro](#neuro) or Python and watch it come alive. Or **Connect** blocks on [the canvas](#canvas) |
+| **Models** | Every neuron and network that is ready to use, alive, with its knobs |
 | **Brain** | 76 regions with their activity. A script can change it while it runs |
+| **Tools** | All tools of NeuroLab as forms, each under the question it answers |
 | **Results** | Everything you kept, with its report and the command that repeats it |
+| **Guide** | These pages |
 
 ## Several things at once
 
