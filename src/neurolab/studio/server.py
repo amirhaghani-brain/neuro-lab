@@ -585,6 +585,10 @@ class Handler(BaseHTTPRequestHandler):
             for row in rows:
                 row["stage"] = _on_stage(studio.jobs.all.get(row["id"]))
             self._json({"jobs": rows})
+        elif what == "digits":
+            from ..flow.pictures import small_digits
+
+            self._send(small_digits(), "application/json", keep=True)
         elif what == "form":
             from .forms import form
 

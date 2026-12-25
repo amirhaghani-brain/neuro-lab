@@ -36,6 +36,7 @@ from .engine.simulate import Stimulus as Stimulus, simulate as simulate
 from .engine.stage import plot as plot
 from .engine.wire import Network as Network
 from .flow import Flow as Flow
+from .flow.pictures import digits_to_learn as digits
 
 
 def recording(*things: Any, dt: Optional[float] = None, title: str = "") -> Recording:

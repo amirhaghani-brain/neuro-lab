@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import gzip
 import json
 import struct
@@ -35,6 +36,26 @@ def smaller(x: np.ndarray, side: int) -> np.ndarray:
     """Pictures with fewer points: each is the average of a small square."""
     q = x.shape[-1] // side
     return x.reshape(len(x), side, q, side, q).mean(axis=(2, 4), dtype=np.float32)
+
+
+def digits_to_learn(side: int = 8) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Handwritten numbers: pictures to learn from and what they show, then pictures for the exam and what they show.
+
+    Every picture is one row of ``side * side`` numbers from 0 (paper) to 1 (ink). The exam was written by other people.
+    """
+    if side not in (8, 16, 32):
+        raise ValueError("The side of a picture is 8, 16 or 32 points.")
+    x, y, known = digits()
+    rows = smaller(x, side).reshape(len(x), -1).astype(float)
+    return rows[:known], y[:known].astype(int), rows[known:], y[known:].astype(int)
+
+
+@lru_cache(maxsize=1)
+def small_digits() -> bytes:
+    """All pictures with 8 by 8 points for the window: ink from 0 to 16 as bytes, written in base64."""
+    x, y, known = digits()
+    ink = np.rint(smaller(x, 8) * 16).astype(np.uint8)
+    return json.dumps({"side": 8, "known": known, "y": "".join(map(str, y.tolist())), "ink": base64.b64encode(ink.tobytes()).decode()}).encode()
 
 
 @block("digits", "Handwritten numbers", "Data", "5,620 pictures to learn from",
