@@ -98,7 +98,7 @@
     prose(text, mark) { const p = el("p", {}, NL.rich(text, { word: NL.word })), out = [p]; for (const w of p.querySelectorAll(".word")) { const key = w.dataset.key; if (!NL.WORDS[key]) { console.error("no such word:", key); continue; } if (NL.meetWord(key, mark) < 2 && !this.told.has(key)) { this.told.add(key); out.push(el("p", { class: "meaning" }, el("b", {}, NL.WORDS[key][0]), " ", NL.WORDS[key][1])); } } return out; }
     write(step, i) {
       const mark = `${this.L.id}/${i}`, put = [], todo = []; this.told = new Set(); this.live = [];
-      if (step.word) { const w = NL.WORDS[step.word]; NL.meetWord(step.word, mark); this.told.add(step.word); put.push(el("p", { class: "newword" }, "A new word"), el("h1", { class: `giant${w[0].length > 16 ? " long" : ""}` }, w[0]), el("p", { class: "lead" }, w[1]), w[2] ? el("p", { class: "aside" }, w[2]) : null); }
+      if (step.word) { const w = NL.WORDS[step.word]; NL.meetWord(step.word, mark); this.told.add(step.word); put.push(el("p", { class: "newword" }, "A new word"), el("h1", { class: `giant${w[0].length > 16 ? " long" : ""}` }, w[0]), el("p", { class: "lead" }, w[1]), w[2] && !(step.number || step.sum || step.write) ? el("p", { class: "aside" }, w[2]) : null); }
       if (step.say) put.push(el("h1", { class: step.say.length > 46 ? "" : "short" }, step.say));
       if (step.big) { const v = el("b"), u = el("small"); this.big = [v, u]; put.push(el("div", { class: "hugenumber" }, v, u, step.big.label ? el("span", {}, step.big.label) : null)); }
       if (step.maths) { const box = el("div", { class: "mathslive" }); put.push(box); this.live.push(["maths", box]); }

@@ -31,7 +31,7 @@
         if (N.k % this.every === 0) { this.level(); if (see) see(this.act); }
         if (done % 8 === 0 && performance.now() > stop) break;
       }
-      const old = N.time - this.window * 1.5; if (this.spikes.length > 200 && this.spikes[0][0] < old) { const k = this.spikes.findIndex(s => s[0] >= N.time - this.window * 1.1); this.spikes.splice(0, k < 0 ? this.spikes.length : k); }
+      const kept = Math.max(this.window, this.cells <= 1000 ? 1100 : 0), old = N.time - kept * 1.5; if (this.spikes.length > 200 && this.spikes[0][0] < old) { const k = this.spikes.findIndex(s => s[0] >= N.time - kept * 1.1); this.spikes.splice(0, k < 0 ? this.spikes.length : k); }
       for (const w of this.watch) if (w.t.length > 400 && w.t[0] < old) { const k = w.t.findIndex(t => t >= N.time - this.window * 1.1); if (k > 0) { w.t.splice(0, k); w.x.forEach(a => a.splice(0, k)); } }
       return done * N.h;
     }

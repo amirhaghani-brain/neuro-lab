@@ -4,9 +4,9 @@
   // All synapses of one kind on one group share their conductance: what arrives simply adds up.
   class Channel {
     constructor(row, size) { this.row = row; this.size = size; this.depth = 2; this.slow = new Float64Array(size); this.fast = row.kind !== "kick" && row.rise > 0 ? new Float64Array(size) : null; this.quiet = true; this.out = new Float64Array(size); }
-    prepare(h) {
+    prepare(h) { this.ring = Array.from({ length: this.depth }, () => new Float64Array(this.size)); this.used = new Uint8Array(this.depth); this.speed(h); }
+    speed(h) {
       const { decay, rise } = this.row;
-      this.ring = Array.from({ length: this.depth }, () => new Float64Array(this.size)); this.used = new Uint8Array(this.depth);
       this.fade = Math.exp(-h / decay); this.mean = (1 - this.fade) * decay / h; this.peak = 1;
       if (this.fast) { this.fade2 = Math.exp(-h / rise); this.mean2 = (1 - this.fade2) * rise / h; const top = Math.log(decay / rise) * decay * rise / (decay - rise); this.peak = 1 / (Math.exp(-top / decay) - Math.exp(-top / rise)); }
     }
@@ -198,7 +198,7 @@
         const last = rest[rest.length - 1], was = at[last]; at[last] = value;
         if (part === "synapses" && last === "weight") { for (const q of this.paths) if (q.name === head && !q.uniform) { if (was) for (let i = 0; i < q.weight.length; i++) q.weight[i] *= value / was; else q.weight.fill(value); } return true; }
         if (part === "synapses" && last === "delay") { for (const q of this.paths) if (q.name === head) { if (q.late || Math.round(value / this.h) + 1 > q.channel.depth) return false; q.steps = Math.max(1, Math.round(value / this.h)); } return true; }
-        if (part === "synapses" && last === "decay") return false;
+        if (part === "synapses" && last === "decay") { const own = this.paths.filter(q => q.name === head), pipes = new Set(own.map(q => q.channel)); if (!own.length || this.paths.some(q => q.name !== head && pipes.has(q.channel))) return false; for (const c of pipes) { c.row = { ...c.row, decay: value }; c.speed(this.h); } return true; }
         return !(last === "count" || last === "chance" || last === "each");
       }
       throw new Error(`This network has no ${name}`);
