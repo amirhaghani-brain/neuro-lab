@@ -17,7 +17,7 @@ from textual.screen import ModalScreen, Screen
 from textual.theme import Theme
 from textual.widgets import Footer, OptionList, Static, TabbedContent, TabPane
 
-from ..actions import Request, catalogue, checks_for, run_request
+from ..core.actions import Request, catalogue, checks_for, run_request
 from ..core.workspace import TOOLS, resolve_workspace_root
 from ..engine.runs import Run, save_run
 from ..views.term import ACCENT, soft

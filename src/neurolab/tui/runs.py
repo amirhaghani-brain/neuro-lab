@@ -106,7 +106,7 @@ class RunsPane(Horizontal):
         return Group(*parts, Text(), soft(str(run.info.get("command") or "")))
 
     def compared(self, a: Run, b: Run, width: int) -> Group:
-        from ..science import the_model
+        from ..commands.science import the_model
 
         first, second = a.load(), b.load()
         first.name, second.name = a.title, b.title
@@ -156,7 +156,7 @@ class RunsPane(Horizontal):
 
     @aside("work", replace=False)
     def check(self, run: Run) -> None:
-        from ..actions import checks_for
+        from ..core.actions import checks_for
 
         wait = ". It is fitted again three times, which takes about a minute." if run.info.get("kind") == "fit" else ""
         tell(self.app, self.app.say, f"Checking {run.title}{wait}")

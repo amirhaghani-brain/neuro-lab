@@ -126,6 +126,14 @@ def pictures(title: str, images: Any, labels: Sequence[str] = (), *, note: str =
             "data": base64.b64encode(code.tobytes()).decode(), "labels": [str(v) for v in labels]}
 
 
+def pictures_of(panel: Mapping[str, Any]) -> np.ndarray:
+    """The pictures of a panel as numbers: 0 to 1, or -1 to 1 for signed ones."""
+    import base64
+
+    raw = np.frombuffer(base64.b64decode(panel["data"]), np.uint8).reshape(panel["count"], panel["rows"], panel["cols"]).astype(float)
+    return (raw - 128) / 127 if panel["signed"] else raw / 255
+
+
 def raster(title: str, trains: Sequence[Any], *, names: Sequence[str] = (), note: str = "", colors: Optional[Sequence[int]] = None,
            x: str = "Time (ms)", span: Optional[Sequence[float]] = None) -> Panel:
     """Rows of spikes, such as one row for each trial."""

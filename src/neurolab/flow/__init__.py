@@ -17,8 +17,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Union
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Union
 
+from ..engine.recording import Recording
 from . import pictures, training  # noqa: F401 - they add their blocks
 from .blocks import KINDS, Kind, Outcome
 from .run import Runner, check
@@ -33,7 +34,7 @@ class Flow:
     def __init__(self, file: Union[str, Path, Mapping[str, Any], None] = None, *, time: float = 1000.0, seed: int = 1, workspace: Optional[Path] = None):
         self.data: Dict[str, Any] = {"flow": 1, "time": float(time), "seed": int(seed), "blocks": [], "wires": []}
         if isinstance(file, Mapping):
-            self.data.update(file)
+            self.data.update(json.loads(json.dumps(file)))
         elif file is not None:
             try:
                 self.data.update(json.loads(Path(file).expanduser().read_text(encoding="utf-8")))
@@ -41,13 +42,63 @@ class Flow:
                 raise FlowError(f"{Path(file).name} is not a flow: line {error.lineno} cannot be read.") from None
         check(self.data)
         self._runner = Runner(workspace)
+        self._kinds = self._runner.kinds()
 
     def __repr__(self) -> str:
         return f"Flow of {len(self.data['blocks'])} blocks: " + ", ".join(b.get("name") or b["kind"] for b in self.data["blocks"][:8])
 
+    @property
+    def title(self) -> str:
+        return str(self.data.get("title") or "A canvas")
+
+    def kinds(self) -> Dict[str, Kind]:
+        """Every kind of block there is, your own ones included."""
+        return self._kinds
+
+    def blocks(self) -> List[Dict[str, Any]]:
+        """All blocks, also those inside of folded ones."""
+        def inside(blocks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+            return [q for b in blocks for q in (inside(b["set"]["inside"]["blocks"]) if b["kind"] == "group" else [b])]
+
+        return inside(self.data["blocks"])
+
+    def block(self, name: str) -> Dict[str, Any]:
+        """The block with this id, or with this name."""
+        b = next((b for b in self.data["blocks"] if b["id"] == name), None) or next((b for b in self.blocks() if self._said(b).lower() == name.strip().lower()), None)
+        if b is None:
+            raise FlowError(f"There is no block '{name}'. There are: {', '.join(self._said(q) for q in self.data['blocks'][:12])}")
+        return b
+
+    def _said(self, b: Mapping[str, Any]) -> str:
+        kind = self._kinds.get(b["kind"])
+        return str(b.get("name") or (kind.name if kind else b["kind"].split("/")[-1]))
+
+    def name(self, id: str) -> str:
+        """What stands on the block. Blocks inside of a folded one say so."""
+        at, names = self.data["blocks"], []
+        for part in id.split("__"):
+            b = next((b for b in at if b["id"] == part), None)
+            if b is None:
+                return names[-1] if names else id
+            names.append(self._said(b))
+            at = b["set"]["inside"]["blocks"] if b["kind"] == "group" else []
+        return " / ".join(names)
+
+    def recording(self, done: Mapping[str, Outcome], show: Sequence[str] = ()) -> Recording:
+        """What was found, as a result that can be kept. Without ``show``: the blocks that no other one listens to."""
+        from ..engine.panels import analysis
+
+        heard = {w["from"][0] for w in self.data["wires"]}
+        ends = [id for id in show if id in done] or [b["id"] for b in self.data["blocks"] if b["id"] in done and b["id"] not in heard and done[b["id"]].panels] or list(done)[-1:]
+        many = len(ends) > 1
+        panels = [{**p, "title": f"{self.name(id)}: {p['title']}" if many and p.get("title") and p["title"] != self.name(id) else p.get("title") or self.name(id)} for id in ends for p in done[id].panels]
+        said = [" ".join(q for q in (f"{self.name(id)}:" if many else "", done[id].big and f"{done[id].big}.", done[id].say) if q) for id in ends]
+        return analysis(self.title, said, panels, notes=list(dict.fromkeys(n for id in ends for n in done[id].notes)), tool="flow", duration=float(self.data["time"]), seed=int(self.data["seed"]),
+                        data={"flow": self.data, "blocks": {self.name(id): o.say for id, o in done.items()}})
+
     def add(self, kind: str, name: str = "", **settings: Any) -> str:
         """Add a block and get its id. ``KINDS`` lists the kinds, and each knows its settings."""
-        kinds = self._runner.kinds()
+        kinds = self._kinds
         if kind not in kinds:
             raise FlowError(f"There is no block called '{kind}'. There are: {', '.join(kinds)}")
         known = [s["key"] for s in kinds[kind].settings]

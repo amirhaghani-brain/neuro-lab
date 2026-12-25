@@ -1,11 +1,11 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=62.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "neurolab-cli"
 dynamic = ["version"]
-description = "A workbench for neuroscience in the terminal: simulate neurons, networks and a measured brain, analyse recordings, fit models, sort spikes, decode signals, and check the results"
+description = "An open workbench for neuroscience, in a window and in the terminal: learn by doing, connect networks that learn, simulate neurons, networks and a measured brain, analyse recordings, fit models, sort spikes, decode signals, and check the results"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -34,6 +34,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=7.0",
+    "pytest-xdist",
     "build>=1.0",
 ]
 # Opens NWB, ABF, Spike2, Blackrock, MATLAB and many other files.
@@ -69,7 +70,7 @@ where = ["src"]
 version = { attr = "neurolab.__version__" }
 
 [tool.setuptools.package-data]
-"neurolab" = ["templates/*", "tui/*.tcss", "views/*.html", "views/*.js", "data/*", "data/neurons/*.toml", "data/networks/*.toml", "docs/*.md", "docs/figures/*"]
+"neurolab" = ["templates/*", "tui/*.tcss", "views/*.html", "views/*.css", "views/*.js", "views/fonts/*", "studio/static/**/*", "data/*", "data/flows/*", "data/neurons/*.toml", "data/networks/*.toml", "docs/*.md", "docs/figures/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

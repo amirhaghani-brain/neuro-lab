@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from neurolab.actions import Request, checks_for, fit_as_run, read_number, read_sweep, read_time, run_request
+from neurolab.core.actions import Request, checks_for, fit_as_run, read_number, read_sweep, read_time, run_request
 from neurolab.engine.example import TRUTH, write_example
 from neurolab.engine.export import brian2_script, write_signals, write_spikes
 from neurolab.engine.fit import CannotFit, _read_spike_shape, _solve_membrane, coincidence, fit

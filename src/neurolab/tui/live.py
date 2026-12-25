@@ -16,7 +16,7 @@ from textual.message import Message
 from textual.widget import Widget
 from textual.widgets import Static
 
-from ..actions import Request, command_line
+from ..core.actions import Request, command_line
 from ..engine import library
 from ..engine.cells import Param
 from ..engine.measure import PATTERN_WORDS, measure_train

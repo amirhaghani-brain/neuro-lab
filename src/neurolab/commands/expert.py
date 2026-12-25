@@ -61,13 +61,13 @@ def phase(ctx, model, preset, params, against, starts, duration, explore, browse
     lab phase morris-lecar class-1 -p I=30  a preset with less current
     lab phase morris-lecar --explore        move the parameters and watch
     """
-    from .engine import dynamics
+    from ..engine import dynamics
 
     console = screen()
     with explained():
         s = dynamics.setting(model, preset, dict(params), ctx.obj["workspace"])
         if explore:
-            from .views.explore import write_explorer
+            from ..views.explore import write_explorer
 
             path = write_explorer(ctx.obj["workspace"] / "results" / f"explore-{s.model.id}.html", s, dynamics.find_model(model, ctx.obj["workspace"]))
             console.print(f"The explorer is in {short(path)}", markup=False, soft_wrap=True)
@@ -107,7 +107,7 @@ def bifurcation(ctx, model, preset, params, along, duration, report, as_json, sa
     lab bifurcation hh --along I=0:180           further than usual
     lab bifurcation adex --along b=0:200 -p I=500
     """
-    from .engine import dynamics
+    from ..engine import dynamics
 
     console = screen()
     with explained():
@@ -148,8 +148,8 @@ def map_cmd(ctx, model, preset, params, x, y, measure, group, duration, seed, re
     """
     import numpy as np
 
-    from . import actions
-    from .engine import dynamics, maps
+    from ..core import actions
+    from ..engine import dynamics, maps
 
     console = screen()
     with explained():
@@ -184,7 +184,7 @@ def sensitivity(ctx, model, preset, params, change, duration, report, as_json, s
     Moves every parameter a little, one at a time, and ranks them by how much
     the firing rate changes. What does not matter does not need a precise value.
     """
-    from .engine import dynamics
+    from ..engine import dynamics
 
     console = screen()
     with explained():

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
 
-from ..actions import catalogue, locate
+from ..core.actions import catalogue, locate
 from ..engine import circuit as C
 from ..engine.circuit import _cell_of
 from ..engine.custom import CustomModel

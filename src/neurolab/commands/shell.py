@@ -17,15 +17,15 @@ from rich.markup import escape
 from rich.table import Table
 from rich.text import Text
 
-from .core.launcher import (
+from ..core.launcher import (
     get_editor_name,
     launch_jupyter,
     launch_nengo_gui,
     open_in_editor,
     run_script_interactive,
 )
-from .core.telemetry import get_daily_concept, get_system_telemetry
-from .core.workspace import (
+from ..core.telemetry import get_daily_concept, get_system_telemetry
+from ..core.workspace import (
     TOOLS,
     create_file_from_template,
     discover_projects,
@@ -35,7 +35,7 @@ from .core.workspace import (
     remember_workspace,
     scaffold_new_project,
 )
-from .views.art import brain_text, wordmark
+from ..views.art import brain_text, wordmark
 
 console = Console(highlight=False)
 
@@ -293,7 +293,7 @@ def cmd_projects(current: Path) -> Path:
 
 
 def cmd_editor(workspace: Path, name: Optional[str] = None) -> None:
-    from .core.workspace import locate_file
+    from ..core.workspace import locate_file
 
     target = (locate_file(name, workspace) or workspace / name) if name else workspace
     open_in_editor(target)
@@ -317,7 +317,7 @@ def run_menu(workspace: Path) -> None:
 
 def run_command(line: str, workspace: Path) -> None:
     """Run any `lab` command from the prompt, without leaving it."""
-    from .cli import main
+    from ..cli import main
 
     try:
         main.main(args=["-w", str(workspace), *shlex.split(line)], prog_name="lab", standalone_mode=False)

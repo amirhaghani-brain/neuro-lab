@@ -47,6 +47,11 @@ function xyPanel(s,P){const X=rangeOf(P,'x'),Y=rangeOf(P,'y'),lx=v=>v==null||(P.
     P.series.forEach((q,k)=>q.x.forEach((w,i)=>{if(w==null||q.y[i]==null)return;const d=((lx(w)-x)/(X[1]-X[0]))**2+((ly(q.y[i])-y)/(Y[1]-Y[0]))**2;if(!best||d<best.d)best={d,x:w,y:q.y[i],q,i}}));
     if(!best||best.d>.004){near=null;return null}near=best;return[(best.q.labels&&best.q.labels[best.i])||best.q.name||P.title,`${P.x||'x'}: ${num(best.x,4)}`,`${P.y||'y'}: ${num(best.y,4)}`]}})}
 
+// Small pictures side by side, ink on paper, or two colours for above and below zero.
+function picturesPanel(s,P){const raw=Uint8Array.from(atob(P.data),c=>c.charCodeAt(0)),n=P.rows*P.cols,want=P.count===1?190:P.count<7?110:70,rgb=c=>c.match(/[\d.]+/g).slice(0,3).map(Number);const q=document.createElement('div');q.style.cssText=`display:grid;grid-template-columns:repeat(auto-fill,minmax(${want}px,1fr));gap:12px`;s.append(q);
+  const all=[];for(let k=0;k<P.count;k++){const f=document.createElement('figure'),o=document.createElement('canvas');f.style.margin=0;o.width=P.cols;o.height=P.rows;o.style.cssText=`display:block;width:100%;max-width:${want*1.5}px;image-rendering:pixelated;border:1px solid var(--rule);border-radius:4px`;f.append(o);if(P.labels[k]!=null){const c=document.createElement('figcaption');c.textContent=P.labels[k];c.style.cssText='font-size:13px;color:var(--soft)';f.append(c)}q.append(f);all.push(o)}
+  const draw=()=>all.forEach((o,k)=>{const im=new ImageData(P.cols,P.rows),up=rgb(C.b),down=rgb(C.c),ink=rgb(C.ink);for(let i=0;i<n;i++){const v=raw[k*n+i],t=P.signed?(v-128)/127:v/255,z=P.signed?t>0?up:down:ink;im.data.set([z[0],z[1],z[2],Math.min(255,Math.round(Math.abs(t)*255))],i*4)}o.getContext('2d').putImageData(im,0,0)});plots.push({draw});draw()}
+
 // Long names read better beside a bar than under it.
 function lyingBars(s,P){const n=P.labels.length,V=P.values[0],lo=Math.min(0,...V.map(v=>v??0)),hi=Math.max(0,P.line_at??0,...V.map(v=>v??0))*1.02||1,left=Math.min(240,(s.clientWidth||900)*.46,28+7*Math.max(...P.labels.map(t=>t.length)));
   plot(s,n*22+(P.line_at==null?30:52),(g,b)=>{const h=b.h/n,x=v=>b.x+(v-lo)/(hi-lo)*b.w;g.textBaseline='middle';V.forEach((v,i)=>{const y=b.y+i*h;g.textAlign='right';g.fillStyle=C.soft;g.fillText(cutTo(g,P.labels[i],left-12),b.x-10,y+h/2);if(v==null)return;g.fillStyle=C.a;g.beginPath();g.roundRect(Math.min(x(0),x(v)),y+3,Math.abs(x(v)-x(0))||1,h-6,v>=0?[0,4,4,0]:[4,0,0,4]);g.fill()});
@@ -109,7 +114,7 @@ function graphPanel(s,P){const n=P.nodes.length,top=Math.max(...P.edges.map(e=>e
     P.nodes.forEach((q,i)=>{const[x,y]=where(b,i),col=C[i<4&&!q.input?SERIES[i]:'soft'];g.beginPath();g.arc(x,y,R,0,7);g.fillStyle=C.card;g.fill();g.lineWidth=2.5;g.strokeStyle=col;g.stroke();g.fillStyle=C.ink;g.textAlign='center';const t=q.name.length>9?q.name.slice(0,8)+'…':q.name;g.font='600 13px Inter,"Segoe UI",system-ui,sans-serif';g.fillText(t,x,y-(q.sub?7:0));g.font='12px Inter,"Segoe UI",system-ui,sans-serif';g.fillStyle=C.soft;if(q.sub)g.fillText(q.sub,x,y+9)})},
   {pad:[16,10,16,10]});if(P.rows)tablePanel(s,{columns:P.columns,rows:P.rows})}
 
-const KINDS={graph:graphPanel,xy:xyPanel,bars:barsPanel,heat:heatPanel,raster:rasterPanel,table:tablePanel};
+const KINDS={graph:graphPanel,xy:xyPanel,bars:barsPanel,heat:heatPanel,raster:rasterPanel,table:tablePanel,pictures:picturesPanel};
 for(const P of D.panels||[]){const names=P.type==='xy'?P.series.map((q,k)=>[q.name,inkOf(q,k)]).filter(q=>q[0]):P.type==='bars'?P.names.map((q,k)=>[q,k<4?SERIES[k]:'soft']):P.classes||[];
   const s=card(P.title,P.note,names.length>1?legend(names):null);KINDS[P.type](s,P);
   if(P.type==='xy'&&P.series.reduce((t,q)=>t+q.x.length,0)<=400||P.type==='bars'){const d=$('details',{},$('summary',{},'The numbers'));d.addEventListener('toggle',()=>{if(d.children.length>1)return;const T=P.type==='bars'?{columns:[P.x||'',...(P.names.length?P.names:[P.y||'value'])],rows:P.labels.map((l,i)=>[l,...P.values.map(r=>r[i])])}:{columns:['',P.x||'x',P.y||'y'],rows:P.series.flatMap(q=>q.x.map((x,i)=>[(q.labels&&q.labels[i])||q.name,x,q.y[i]]))};tablePanel(d,T)},{});s.append(d)}}

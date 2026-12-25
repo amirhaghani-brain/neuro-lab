@@ -27,7 +27,7 @@ class Typed(click.ParamType):
     def convert(self, value: Any, param: Any, ctx: Any) -> Any:
         if not isinstance(value, str):
             return value
-        from . import actions
+        from ..core import actions
 
         try:
             return getattr(actions, self.reader)(value)
@@ -129,7 +129,7 @@ def find_result(ctx: click.Context, text: str, data: bool = True) -> Any:
 
     With DATA, runs that hold spikes or signals go before those that hold only an answer.
     """
-    from .engine.runs import find_run
+    from ..engine.runs import find_run
 
     path = Path(text).expanduser()
     if not path.is_file() and not (path / "run.json").is_file():
@@ -147,7 +147,7 @@ def find_result(ctx: click.Context, text: str, data: bool = True) -> Any:
 
 def shared_data(text: str) -> Optional[Path]:
     """The recording that an open data set holds: ``eeg-rest`` or ``eeg-rest/eyes-open``. Nothing if TEXT is no data set."""
-    from .engine import opendata
+    from ..engine import opendata
 
     name, _, file = text.strip("/").partition("/")
     if name.lower() not in opendata.DATASETS:
@@ -169,7 +169,7 @@ def shared_data(text: str) -> Optional[Path]:
 
 def shared_sweep(text: str, sweep: str) -> str:
     """The sweeps that a part such as ``human-neuron/noise`` stands for, unless --sweep says otherwise."""
-    from .engine import opendata
+    from ..engine import opendata
 
     name, _, part = text.strip("/").partition("/")
     data = opendata.DATASETS.get(name.lower())
@@ -183,9 +183,9 @@ def shared_sweep(text: str, sweep: str) -> str:
 
 def load_result(ctx: click.Context, text: str, data: bool = True, **reading: Any) -> Any:
     """The recording inside a saved run or a file. For DATA, see ``find_result``."""
-    from .engine import opendata
-    from .engine.importer import open_recording
-    from .engine.practice import is_practice, practice
+    from ..engine import opendata
+    from ..engine.importer import open_recording
+    from ..engine.practice import is_practice, practice
 
     if is_practice(text):
         return practice(text)
@@ -219,7 +219,7 @@ def the_model(rec: Any) -> Any:
 
 
 def print_json(value: Any) -> None:
-    from .engine.recording import plain
+    from ..engine.recording import plain
 
     click.echo(json.dumps(plain(value), indent=2, ensure_ascii=False))
 
@@ -227,7 +227,7 @@ def print_json(value: Any) -> None:
 def keep(ctx: click.Context, console: Any, rec: Any, *, title: str = "", checks: Any = None, extra: Any = None,
          report: bool = False, quiet: bool = False) -> Any:
     """Save a run and say where it is."""
-    from .engine.runs import save_run
+    from ..engine.runs import save_run
 
     for text, name in ctx.obj.get("meant", {}).items():
         if rec.meta.get("command"):
@@ -235,7 +235,7 @@ def keep(ctx: click.Context, console: Any, rec: Any, *, title: str = "", checks:
     run = save_run(rec, results_folder(ctx), title=title, checks=checks, extra=extra)
     if in_studio():
         mark("SAVED", run.folder)
-        from .engine import stage
+        from ..engine import stage
 
         stage.send(rec)
     elif not quiet:
@@ -300,10 +300,10 @@ def sim(ctx, model, preset, params, sweep, duration, seed, dt, stimulus, start, 
     MODEL is a name from `lab models`, or a file of your own. Make one with
     `lab new cell` or `lab new network`.
     """
-    from . import actions
-    from .engine.measure import measure
-    from .engine.simulate import Stimulus
-    from .views.present import show_recording
+    from ..core import actions
+    from ..engine.measure import measure
+    from ..engine.simulate import Stimulus
+    from ..views.present import show_recording
 
     console = screen()
     with explained():
@@ -375,15 +375,15 @@ def open_cmd(ctx, file, kind, time_unit, rate, threshold, variable, sweep, save,
     Reads CSV and text tables, NumPy, MATLAB, and every format Neo knows (ABF,
     NWB, Spike2, Blackrock, Plexon and more). It says what it had to guess.
     """
-    from . import actions
-    from .engine.measure import measure
-    from .engine.trust import check_data
-    from .views.present import show_recording
+    from ..core import actions
+    from ..engine.measure import measure
+    from ..engine.trust import check_data
+    from ..views.present import show_recording
 
     console = screen()
     with explained():
-        from .engine.importer import open_recording
-        from .engine.practice import is_practice, practice
+        from ..engine.importer import open_recording
+        from ..engine.practice import is_practice, practice
 
         ours = is_practice(file) and not file.expanduser().is_file()
         path = file if ours or file.expanduser().is_file() else shared_data(str(file)) or locate(ctx, file)
@@ -411,7 +411,7 @@ def open_cmd(ctx, file, kind, time_unit, rate, threshold, variable, sweep, save,
 @click.pass_context
 def example_cmd(ctx, force):
     """Make an example recording, to try things before you have your own."""
-    from .engine.example import ABOUT, NAME, write_example
+    from ..engine.example import ABOUT, NAME, write_example
 
     console, path = screen(), ctx.obj["workspace"] / "data" / NAME
     with explained():
@@ -426,7 +426,7 @@ def example_cmd(ctx, force):
 
 
 def locate(ctx: click.Context, file: Path) -> Path:
-    from .core.workspace import locate_file
+    from ..core.workspace import locate_file
 
     found = locate_file(str(file), ctx.obj["workspace"])
     if not found:
@@ -457,9 +457,9 @@ def fit(ctx, recording, model, neuron, effort, seed, kind, time_unit, rate, thre
     is kept back and used as an exam, so the score is honest. With spike times
     alone, many neurons can explain the data, and it says so.
     """
-    from . import actions
-    from .engine.fit import fit as fit_model
-    from .views.present import heading, picture, sentences, table
+    from ..core import actions
+    from ..engine.fit import fit as fit_model
+    from ..views.present import heading, picture, sentences, table
 
     console = screen()
     with explained():
@@ -514,9 +514,9 @@ def check(ctx, result, kind, time_unit, rate, threshold, variable, sweep, as_jso
     The answer is kept with the run and in its report. Exits with code 1 when
     something fails, so scripts can rely on it.
     """
-    from . import actions
-    from .engine.trust import verify
-    from .views.present import checks_text, heading
+    from ..core import actions
+    from ..engine.trust import verify
+    from ..views.present import checks_text, heading
 
     console = screen()
     with explained():
@@ -561,8 +561,8 @@ def check(ctx, result, kind, time_unit, rate, threshold, variable, sweep, as_jso
 @click.pass_context
 def results(ctx, text, number, as_json):
     """List your saved runs, newest first. TEXT filters by name."""
-    from .engine.runs import list_runs
-    from .views.present import heading, runs_table
+    from ..engine.runs import list_runs
+    from ..views.present import heading, runs_table
 
     console = screen()
     runs = list_runs(results_folder(ctx))
@@ -596,8 +596,8 @@ def results(ctx, text, number, as_json):
 @click.pass_context
 def show(ctx, run, report, as_json):
     """Look at a saved run again. RUN is its number, its name, or last."""
-    from .engine.runs import find_run
-    from .views.present import show_recording
+    from ..engine.runs import find_run
+    from ..views.present import show_recording
 
     console = screen()
     with explained():
@@ -607,7 +607,7 @@ def show(ctx, run, report, as_json):
             return
         if report:
             if not found.report.is_file():
-                from .views.report import write_report
+                from ..views.report import write_report
 
                 write_report(found.report, found.load(), found.info)
             show_page(console, found.report)
@@ -638,9 +638,9 @@ def repeat(ctx, run, params, seed, duration, dt, save):
     lab repeat last            is it still the same, to the last digit?
     lab repeat 3 -p I=350      the same run with a stronger current
     """
-    from .engine.runs import compare as compare_runs, find_run, rerun
-    from .engine.trust import identical
-    from .views.present import comparison_table, heading
+    from ..engine.runs import compare as compare_runs, find_run, rerun
+    from ..engine.trust import identical
+    from ..views.present import comparison_table, heading
 
     console = screen()
     with explained():
@@ -696,8 +696,8 @@ def compare(ctx, first, second, kind, time_unit, rate, threshold, variable, swee
     It works across simulators too. In a Brian 2, NEURON, Nengo or snnTorch
     script, neurolab.save(...) puts the result in the same list.
     """
-    from .engine.runs import compare as compare_runs
-    from .views.present import comparison_table, heading, picture, same_part
+    from ..engine.runs import compare as compare_runs
+    from ..views.present import comparison_table, heading, picture, same_part
 
     console = screen()
     with explained():
@@ -734,7 +734,7 @@ def export(ctx, result, output, signals, force, kind, time_unit, rate, threshold
     lab export last figure.svg        every chart, as vectors
     lab export last model.py          the same neuron or network, for Brian 2
     """
-    from .engine import export as exporter
+    from ..engine import export as exporter
 
     console = screen()
     with explained():
@@ -749,8 +749,8 @@ def export(ctx, result, output, signals, force, kind, time_unit, rate, threshold
             output.write_text(exporter.brian2_script(rec), encoding="utf-8")
             said = "a Brian 2 script. Run it with: lab run " + short(output)
         elif ending == ".svg":
-            from .engine.panels import of_recording
-            from .views.figure import write_svg
+            from ..engine.panels import of_recording
+            from ..views.figure import write_svg
 
             output.write_text(write_svg(of_recording(rec)), encoding="utf-8")
             said = "a figure, 180 mm wide. Inkscape, Illustrator and browsers open it"
@@ -783,8 +783,8 @@ def models(ctx, name, equations, as_json):
     """
     from rich.text import Text
 
-    from . import actions
-    from .views.present import heading, table
+    from ..core import actions
+    from ..views.present import heading, table
 
     console, workspace = screen(), ctx.obj["workspace"]
     with explained():
@@ -832,7 +832,7 @@ def models(ctx, name, equations, as_json):
         console.print(table(["parameter", "default", "usual range", "unit", ""], [
             [Text(p.name, style="bold"), p.default, f"{p.low:g} to {p.high:g}", p.unit, p.help] for p in kind.params], (1,)))
         if kind.id == "brain":
-            from .engine.brain import regions, roles
+            from ..engine.brain import regions, roles
 
             about = roles()
             console.print()

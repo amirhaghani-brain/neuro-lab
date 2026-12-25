@@ -6,7 +6,7 @@ data set. A few marks go beyond Markdown, each on a line of its own:
 
     [[figure phase-fire | What to see in it]]      a chart from docs/figures/phase-fire.json
     [[image workbench.webp | Words for a screen reader | What to see in it]]
-    [[commands]]  [[tools]]  [[models]]  [[data]]  [[practice]]
+    [[commands]]  [[tools]]  [[blocks]]  [[models]]  [[data]]  [[practice]]
     [[answer How would you test that?]] ... [[end]]    text that stays closed until it is asked for
 """
 
@@ -28,9 +28,9 @@ CSP = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'
 
 #: The order of the pages, in groups.
 CONTENTS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
-    ("Start", ("welcome", "install", "dashboard")),
+    ("Start", ("welcome", "install", "studio", "dashboard")),
     ("Learn, one step at a time", ("lesson-1", "lesson-2", "lesson-3", "lesson-4", "lesson-5", "lesson-6", "lesson-7", "lesson-8")),
-    ("Guides", ("neurons", "networks", "own-models", "dynamics", "recordings", "fitting", "trust", "brain", "engineering", "keeping")),
+    ("Guides", ("neuro", "canvas", "neurons", "networks", "own-models", "dynamics", "recordings", "fitting", "trust", "brain", "engineering", "keeping")),
     ("Reference", ("tools", "commands", "models", "file-formats", "data", "methods", "words")),
 )
 
@@ -130,7 +130,7 @@ def _commands() -> str:
 
 
 def _tools() -> str:
-    from ..toolbox import LEVELS, groups
+    from ..core.toolbox import LEVELS, groups
 
     out = []
     titles = {name: read(name)[0] for name in names()}
@@ -147,7 +147,7 @@ def _tools() -> str:
 
 
 def _models() -> str:
-    from .. import actions
+    from ..core import actions
 
     out = []
     for title, note, kinds in actions.shelves(actions.catalogue(None)):
@@ -186,7 +186,18 @@ def _practice() -> str:
                                                        for name, (about, command, _) in PRACTICE.items()])
 
 
-MADE: Dict[str, Callable[[], str]] = {"commands": _commands, "tools": _tools, "models": _models, "data": _data, "practice": _practice}
+def _blocks() -> str:
+    from ..flow import KINDS
+
+    out = []
+    for group in dict.fromkeys(k.group for k in KINDS.values()):
+        rows = [k for k in KINDS.values() if k.group == group]
+        out.append(f'<h3 id="blocks-{slug(group)}">{escape(group)}</h3>' + _table(["Block", "What it does"], [
+            [f"<b>{escape(k.name)}</b><br><code>{escape(k.key)}</code>", escape(k.about) + (f"<br>{escape(k.more)}" if k.more else "")] for k in rows]))
+    return "".join(out)
+
+
+MADE: Dict[str, Callable[[], str]] = {"blocks": _blocks, "commands": _commands, "tools": _tools, "models": _models, "data": _data, "practice": _practice}
 
 
 # -- Markdown to a page -------------------------------------------------------------------------------
@@ -239,7 +250,7 @@ def render_page(name: str, group: str) -> Page:
 
     def fence(tokens: Any, i: int, *_: Any) -> str:
         kind, _, about = tokens[i].info.strip().partition(" ")
-        return _code(tokens[i].content, about or {"sh": "In a terminal", "toml": "A model file", "python": "Python"}.get(kind, ""), kind == "sh")
+        return _code(tokens[i].content, about or {"sh": "In a terminal", "toml": "A model file", "neuro": "Neuro", "python": "Python"}.get(kind, ""), kind == "sh")
 
     def heading(tokens: Any, i: int, *_: Any) -> str:
         words = tokens[i + 1].content.replace("`", "")

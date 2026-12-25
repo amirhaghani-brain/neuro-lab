@@ -10,19 +10,19 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .engine import brain, circuit, network
-from .engine.cells import MODELS, CellModel, Param, Preset, get_model
-from .engine.library import as_equations, find_model, key_of, own_files, shelf, what_is
-from .engine.formula import closest
-from .engine.importer import open_recording
-from .engine.recording import Recording, Trace
-from .engine.runs import rerun
-from .engine.simulate import Stimulus, simulate
-from .engine.trust import Check, check_data, check_fit, check_run
+from ..engine import brain, circuit, network
+from ..engine.cells import MODELS, CellModel, Param, Preset, get_model
+from ..engine.library import as_equations, find_model, key_of, own_files, shelf, what_is
+from ..engine.formula import closest
+from ..engine.importer import open_recording
+from ..engine.recording import Recording, Trace
+from ..engine.runs import rerun
+from ..engine.simulate import Stimulus, simulate
+from ..engine.trust import Check, check_data, check_fit, check_run
 
 GROUPS = ("network", "brain")
 DEFAULT_TIME = {"lif": 300.0, "hh": 100.0, "network": 500.0, "brain": 5000.0}  # ms; 500 for the others
-NETWORKS = Path(__file__).resolve().parent / "data" / "networks"
+NETWORKS = Path(__file__).resolve().parent.parent / "data" / "networks"
 SHORT = {"lif": "LIF", "adex": "AdEx"}
 SOURCES = {"network": "Brunel 2000, J. Comput. Neurosci. 8:183-208", "brain": brain.REFERENCE}
 
@@ -60,7 +60,7 @@ def _cell_kind(m: CellModel, name: str = "", file: Optional[Path] = None) -> Kin
 
 def _circuit_kind(path: Path, name: str = "") -> Kind:
     """Only the words at the top, so that listing many files stays quick."""
-    from .engine.custom import read_toml
+    from ..engine.custom import read_toml
 
     if path.suffix.lower() == ".neuro":
         said = next((line.lstrip("# ").strip() for line in path.read_text(encoding="utf-8-sig").splitlines() if line.startswith("#") and line.strip("# ")), "")
@@ -147,7 +147,7 @@ def source_of(kind: Kind) -> str:
 
 def new_file(what: str, name: str, source: str, workspace: Path) -> Path:
     """Write a new model file into ``models/``. An existing file is never replaced."""
-    from .engine.runs import slug
+    from ..engine.runs import slug
 
     if ".." in Path(name).parts or Path(name).is_absolute():
         raise ValueError(f"'{name}' points outside models/. Use a plain name, such as my-{what}")
@@ -155,7 +155,7 @@ def new_file(what: str, name: str, source: str, workspace: Path) -> Path:
     if slug(stem) == "run" or key_of(stem) in (*MODELS, *shelf(), *GROUPS, *examples()):
         raise ValueError(f"'{stem}' is the name of a model that comes with NeuroLab, so choose another one")
     if what == "brain" or not source:
-        text = (Path(__file__).resolve().parent / "templates" / f"{what}.toml").read_text(encoding="utf-8")
+        text = (Path(__file__).resolve().parent.parent / "templates" / f"{what}.toml").read_text(encoding="utf-8")
     else:
         kind = find_kind(source, workspace)
         if (kind.sort == "circuit") != (what == "network"):

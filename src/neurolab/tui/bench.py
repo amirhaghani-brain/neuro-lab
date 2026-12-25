@@ -22,7 +22,7 @@ from textual.widgets import Input, OptionList, Static
 from textual.widgets.option_list import Option
 
 from ..engine.opendata import DATASETS, size_text
-from ..toolbox import BY_ID, LEVELS, Tool, groups
+from ..core.toolbox import BY_ID, LEVELS, Tool, groups
 from ..views.term import ACCENT, HOT, MUTED, WARM
 from .background import aside, keep_going, tell
 

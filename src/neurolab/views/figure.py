@@ -11,6 +11,7 @@ from rich.console import RenderableType
 from rich.table import Table
 from rich.text import Text
 
+from ..engine.panels import pictures_of
 from .term import ACCENT, FAINT, MUTED, SECOND, SERIES, HOT, Canvas, _axis, draw_lines, frame, heat as heat_color, nice_ticks
 
 GREY = len(SERIES)
@@ -78,7 +79,7 @@ def draw_panel(panel: Mapping[str, Any], width: int = 100, height: int = 11) -> 
         if panel.get("note"):
             head.append("   " + str(panel["note"]), style=MUTED)
         out.append(head)
-    out += {"xy": _text_xy, "bars": _text_bars, "heat": _text_heat, "table": _text_table, "raster": _text_raster}[panel["type"]](panel, width, height)
+    out += {"xy": _text_xy, "bars": _text_bars, "heat": _text_heat, "table": _text_table, "raster": _text_raster, "pictures": _text_pictures}[panel["type"]](panel, width, height)
     return out
 
 
@@ -278,6 +279,35 @@ def _text_head(panel: Mapping[str, Any], height: int) -> List[RenderableType]:
     return [out]
 
 
+def _text_pictures(panel: Mapping[str, Any], width: int, height: int) -> List[RenderableType]:
+    """As many as fit beside each other, two points of a picture in one letter."""
+    every = pictures_of(panel)
+    rows, cols = every.shape[1:]
+    skip = max(1, math.ceil(max(rows, cols) / 32))
+    small = every[:, ::skip, ::skip] if skip > 1 else every
+    rows, cols = small.shape[1:]
+    show = max(1, min(len(small), (width - 2) // (cols + 2)))
+    out = Text(no_wrap=True)
+
+    def ink(v: float) -> str:
+        return diverge(v) if panel["signed"] else heat_color(v)
+
+    for r in range(0, rows, 2):
+        for k in range(show):
+            for c in range(cols):
+                out.append("▀", style=f"{ink(small[k, r, c])} on {ink(small[k, r + 1, c]) if r + 1 < rows else 'default'}")
+            out.append("  ")
+        out.append("\n")
+    if panel["labels"]:
+        for k in range(show):
+            out.append(str(panel["labels"][k])[:cols].ljust(cols + 2), style=MUTED)
+        out.append("\n")
+    if show < len(small):
+        out.append(f"{show} of {len(small)}. See the others with --report.", style=MUTED)
+    out.rstrip()
+    return [out]
+
+
 def _text_heat(panel: Mapping[str, Any], width: int, height: int) -> List[RenderableType]:
     if panel.get("head"):
         return _text_head(panel, height)
@@ -401,7 +431,7 @@ def write_svg(panels: Sequence[Mapping[str, Any]], width: float = 510.0) -> str:
         if len(panels) > 1 and k < 26:
             out.append(f'<text x="6" y="10" font-size="12" font-weight="700">{letters[k]}</text>')
         out.append(f'<text x="52" y="10" font-size="10" font-weight="600">{escape(str(p.get("title", "")))}</text>')
-        out += {"xy": _svg_xy, "bars": _svg_bars, "heat": _svg_heat, "table": _svg_table, "raster": _svg_raster}[p["type"]](p, width, height)
+        out += {"xy": _svg_xy, "bars": _svg_bars, "heat": _svg_heat, "table": _svg_table, "raster": _svg_raster, "pictures": _svg_pictures}[p["type"]](p, width, height)
         out.append("</g>")
         top += height + 16
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:g} {top:.0f}" width="180mm" font-family="{FONT}" font-size="8" fill="#1a2230">'
@@ -417,6 +447,9 @@ def lying(p: Mapping[str, Any]) -> bool:
 def _svg_height(p: Mapping[str, Any], width: float) -> float:
     if lying(p):
         return 40.0 + 11.0 * len(p["labels"]) + (10.0 if p.get("line_at") is not None else 0.0)
+    if p["type"] == "pictures":
+        across, size, step = _tiles(p, width)
+        return 26.0 + math.ceil(p["count"] / across) * step
     if p["type"] == "table":
         return 34.0 + 12.0 * len(p["rows"])
     if p["type"] == "raster":
@@ -627,6 +660,42 @@ def _svg_head(p: Mapping[str, Any], width: float, height: float) -> List[str]:
     out.append(f'<text x="{kx + 11:.1f}" y="{cy - kh / 2 + 6:.1f}">{high:.3g}</text><text x="{kx + 11:.1f}" y="{cy + kh / 2:.1f}">{low:.3g}</text>'
                f'<text x="{kx:.1f}" y="{cy - kh / 2 - 6:.1f}">{escape(str(p.get("z", "")))}</text>')
     return out
+
+
+def _tiles(p: Mapping[str, Any], width: float) -> Tuple[int, float, float]:
+    """How many pictures fit side by side, how large one is, and how far down the next row begins."""
+    size = 120.0 if p["count"] == 1 else 62.0 if p["count"] < 7 else 40.0
+    return max(1, min(int(p["count"]), int((width - 64) // (size + 6)))), size, size + (14 if p["labels"] else 6)
+
+
+def _svg_pictures(p: Mapping[str, Any], width: float, height: float) -> List[str]:
+    across, size, step = _tiles(p, width)
+    out = []
+    for k, picture in enumerate(pictures_of(p)):
+        x, y = 52 + (k % across) * (size + 6), 18 + (k // across) * step
+        out.append(f'<image x="{x:.1f}" y="{y:.1f}" width="{size:g}" height="{size:g}" style="image-rendering:pixelated" href="{png(picture, bool(p["signed"]))}"/>'
+                   f'<rect x="{x:.1f}" y="{y:.1f}" width="{size:g}" height="{size:g}" fill="none" stroke="#c9cfd6" stroke-width=".5"/>')
+        if p["labels"]:
+            out.append(f'<text x="{x:.1f}" y="{y + size + 9:.1f}" font-size="7">{escape(str(p["labels"][k]))[:18]}</text>')
+    return out
+
+
+def png(picture: np.ndarray, signed: bool) -> str:
+    """One picture as an address that holds all of it. Ink on white, or two colours for above and below zero."""
+    import base64
+    import struct
+    import zlib
+
+    v = np.clip(picture, -1, 1)
+    inks = np.where((v > 0)[..., None], (79, 70, 229), (194, 55, 90)) if signed else np.full((*v.shape, 3), 21)
+    rgb = np.round(255 + (inks - 255) * np.abs(v)[..., None]).astype(np.uint8)
+    rows = b"".join(b"\0" + r.tobytes() for r in rgb)
+
+    def part(name: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+
+    whole = b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", v.shape[1], v.shape[0], 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(rows, 9)) + part(b"IEND", b"")
+    return "data:image/png;base64," + base64.b64encode(whole).decode()
 
 
 def _svg_heat(p: Mapping[str, Any], width: float, height: float) -> List[str]:

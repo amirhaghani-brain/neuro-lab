@@ -262,7 +262,7 @@ class FilesPane(Horizontal):
 
     @aside("work", replace=False)
     def fitted(self, file: Path) -> None:
-        from ..actions import fit_as_run
+        from ..core.actions import fit_as_run
         from ..engine.fit import fit
         from ..engine.importer import open_recording
         from ..engine.runs import save_run

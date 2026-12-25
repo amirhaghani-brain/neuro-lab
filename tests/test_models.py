@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from conftest import write
 
-from neurolab import actions
+from neurolab.core import actions
 from neurolab.engine import circuit, dynamics, library, maps
 from neurolab.engine.cells import MODELS
 from neurolab.engine.custom import from_text

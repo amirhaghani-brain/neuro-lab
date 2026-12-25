@@ -20,6 +20,7 @@ import re
 import secrets
 import sys
 import threading
+import traceback
 from functools import lru_cache
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -410,6 +411,9 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, LookupError, OSError) as error:
             text = error.args[0] if isinstance(error, KeyError) and error.args else error
             self._refuse(Refused(HTTPStatus.BAD_REQUEST, str(text)))
+        except Exception as error:                                          # a mistake in NeuroLab: say so, and keep the window alive
+            traceback.print_exc()
+            self._refuse(Refused(HTTPStatus.INTERNAL_SERVER_ERROR, f"Something in NeuroLab went wrong here: {type(error).__name__}. The terminal shows where."))
 
     # -- reading -----------------------------------------------------------------------------------------------
 

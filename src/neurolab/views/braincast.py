@@ -40,7 +40,11 @@ def surface() -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         n = m["verts"]
         grid = np.cumsum(take(n * 3, 2).reshape(3, n).astype(np.int64), axis=1) % 65536
         points = (low[:, None] + grid / 65535.0 * (high - low)[:, None]).T
-        tag, depth = take(n, 1).astype(int), take(n, 1) / 255.0
+        at += 2 * n  # directions, which are worked out again below
+        tag = take(n, 1).astype(int)
+        at += 2 * n  # the region next door, and how much it takes part
+        depth = 1.0 - take(n, 1) / 255.0  # how little light gets there
+        at += n
         step = take(m["tris"] * 3, 4).astype(np.int64)
         if m["kind"] == "deep":
             continue  # hidden inside

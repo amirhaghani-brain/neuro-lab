@@ -8,9 +8,9 @@ from typing import Any, Awaitable, Callable, List, Tuple
 import pytest
 from textual.widgets import Input, OptionList, Static, TabbedContent
 
-from neurolab.actions import Request, run_request
+from neurolab.core.actions import Request, run_request
 from neurolab.engine.runs import list_runs, save_run
-from neurolab.toolbox import TOOLS
+from neurolab.core.toolbox import TOOLS
 from neurolab.tui.app import Help, NeuroLabApp
 from neurolab.tui.bench import BenchPane
 from neurolab.tui.files import FilesPane, NewFile

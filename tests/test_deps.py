@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from neurolab.core import launcher
+from neurolab.engine.custom import tomllib
 from neurolab.core.deps import (
     format_missing_report,
     install_hint,
@@ -117,3 +118,13 @@ def test_run_script_proceeds_when_dependencies_present(tmp_path: Path, monkeypat
 
     assert exit_code == 0
     assert marker.read_text() == "ran"
+
+
+def test_every_file_of_the_package_is_packed() -> None:
+    """A page, a font or a model that pyproject.toml forgets would be missing on every other computer."""
+    root = Path(__file__).parent.parent
+    patterns = tomllib.loads((root / "pyproject.toml").read_text())["tool"]["setuptools"]["package-data"]["neurolab"]
+    home = root / "src" / "neurolab"
+    packed = {p for pattern in patterns for p in home.glob(pattern)}
+    left = [p.relative_to(home).as_posix() for p in home.rglob("*") if p.is_file() and p.suffix not in (".py", ".pyc", ".pyi") and p not in packed]
+    assert left == []

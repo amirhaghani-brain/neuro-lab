@@ -61,7 +61,7 @@ def cell(ctx, recording, report, as_json, save, **reading):
     lab sim hh --sweep I=-10:40:11
     lab analyze cell last
     """
-    from .engine.analyze import cell as work
+    from ..engine.analyze import cell as work
 
     reading["sweep"] = reading.get("sweep") or ("" if "human-neuron" in recording else "all")
     with explained():
@@ -76,7 +76,7 @@ def cell(ctx, recording, report, as_json, save, **reading):
 @click.pass_context
 def trains(ctx, recording, neurons, report, as_json, save, **reading):
     """Regularity, bursts and refractory period of every neuron."""
-    from .engine.analyze import trains as work
+    from ..engine.analyze import trains as work
 
     with explained():
         rec = work(_load(ctx, recording, reading), neurons)
@@ -92,7 +92,7 @@ def trains(ctx, recording, neurons, report, as_json, save, **reading):
 @click.pass_context
 def pairs(ctx, recording, neurons, most, reach, report, as_json, save, **reading):
     """Find neurons that fire together, and links from one to another."""
-    from .engine.analyze import pairs as work
+    from ..engine.analyze import pairs as work
 
     with explained():
         source = _load(ctx, recording, reading)
@@ -116,7 +116,7 @@ def rhythm(ctx, recording, channels, against, low, high, report, as_json, save, 
     lab analyze rhythm eeg-rest --against eeg-rest/eyes-open
     lab analyze rhythm last --high 200
     """
-    from .engine.analyze import rhythm as work
+    from ..engine.analyze import rhythm as work
 
     with explained():
         source = _load(ctx, recording, reading)
@@ -147,7 +147,7 @@ def trigger(ctx, recording, channels, at, every, table, neuron, before, after, r
     lab analyze trigger units.csv --at 1000,2000,3000
     lab analyze trigger last --neuron 0 --before 50 --after 10
     """
-    from .engine.analyze import trigger as work
+    from ..engine.analyze import trigger as work
 
     with explained():
         source = _load(ctx, recording, reading)
@@ -195,7 +195,7 @@ def events_from(at: str, every: float, table: Any, duration: float) -> Any:
 @click.pass_context
 def crowd(ctx, recording, smooth, report, as_json, save, **reading):
     """The main patterns of a population, and the path it takes."""
-    from .engine.analyze import crowd as work
+    from ..engine.analyze import crowd as work
 
     with explained():
         rec = work(_load(ctx, recording, reading), smooth)

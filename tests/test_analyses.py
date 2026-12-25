@@ -12,7 +12,7 @@ import pytest
 from click.testing import CliRunner
 from rich.console import Console
 
-from neurolab import actions
+from neurolab.core import actions
 from neurolab.cli import main
 from neurolab.engine import analyze, circuit, decode, electrode, loop, panels, runs, sorting
 from neurolab.engine.importer import open_recording

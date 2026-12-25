@@ -21,8 +21,8 @@ def findings(rec: Any) -> Dict[str, Any]:
 
 def _present(ctx: click.Context, console: Any, rec: Any, *, title: str = "", report: bool = False, as_json: bool = False, save: bool = True) -> Any:
     """Show an analysis, keep it, and hand back the saved run."""
-    from .engine.measure import measure
-    from .views.present import show_recording
+    from ..engine.measure import measure
+    from ..views.present import show_recording
 
     if as_json:
         print_json(findings(rec) if rec.meta.get("kind") == "analysis" else measure(rec))
@@ -55,8 +55,8 @@ def brain(ctx, wiring, output, browser):
             raise click.UsageError("--wiring and --output belong to the plain 'lab brain'. A recipe names its own wiring.")
         ctx.obj["browser"] = browser
         return
-    from .engine.brain import read_connectome
-    from .views.brain_page import write_brain
+    from ..engine.brain import read_connectome
+    from ..views.brain_page import write_brain
 
     console = screen()
     with explained():
@@ -71,8 +71,8 @@ def brain(ctx, wiring, output, browser):
 
 
 def _recipe(ctx: click.Context, name: Optional[str]) -> Any:
-    from . import actions
-    from .engine import workshop
+    from ..core import actions
+    from ..engine import workshop
 
     if not name:
         return workshop.measured_brain()
@@ -84,7 +84,7 @@ def _recipe(ctx: click.Context, name: Optional[str]) -> Any:
 
 def _get(console: Any, names: List[str], again: bool = False) -> None:
     """Fetch the data sets that are not here yet, and say whose they are."""
-    from .engine import opendata
+    from ..engine import opendata
 
     for name in names:
         data = opendata.find(name)
@@ -111,8 +111,8 @@ def build(ctx, recipe, minutes, seed, as_json):
     waves of real people. Then it opens the finished brain in 3D.
     Open data that is missing is fetched first.
     """
-    from .engine import workshop
-    from .views.brain_page import write_brain
+    from ..engine import workshop
+    from ..views.brain_page import write_brain
 
     console = screen()
     with explained():
@@ -149,7 +149,7 @@ def tune(ctx, recipe, minutes, seed, write, report):
     Tries 20 combinations of coupling and bridge. They are chosen on one half of
     the pairs of regions and tested on the other half, so the score is honest.
     """
-    from .engine import workshop
+    from ..engine import workshop
 
     console = screen()
     with explained():
@@ -189,7 +189,7 @@ def lesion(ctx, regions, recipe, repeats, minutes, seed, report, as_json):
     changes that are larger than those from one scan to the next. Put each name
     in quotation marks.
     """
-    from .engine import workshop
+    from ..engine import workshop
 
     console = screen()
     with explained():
@@ -219,7 +219,7 @@ def learn(ctx, recipe, rounds, minutes, seed, output, force, report):
     other. This makes links a little stronger or weaker, round after round, until
     the regions move together more like those of real people. It never adds a link.
     """
-    from .engine import workshop
+    from ..engine import workshop
 
     console = screen()
     with explained():
@@ -254,7 +254,7 @@ def zoom(ctx, region, recipe, exciting, inhibiting, duration, rate, seed, report
     Every model neuron copies a living one that the Allen Institute measured.
     The rest of the brain keeps running and drives them.
     """
-    from .engine import workshop
+    from ..engine import workshop
 
     console = screen()
     with explained():
@@ -282,9 +282,9 @@ def data(ctx):
         return
     from rich.text import Text
 
-    from .engine import opendata
-    from .engine.practice import PRACTICE
-    from .views.present import heading, table
+    from ..engine import opendata
+    from ..engine.practice import PRACTICE
+    from ..views.present import heading, table
 
     console = screen()
     console.print()
@@ -306,8 +306,8 @@ def about(name):
     """Say where a data set comes from and how to cite it."""
     from rich.text import Text
 
-    from .engine import opendata
-    from .views.present import heading, table
+    from ..engine import opendata
+    from ..views.present import heading, table
 
     with explained():
         d = opendata.find(name)
@@ -325,7 +325,7 @@ def about(name):
 @click.option("--again", is_flag=True, help="Fetch it again, even when it is here.")
 def get(names, again):
     """Fetch data sets. NAMES can be several, or 'all'."""
-    from .engine import opendata
+    from ..engine import opendata
 
     console = screen()
     with explained():

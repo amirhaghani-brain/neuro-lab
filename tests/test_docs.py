@@ -11,8 +11,9 @@ import click
 import pytest
 from click.testing import CliRunner
 
-from neurolab import actions, toolbox
+from neurolab.core import actions, toolbox
 from neurolab.cli import main
+from neurolab.engine.neuro import compile_text
 from neurolab.engine import circuit, library, workshop
 from neurolab.engine.opendata import DATASETS
 from neurolab.engine.practice import PRACTICE
@@ -122,6 +123,16 @@ def test_every_model_file_in_the_text_runs(workspace: Path) -> None:
                 workshop.read_recipe(path)
             else:
                 assert kind == "network", file
+            ran += 1
+    assert ran >= 4
+
+
+def test_every_program_in_the_text_runs() -> None:
+    ran = 0
+    for name in docs.names():
+        for file, body in re.findall(r"^```neuro (\S+)[^\n]*\n(.*?)^```", docs.read(name)[1], flags=re.M | re.S):
+            rec = compile_text(body, file).run(300)
+            assert rec.spike_times.size, f"{file} stays silent"
             ran += 1
     assert ran >= 4
 

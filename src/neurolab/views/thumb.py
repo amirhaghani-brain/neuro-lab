@@ -102,7 +102,22 @@ def _raster(panel: Any) -> str:
     return "".join(out)
 
 
-DRAWN = {"xy": _panel, "heat": _heat, "bars": _bars, "raster": _raster}
+def _pictures(panel: Any) -> str:
+    from ..engine.panels import pictures_of
+    from .figure import png
+
+    count = min(int(panel["count"]), 21)
+    size = H - 12 if count == 1 else (H - 18) / 2 if count < 9 else (H - 24) / 3
+    across = max(1, int((W - 6) // (size + 6)))
+    out = [f'<rect width="{W}" height="{H}" fill="#fff"/>']
+    for k, v in enumerate(pictures_of(panel)[:count]):
+        x, y = 6 + (k % across) * (size + 6), 6 + (k // across) * (size + 6)
+        if y + size < H:
+            out.append(f'<image x="{x:.1f}" y="{y:.1f}" width="{size:.1f}" height="{size:.1f}" style="image-rendering:pixelated" href="{png(v, bool(panel["signed"]))}"/>')
+    return "".join(out)
+
+
+DRAWN = {"pictures": _pictures, "xy": _panel, "heat": _heat, "bars": _bars, "raster": _raster}
 
 
 def thumbnail(rec: Any) -> str:

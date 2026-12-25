@@ -11,7 +11,8 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from . import __version__, analyses, brainlab, engineering, expert, science
+from . import __version__
+from .commands import analyses, brainlab, connect, engineering, expert, science
 from .core.calm import one_thread
 from .core.doctor import DiagnosticCheck, run_diagnostics
 from .core.launcher import run_script_interactive
@@ -27,13 +28,13 @@ one_thread()
 console = Console(highlight=False)
 
 SECTIONS = (
-    ("Simulate", ("sim", "models", "brain")),
+    ("Simulate", ("sim", "flow", "models", "brain")),
     ("Understand a model", ("phase", "bifurcation", "map", "sensitivity")),
     ("Your data", ("open", "analyze", "fit", "check", "example", "data")),
     ("Neuroengineering", ("stim", "sort", "decode")),
     ("Saved runs", ("results", "show", "repeat", "compare", "export")),
     ("Workspace", ("new", "run", "list", "find", "editor", "projects", "doctor")),
-    ("Other ways in", ("tui", "shell", "mcp", "docs")),
+    ("Other ways in", ("studio", "tui", "shell", "mcp", "docs")),
 )
 OWN = ("cell", "network", "brain")
 REASONS = {
@@ -67,7 +68,7 @@ def main(ctx: click.Context, workspace: Optional[Path]) -> None:
     lab fit cell1.abf                fit a model to it
     lab check last                   find out whether to trust a result
     """
-    from .shell import interactive_repl, is_interactive_terminal
+    from .commands.shell import interactive_repl, is_interactive_terminal
 
     found = find_workspace()
     path = workspace.resolve() if workspace else found.path
@@ -84,7 +85,7 @@ def main(ctx: click.Context, workspace: Optional[Path]) -> None:
         click.echo(click.style(f"Workspace: {path} ({REASONS[found.reason]})", dim=True), err=True)
 
 
-for command in (*science.COMMANDS, *brainlab.COMMANDS, *expert.COMMANDS, *analyses.COMMANDS, *engineering.COMMANDS):
+for command in (*science.COMMANDS, *brainlab.COMMANDS, *expert.COMMANDS, *analyses.COMMANDS, *engineering.COMMANDS, *connect.COMMANDS):
     main.add_command(command)
 
 
@@ -125,7 +126,7 @@ def studio(ctx: click.Context, port: int, browser: bool, at: str) -> None:
 @click.pass_context
 def shell(ctx: click.Context) -> None:
     """Open the classic prompt."""
-    from .shell import interactive_repl
+    from .commands.shell import interactive_repl
 
     interactive_repl(ctx.obj["workspace"])
 
@@ -165,7 +166,7 @@ def docs(page: Optional[str], output: Optional[Path], browser: bool) -> None:
 
     It is one page that works without a network.
     """
-    from .science import explained, screen, short, show_page
+    from .commands.science import explained, screen, short, show_page
     from .views.docs import place, write_docs
 
     with explained():
@@ -244,7 +245,7 @@ def list_cmd(ctx: click.Context) -> None:
 @click.pass_context
 def find(ctx: click.Context, query: Optional[str]) -> None:
     """Find a file in the workspace."""
-    from .shell import cmd_find_file, is_interactive_terminal
+    from .commands.shell import cmd_find_file, is_interactive_terminal
 
     cmd_find_file(ctx.obj["workspace"], query if query is not None or is_interactive_terminal() else "")
 
@@ -253,7 +254,7 @@ def find(ctx: click.Context, query: Optional[str]) -> None:
 @click.pass_context
 def projects(ctx: click.Context) -> None:
     """Switch to another project, or start a new one."""
-    from .shell import cmd_projects
+    from .commands.shell import cmd_projects
 
     cmd_projects(ctx.obj["workspace"])
 
@@ -263,7 +264,7 @@ def projects(ctx: click.Context) -> None:
 @click.pass_context
 def editor(ctx: click.Context, file_path: Optional[str]) -> None:
     """Open the workspace or a file in your editor."""
-    from .shell import cmd_editor
+    from .commands.shell import cmd_editor
 
     cmd_editor(ctx.obj["workspace"], file_path)
 
@@ -304,7 +305,7 @@ def new(ctx: click.Context, kind: str, filename: Optional[str], source: str) -> 
     """
     workspace: Path = ctx.obj["workspace"]
     if kind.lower() in OWN:
-        from . import actions
+        from .core import actions
 
         try:
             made = actions.new_file(kind.lower(), filename or f"my-{kind.lower()}", source, workspace)
