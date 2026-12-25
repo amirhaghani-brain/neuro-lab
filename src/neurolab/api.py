@@ -1,6 +1,15 @@
 """Use NeuroLab from your own scripts and notebooks.
 
-    import neurolab
+Three things to build and run: a neuron with its shape, a network, a brain::
+
+    from neurolab import Cell, Network, Brain, plot, save, show
+
+    result = Cell("pyramidal").inject(0.6, start=10, stop=90).run(120)
+    show(result)                       # see it move; in the Studio this happens by itself
+    save(result, title="First spike")  # keep it with its report
+
+Results of other simulators are welcome too::
+
     run = neurolab.save(spike_monitor, voltage_monitor, title="My network")
 
 ``save`` understands Brian 2 monitors, a Nengo simulator, snnTorch spike
@@ -16,10 +25,15 @@ from typing import Any, Optional
 import numpy as np
 
 from .core.workspace import find_workspace
+from .engine.cable import Cell as Cell
 from .engine.importer import open_recording as open_recording
+from .engine.morph import Shape as Shape, grow as grow, read_swc as read_swc
+from .engine.program import Brain as Brain
 from .engine.recording import Recording, Trace
 from .engine.runs import Run, save_run
 from .engine.simulate import Stimulus as Stimulus, simulate as simulate
+from .engine.stage import plot as plot
+from .engine.wire import Network as Network
 
 
 def recording(*things: Any, dt: Optional[float] = None, title: str = "") -> Recording:
@@ -65,4 +79,25 @@ def save(*things: Any, title: str = "", dt: Optional[float] = None, workspace: O
     return save_run(rec, where / "results", title=title or rec.name)
 
 
-__all__ = ["Recording", "Run", "Stimulus", "Trace", "open_recording", "recording", "save", "simulate"]
+def show(*things: Any, title: str = "") -> Any:
+    """See a result move: the neuron with its shape, the network in space or the brain.
+
+    In the Studio the picture is already beside your code. Anywhere else this writes one page,
+    with every chart that :func:`plot` made, and opens it in the browser.
+    """
+    from .engine import stage
+    from .views.stage_page import open_page
+
+    recs = [recording(x) for x in things]
+    if stage.folder() is not None:
+        for rec in recs:
+            if not rec.meta.get("_shown") and not stage.can_show(rec):
+                from .engine.panels import of_recording
+
+                for panel in of_recording(rec):
+                    stage.add_panel(panel)
+        return None
+    return open_page(recs, list(stage.PANELS), title)
+
+
+__all__ = ["Brain", "Cell", "Network", "Shape", "grow", "plot", "read_swc", "show", "Recording", "Run", "Stimulus", "Trace", "open_recording", "recording", "save", "simulate"]

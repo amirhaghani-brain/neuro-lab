@@ -1,0 +1,10 @@
+/* The look of every NeuroLab page. The interface is grey: colour belongs to the data. */
+@font-face{font-family:"Plex Sans";src:url(__SANS__) format("woff2");font-weight:100 700;font-display:swap}
+@font-face{font-family:"Plex Mono";src:url(__MONO__) format("woff2");font-weight:400;font-display:swap}
+:root{color-scheme:light dark;
+--sans:"Plex Sans","IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"Plex Mono","IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+--bg:light-dark(#f1f0ec,#0b0d10);--panel:light-dark(#fff,#13161a);--card:var(--panel);--raise:light-dark(#f7f6f3,#1a1e24);--press:light-dark(#e8e6e0,#262c34);
+--rule:light-dark(#dbd8d1,#262b33);--edge:light-dark(#b9b5ac,#3d4550);--ink:light-dark(#15171a,#e9ebee);--soft:light-dark(#54585f,#a3abb6);
+--a:light-dark(#008a7c,#17a398);--b:light-dark(#4f46e5,#7f86f5);--c:light-dark(#c8325a,#e8637a);--d:light-dark(#b47614,#c98a12);
+--good:light-dark(#0f766e,#35c2b3);--warn:light-dark(#8a5a06,#dba63a);--bad:light-dark(#b42342,#fb7f95)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}

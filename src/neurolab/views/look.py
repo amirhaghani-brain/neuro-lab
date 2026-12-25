@@ -1,0 +1,26 @@
+"""One look for every page that NeuroLab makes: the same colours and the same letters."""
+
+from __future__ import annotations
+
+import base64
+from functools import lru_cache
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FONTS = {"__SANS__": "plex-sans.woff2", "__MONO__": "plex-mono.woff2"}
+MARK = "/*__LOOK__*/"
+
+
+@lru_cache(maxsize=2)
+def look(folder: str = "") -> str:
+    """The shared style sheet. The fonts are inside it, unless FOLDER says where a page can fetch them."""
+    css = (HERE / "look.css").read_text(encoding="utf-8")
+    for mark, name in FONTS.items():
+        inside = "data:font/woff2;base64," + base64.b64encode((HERE / "fonts" / name).read_bytes()).decode("ascii")
+        css = css.replace(mark, f"{folder}{name}" if folder else inside)
+    return css
+
+
+def dressed(page: str) -> str:
+    """PAGE with the shared style where it asks for it."""
+    return page.replace(MARK, look())

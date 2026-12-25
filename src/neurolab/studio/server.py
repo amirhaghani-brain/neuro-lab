@@ -1,0 +1,631 @@
+"""The small web server behind the Studio. It answers this computer only, and only the window that `lab studio` opened.
+
+The window can run commands and scripts, so nobody else may reach it. Four things
+see to that. The server listens on 127.0.0.1, which other computers cannot
+reach. Every request must carry a random key, which the first page keeps in a
+cookie that scripts cannot read and other websites cannot send. Requests that
+name another host are refused, which stops a website that points its own name at
+this address. And whatever changes something must come from the Studio's own
+page. Reports and other pages are shown in frames that cannot reach the Studio.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import mimetypes
+import os
+import re
+import secrets
+import shlex
+import sys
+import threading
+from functools import lru_cache
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from .. import __version__
+from ..core.workspace import _settings_file, ensure_workspace_dirs
+from .jobs import Jobs
+
+HERE = Path(__file__).resolve().parent
+STATIC = HERE / "static"
+FONTS = HERE.parent / "views" / "fonts"
+LARGEST_BODY = 4_000_000
+LARGEST_UPLOAD = 2_000_000_000
+OWN = {".py": "scripts", ".neuro": "models", ".toml": "models"}
+PAGE = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; "
+        "frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+# A framed page may run its own scripts, but it is a stranger to the Studio: no cookie, no requests, no way to its parent.
+FRAME = ("sandbox allow-scripts allow-downloads allow-popups; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; "
+         "font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+
+
+class Refused(Exception):
+    def __init__(self, status: int, text: str):
+        super().__init__(text)
+        self.status, self.text = status, text
+
+
+class Studio:
+    """What the server knows: the workspace, the jobs, the programs that were read."""
+
+    def __init__(self, workspace: Path, key: str = ""):
+        self.workspace = Path(workspace).resolve()
+        self.key = key or secrets.token_urlsafe(32)
+        self.jobs = Jobs(self.workspace)
+        self.live: Dict[str, str] = {}
+        self.lock = threading.RLock()
+
+    # -- files ---------------------------------------------------------------------------------------------
+
+    def inside(self, name: str, *, folder: str = "") -> Path:
+        """A path in the workspace. Anything that leads out of it is refused."""
+        base = (self.workspace / folder).resolve() if folder else self.workspace
+        path = (base / name).resolve()
+        if path != base and base not in path.parents:
+            raise Refused(HTTPStatus.FORBIDDEN, "That is outside the workspace.")
+        return path
+
+    def files(self) -> Dict[str, Any]:
+        from ..engine.importer import list_recordings
+        from ..engine.library import what_is
+
+        def row(p: Path, **more: Any) -> Dict[str, Any]:
+            stat = p.stat()
+            return {"path": p.relative_to(self.workspace).as_posix(), "name": p.name, "size": stat.st_size, "time": stat.st_mtime, **more}
+
+        def visible(p: Path) -> bool:
+            parts = p.relative_to(self.workspace).parts
+            return not any(x.startswith((".", "__")) or x in ("node_modules", "venv", "site-packages") for x in parts)
+
+        scripts = [p for folder in ("scripts", "analysis", "models") for p in (self.workspace / folder).rglob("*.py")] if self.workspace.is_dir() else []
+        scripts += list(self.workspace.glob("*.py"))
+        programs = [p for folder in ("scripts", "models") for p in (self.workspace / folder).rglob("*.neuro")] + list(self.workspace.glob("*.neuro"))
+        models = [p for p in (self.workspace / "models").rglob("*.toml")]
+        out = {"scripts": [row(p) for p in sorted(set(scripts)) if visible(p)][:400], "programs": [row(p) for p in sorted(set(programs)) if visible(p)][:400],
+               "models": [row(p, what=what_is(p)) for p in sorted(models) if visible(p)][:400]}
+        try:
+            out["recordings"] = [row(p) for p in list_recordings(self.workspace)][:400]
+        except OSError:
+            out["recordings"] = []
+        return out
+
+    def read_file(self, name: str) -> Dict[str, Any]:
+        path = self.inside(name)
+        if path.suffix not in OWN or not path.is_file():
+            raise Refused(HTTPStatus.NOT_FOUND, f"There is no script or model called {name}.")
+        if path.stat().st_size > LARGEST_BODY:
+            raise Refused(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"{path.name} is too long to edit here.")
+        text = path.read_text(encoding="utf-8", errors="replace")
+        return {"path": path.relative_to(self.workspace).as_posix(), "text": text, "stamp": _stamp(text)}
+
+    def save_file(self, name: str, text: str, stamp: str) -> Dict[str, Any]:
+        """Save a script or a model. A file that changed outside, or that was there before, is not overwritten in silence."""
+        path = self.inside(name)
+        if path.suffix not in OWN:
+            raise Refused(HTTPStatus.BAD_REQUEST, "The Studio saves .neuro, .py and .toml files.")
+        parts = path.relative_to(self.workspace).parts
+        if any(p.startswith(".") for p in parts) or parts[0] in ("results", "data"):
+            raise Refused(HTTPStatus.FORBIDDEN, "Scripts and models do not go there.")
+        if path.exists():
+            here = _stamp(path.read_text(encoding="utf-8", errors="replace"))
+            if stamp != here:
+                raise Refused(HTTPStatus.CONFLICT, f"{path.name} already exists." if not stamp else f"{path.name} was changed by another program.")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fresh = path.with_name(f".{path.name}.{secrets.token_hex(4)}")
+        fresh.write_text(text, encoding="utf-8")
+        fresh.replace(path)
+        return {"path": path.relative_to(self.workspace).as_posix(), "stamp": _stamp(text)}
+
+    # -- programs ------------------------------------------------------------------------------------------
+
+    def compile(self, text: str) -> Dict[str, Any]:
+        """Read a program in Neuro, and make its neurons ready to run in the page."""
+        from ..engine.custom import CustomModel, from_text
+        from ..engine.neuro import NeuroError, compile_text
+        from ..engine.to_js import cell_script
+
+        try:
+            program = compile_text(text, "Program", self.workspace / "models")
+        except NeuroError as error:
+            return {"error": {"line": error.line, "message": error.message, "part": error.part}}
+        told, scripts = program.told(), []
+        for name, source in program.spec["neurons"].items():
+            mark = hashlib.sha256(source.encode()).hexdigest()[:20]
+            with self.lock:
+                if mark not in self.live:
+                    model = from_text(source, Path(name).stem)
+                    assert isinstance(model, CustomModel)
+                    self.live[mark] = f"\"use strict\";(F=>{{NL.cells[{json.dumps('live:' + mark)}]={cell_script(name, None, model)};}})(NL.F);\n"
+                    for old in list(self.live)[:-300]:
+                        del self.live[old]
+            scripts.append(f"/live/{mark}.js")
+            for g in told["spec"]["groups"].values():
+                if g["neuron"] == name:
+                    g["model"] = "live:" + mark
+        told["scripts"] = scripts
+        told["spec"].pop("neurons", None)
+        return {"program": told}
+
+    # -- runs ----------------------------------------------------------------------------------------------
+
+    def runs(self) -> List[Dict[str, Any]]:
+        from ..engine.runs import list_runs
+
+        out = []
+        for run in list_runs(self.workspace / "results"):
+            i = run.info
+            out.append({"id": run.folder.name, "title": run.title, "when": i.get("when", ""), "kind": i.get("kind", ""), "model": i.get("model", ""), "preset": i.get("preset", ""),
+                        "duration": i.get("duration_ms"), "summary": i.get("summary", ""), "command": i.get("command", ""), "numbers": _few(i.get("numbers") or {}),
+                        "params": i.get("params") or {}, "seed": i.get("seed"), "source": i.get("source"), "picture": i.get("kind") in ("shape", "brain", "circuit", "network"),
+                        "trust": sorted({str(c.get("status", "")) for c in i.get("checks") or [] if isinstance(c, dict)})})
+        return out
+
+    def run(self, id: str) -> Any:
+        from ..engine.runs import find_run
+
+        folder = self.inside(id, folder="results")
+        if folder.parent != (self.workspace / "results").resolve() or not (folder / "run.json").is_file():
+            raise Refused(HTTPStatus.NOT_FOUND, "There is no such run.")
+        return find_run(self.workspace / "results", str(folder))
+
+    def remove_run(self, id: str) -> Dict[str, Any]:
+        """Set a run aside in results/.removed, from where it can come back."""
+        run = self.run(id)
+        aside = self.workspace / "results" / ".removed"
+        aside.mkdir(exist_ok=True)
+        target, k = aside / run.folder.name, 2
+        while target.exists():
+            target, k = aside / f"{run.folder.name}-{k}", k + 1
+        run.folder.rename(target)
+        return {"removed": target.name}
+
+    def restore_run(self, name: str) -> Dict[str, Any]:
+        source = self.inside(name, folder="results/.removed")
+        target = self.workspace / "results" / source.name
+        if not (source / "run.json").is_file() or target.exists():
+            raise Refused(HTTPStatus.NOT_FOUND, "That run cannot be brought back.")
+        source.rename(target)
+        return {"id": target.name}
+
+    # -- the desk -------------------------------------------------------------------------------------------
+
+    @property
+    def memory(self) -> Path:
+        return _settings_file().with_name("studio.json")
+
+    def desk(self) -> Dict[str, Any]:
+        try:
+            found = json.loads(self.memory.read_text(encoding="utf-8"))
+            return found if isinstance(found, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def keep_desk(self, changes: Dict[str, Any]) -> Dict[str, Any]:
+        with self.lock:
+            desk = {**self.desk(), **changes}
+            text = json.dumps(desk, ensure_ascii=False)
+            if len(text) > 2_000_000:
+                raise Refused(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "There is too much to remember.")
+            self.memory.parent.mkdir(parents=True, exist_ok=True)
+            fresh = self.memory.with_suffix(".part")
+            fresh.write_text(text, encoding="utf-8")
+            fresh.replace(self.memory)
+        return {"kept": True}
+
+
+def _stamp(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:16]
+
+
+def _few(numbers: Dict[str, Any]) -> Dict[str, Any]:
+    return {k: v for k, v in numbers.items() if isinstance(v, (int, float, str)) and not isinstance(v, bool)}
+
+
+def split_command(text: str) -> List[str]:
+    """The words after ``lab``. Only NeuroLab's own commands run here, never a shell."""
+    from ..tui.bench import split_command as split
+
+    try:
+        words = split(text)
+    except ValueError as error:
+        raise Refused(HTTPStatus.BAD_REQUEST, str(error)) from None
+    if words[0] in ("studio",):
+        raise Refused(HTTPStatus.BAD_REQUEST, "You are in it.")
+    return words
+
+
+@lru_cache(maxsize=1)
+def _library() -> bytes:
+    from ..engine.to_js import library_script
+
+    return library_script().encode()
+
+
+@lru_cache(maxsize=1)
+def _brain_head() -> bytes:
+    from ..engine import brain as B
+
+    head = dict(B.anatomy())
+    roles = B.roles()
+    head["regions"] = [{**r, "title": B.regions()[i].title, "role": roles.get(r["name"], "")} for i, r in enumerate(head["regions"])]
+    wires = B.sketch_connectome()
+    head["wires"] = [[int(j), int(i), round(float(wires[i, j]), 4)] for i in range(len(wires)) for j in range(len(wires)) if wires[i, j] > 0]
+    head["tracts"] = [[name, B.find_region(f"{side} {a}").index, B.find_region(f"{side} {b}").index, strength] for name, strength, pairs in B.TRACTS for a, b in pairs for side in ("left", "right")]
+    head["states"] = [{"name": p.name, "label": p.label, "about": p.blurb, "params": B.resolve(p.name)} for p in B.PRESETS]
+    head["knobs"] = [{"name": p.name, "low": p.low, "high": p.high, "unit": p.unit, "help": p.help, "value": p.default} for p in B.PARAMS]
+    head["back"] = B.back_to_front().round(5).tolist()
+    return json.dumps(head, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "NeuroLab"
+    sys_version = ""
+    studio: Studio
+
+    def log_message(self, *_: Any) -> None:
+        pass
+
+    # -- who is asking ---------------------------------------------------------------------------------------
+
+    @property
+    def port(self) -> int:
+        return int(self.server.server_address[1])
+
+    def _guard(self, changes: bool) -> None:
+        hosts = (f"127.0.0.1:{self.port}", f"localhost:{self.port}")
+        if self.headers.get("Host", "") not in hosts:
+            raise Refused(HTTPStatus.FORBIDDEN, "This address is not the Studio.")
+        origin = self.headers.get("Origin")
+        if origin is not None and origin not in tuple(f"http://{h}" for h in hosts):
+            raise Refused(HTTPStatus.FORBIDDEN, "Only the Studio's own page may ask this.")
+        site = self.headers.get("Sec-Fetch-Site")
+        if site not in (None, "same-origin", "none"):
+            raise Refused(HTTPStatus.FORBIDDEN, "Only the Studio's own page may ask this.")
+        if changes and self.headers.get("X-NeuroLab") != "1":
+            raise Refused(HTTPStatus.FORBIDDEN, "Only the Studio's own page may change something.")
+        if not self._known():
+            raise Refused(HTTPStatus.UNAUTHORIZED, "Open the Studio with: lab studio")
+
+    def _known(self) -> bool:
+        for part in self.headers.get("Cookie", "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == f"neurolab_{self.port}" and hmac.compare_digest(value.encode(), self.studio.key.encode()):
+                return True
+        return False
+
+    # -- answering ---------------------------------------------------------------------------------------------
+
+    def _send(self, body: bytes, kind: str = "application/json", status: int = 200, policy: str = "default-src 'none'; frame-ancestors 'none'",
+              keep: bool = False, more: Optional[Dict[str, str]] = None) -> None:
+        self.send_response(status)
+        text = kind.startswith("text/") or kind.endswith(("json", "javascript"))
+        self.send_header("Content-Type", kind + ("; charset=utf-8" if text else ""))
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "private, max-age=86400, immutable" if keep else "no-store")
+        self.send_header("Content-Security-Policy", policy)
+        for name, value in (("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"), ("Cross-Origin-Resource-Policy", "same-origin"),
+                            ("Cross-Origin-Opener-Policy", "same-origin"), *(more or {}).items()):
+            self.send_header(name, value)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _json(self, value: Any, status: int = 200) -> None:
+        self._send(json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str).replace("NaN", "null").encode(), status=status)
+
+    def _refuse(self, error: Refused) -> None:
+        self.close_connection = True
+        if self.path.startswith("/api") or self.command == "POST":
+            self._json({"error": error.text}, error.status)
+        else:
+            self._send(f"{error.text}\n".encode(), "text/plain", error.status)
+
+    def do_GET(self) -> None:
+        self._answer(self._get)
+
+    do_HEAD = do_GET
+
+    def do_POST(self) -> None:
+        self._answer(self._post)
+
+    def _answer(self, work: Callable[[str, Dict[str, List[str]]], None]) -> None:
+        url = urlsplit(self.path)
+        try:
+            work(unquote(url.path), parse_qs(url.query))
+        except Refused as error:
+            self._refuse(error)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except (ValueError, KeyError, LookupError, OSError) as error:
+            text = error.args[0] if isinstance(error, KeyError) and error.args else error
+            self._refuse(Refused(HTTPStatus.BAD_REQUEST, str(text)))
+
+    # -- reading -----------------------------------------------------------------------------------------------
+
+    def _get(self, path: str, ask: Dict[str, List[str]]) -> None:
+        if path == "/" and "key" in ask:
+            if self.headers.get("Host", "") not in (f"127.0.0.1:{self.port}", f"localhost:{self.port}") or not hmac.compare_digest(ask["key"][0].encode(), self.studio.key.encode()):
+                raise Refused(HTTPStatus.UNAUTHORIZED, "This link is not valid any more. Open the Studio with: lab studio")
+            where = "/#" + re.sub(r"[^\w/:.=&%,-]", "", ask["at"][0]) if ask.get("at") else "/"
+            self._send(b"", "text/plain", HTTPStatus.SEE_OTHER, more={"Location": where, "Set-Cookie": f"neurolab_{self.port}={self.studio.key}; HttpOnly; SameSite=Strict; Path=/"})
+            return
+        self._guard(False)
+        studio, first = self.studio, (path.split("/") + [""])[1]
+        if path == "/":
+            self._send((STATIC / "index.html").read_bytes(), "text/html", policy=PAGE)
+        elif first == "static":
+            self._static(path)
+        elif path == "/cells.js":
+            self._send(_library(), "text/javascript")
+        elif first == "live":
+            body = studio.live.get(Path(path).stem)
+            if body is None:
+                raise Refused(HTTPStatus.NOT_FOUND, "This model is gone. Change the program once and it comes back.")
+            self._send(body.encode(), "text/javascript", keep=True)
+        elif first == "brain":
+            self._brain(path)
+        elif first == "docs":
+            from ..views.docs import render_docs
+
+            self._send(render_docs().encode(), "text/html", policy=FRAME)
+        elif first == "run":
+            self._run(path)
+        elif first == "job":
+            self._job_file(path)
+        elif first == "api":
+            self._api(path[5:], ask)
+        else:
+            raise Refused(HTTPStatus.NOT_FOUND, "There is nothing here.")
+
+    def _static(self, path: str) -> None:
+        name = path[len("/static/"):]
+        base = FONTS if name.startswith("fonts/") else STATIC
+        file = (base / name[len("fonts/"):] if base is FONTS else base / name).resolve()
+        if base.resolve() not in file.parents or not file.is_file():
+            raise Refused(HTTPStatus.NOT_FOUND, "There is nothing here.")
+        if name == "look.css":
+            raise Refused(HTTPStatus.NOT_FOUND, "There is nothing here.")
+        kind = {".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}.get(file.suffix) or mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+        body = file.read_bytes()
+        if file.name == "studio.css":
+            from ..views.look import look
+
+            body = (look("/static/fonts/") + "\n").encode() + body
+        self._send(body, kind, keep=file.suffix == ".woff2")
+
+    def _brain(self, path: str) -> None:
+        from ..engine.brain import DATA
+
+        if path == "/brain/head.json":
+            self._send(_brain_head())
+        elif path in ("/brain/mesh", "/brain/scan"):
+            self._send((DATA / f"brain.{path.rsplit('/', 1)[1]}.gz").read_bytes(), "application/octet-stream", keep=True)
+        else:
+            raise Refused(HTTPStatus.NOT_FOUND, "There is nothing here.")
+
+    def _run(self, path: str) -> None:
+        parts = path.split("/")
+        run = self.studio.run(parts[2])
+        what = parts[3] if len(parts) > 3 else ""
+        if what == "":
+            from ..views.report import render_report
+
+            self._send(render_report(run.load(), run.info, inside=True).encode(), "text/html", policy=FRAME)
+        elif what in ("scene.json", "scene.bin", "scene.end"):
+            from ..engine import stage
+
+            head, frames, tail = stage.scene(run.load())
+            if what == "scene.bin":
+                self._send(frames, "application/octet-stream")
+            else:
+                self._send(stage._text(head if what == "scene.json" else tail).encode())
+        elif what == "thumb.svg":
+            from ..views.present import thumbnail
+
+            self._send(thumbnail(run.load()).encode(), "image/svg+xml")
+        elif what in ("report.html", "recording.npz", "run.json"):
+            file = run.folder / what
+            if not file.is_file():
+                raise Refused(HTTPStatus.NOT_FOUND, "This run has no such file.")
+            self._send(file.read_bytes(), "application/octet-stream", more={"Content-Disposition": f'attachment; filename="{re.sub(r"[^A-Za-z0-9_.-]", "_", run.folder.name)}-{what}"'})
+        else:
+            raise Refused(HTTPStatus.NOT_FOUND, "There is nothing here.")
+
+    def _job(self, id: str) -> Any:
+        job = self.studio.jobs.all.get(id)
+        if job is None:
+            raise Refused(HTTPStatus.NOT_FOUND, "This job is not remembered any more.")
+        return job
+
+    def _job_file(self, path: str) -> None:
+        """Pages, figures and moving pictures that a job made."""
+        _, _, id, what, *rest = path.split("/") + ["", ""]
+        job = self._job(id)
+        if what == "page":
+            page = Path(job.pages[int(rest[0] or 0)])
+            if page.suffix != ".html" or page.stat().st_size > 200_000_000:
+                raise Refused(HTTPStatus.NOT_FOUND, "That is not a page.")
+            self._send(page.read_bytes(), "text/html", policy=FRAME)
+            return
+        if not re.fullmatch(r"(\d{3}\.(json|bin|end)|figure-\d{3}\.png|charts\.jsonl)", what):
+            raise Refused(HTTPStatus.NOT_FOUND, "There is nothing here.")
+        file = job.stage / what
+        if not file.is_file():
+            raise Refused(HTTPStatus.NOT_FOUND, "Not yet.")
+        begin = int((parse_qs(urlsplit(self.path).query).get("from") or ["0"])[0])
+        with open(file, "rb") as source:
+            source.seek(max(0, begin))
+            body = source.read(8_000_000)
+        self._send(body, {"json": "application/json", "end": "application/json", "png": "image/png"}.get(file.suffix[1:], "application/octet-stream"))
+
+    def _api(self, what: str, ask: Dict[str, List[str]]) -> None:
+        studio = self.studio
+        if what == "state":
+            from .forms import all_tools
+
+            self._json({"version": __version__, "workspace": str(studio.workspace), "name": studio.workspace.name, "at_once": studio.jobs.at_once, "tools": all_tools(),
+                        "desk": studio.desk(), "python": sys.version.split()[0]})
+        elif what == "files":
+            self._json(studio.files())
+        elif what == "file":
+            self._json(studio.read_file((ask.get("path") or [""])[0]))
+        elif what == "runs":
+            self._json({"runs": studio.runs()})
+        elif what == "models":
+            self._json(_models(studio.workspace))
+        elif what == "jobs":
+            since = json.loads((ask.get("since") or ["{}"])[0])
+            with studio.jobs.lock:
+                rows = [j.told(int(since.get(j.id, 0))) for j in studio.jobs.all.values()]
+            for row in rows:
+                row["stage"] = _on_stage(studio.jobs.all.get(row["id"]))
+            self._json({"jobs": rows})
+        elif what == "form":
+            from .forms import form
+
+            self._json(form((ask.get("command") or [""])[0]))
+        else:
+            raise Refused(HTTPStatus.NOT_FOUND, "There is nothing here.")
+
+    # -- changing ------------------------------------------------------------------------------------------------
+
+    def _body(self, most: int = LARGEST_BODY) -> bytes:
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise Refused(HTTPStatus.BAD_REQUEST, "How long is it?") from None
+        if not 0 <= size <= most:
+            raise Refused(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "That is too large.")
+        return self.rfile.read(size)
+
+    def _post(self, path: str, ask: Dict[str, List[str]]) -> None:
+        self._guard(True)
+        studio = self.studio
+        if path == "/api/upload":
+            self._upload((ask.get("name") or [""])[0])
+            return
+        given = json.loads(self._body() or b"{}")
+        if not isinstance(given, dict):
+            raise Refused(HTTPStatus.BAD_REQUEST, "I cannot read that.")
+        if path == "/api/neuro":
+            self._json(studio.compile(str(given.get("text", ""))))
+        elif path == "/api/command":
+            job = studio.jobs.command(split_command(str(given.get("command", ""))), str(given.get("tag", ""))[:80])
+            self._json(job.told())
+        elif path == "/api/script":
+            self._json(self._script(given).told())
+        elif path == "/api/stop":
+            self._json({"stopped": studio.jobs.stop(str(given.get("id", "")))})
+        elif path == "/api/file":
+            self._json(studio.save_file(str(given.get("path", "")), str(given.get("text", "")), str(given.get("stamp", ""))))
+        elif path == "/api/desk":
+            self._json(studio.keep_desk(given))
+        elif path == "/api/remove-run":
+            self._json(studio.remove_run(str(given.get("id", ""))))
+        elif path == "/api/restore-run":
+            self._json(studio.restore_run(str(given.get("id", ""))))
+        else:
+            raise Refused(HTTPStatus.NOT_FOUND, "There is nothing here.")
+
+    def _script(self, given: Dict[str, Any]) -> Any:
+        """Run the text of the editor. It is kept beside the job, so that running never changes a file of yours."""
+        from ..core.launcher import python_for
+
+        studio, text = self.studio, str(given.get("text", ""))
+        name = re.sub(r"[^\w.-]", "_", Path(str(given.get("name") or "script.py")).name)[:60]
+        kind = ".neuro" if name.endswith(".neuro") else ".py"
+        folder = studio.jobs.scratch / f"script-{secrets.token_hex(6)}"
+        folder.mkdir()
+        file = folder / (name if name.endswith(kind) else name + kind)
+        file.write_text(text, encoding="utf-8")
+        tag = str(given.get("tag", ""))[:80]
+        if kind == ".neuro":
+            job = studio.jobs.command(["sim", str(file), *(["--title", str(given["title"])[:80]] if given.get("title") else [])], tag)
+            job.title = name
+            return job
+        home = studio.workspace / "scripts" / "_"
+        python = python_for(home, studio.workspace)
+        return studio.jobs.script(file, name, tag, python if _has_numpy(python) else sys.executable)
+
+    def _upload(self, name: str) -> None:
+        """A recording that was dropped on the window. It goes to data/ and never replaces anything."""
+        clean = re.sub(r"[^\w .()+-]", "_", Path(name).name).strip(". ")[:120]
+        if not clean:
+            raise Refused(HTTPStatus.BAD_REQUEST, "The file needs a name.")
+        size = int(self.headers.get("Content-Length") or 0)
+        if not 0 < size <= LARGEST_UPLOAD:
+            raise Refused(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "That file is empty or too large. Put it in the data folder yourself.")
+        folder = self.studio.workspace / "data"
+        folder.mkdir(parents=True, exist_ok=True)
+        stem, dot, end = clean.rpartition(".")
+        target, k = folder / clean, 2
+        while target.exists():
+            target, k = folder / (f"{stem}-{k}.{end}" if dot else f"{clean}-{k}"), k + 1
+        fresh = folder / f".{secrets.token_hex(6)}.part"
+        try:
+            with open(fresh, "wb") as out:
+                left = size
+                while left > 0:
+                    block = self.rfile.read(min(left, 1 << 20))
+                    if not block:
+                        raise Refused(HTTPStatus.BAD_REQUEST, "The file did not arrive in full.")
+                    out.write(block)
+                    left -= len(block)
+            fresh.replace(target)
+        finally:
+            fresh.unlink(missing_ok=True)
+        self._json({"path": target.relative_to(self.studio.workspace).as_posix()})
+
+
+@lru_cache(maxsize=8)
+def _has_numpy(python: str) -> bool:
+    import subprocess
+
+    try:
+        return subprocess.run([python, "-c", "import numpy"], capture_output=True, timeout=20).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _on_stage(job: Any) -> Dict[str, Any]:
+    """Which pictures a job has made so far."""
+    if job is None or job.stage is None or not job.stage.is_dir():
+        return {}
+    names = sorted(os.listdir(job.stage))
+    tracks = [{"n": n[:3], "size": (job.stage / (n[:3] + ".bin")).stat().st_size, "done": n[:3] + ".end" in names} for n in names if n.endswith(".json")]
+    charts = (job.stage / "charts.jsonl").stat().st_size if "charts.jsonl" in names else 0
+    return {"tracks": tracks, "figures": [n for n in names if n.endswith(".png")], "charts": charts}
+
+
+def _models(workspace: Path) -> Dict[str, Any]:
+    """Everything that can be simulated, for the lists in the window."""
+    from ..actions import catalogue
+
+    rows = []
+    for k in catalogue(workspace):
+        rows.append({key: value for key, value in vars(k).items() if isinstance(value, (str, int, float, bool)) or value is None})
+    return {"models": rows}
+
+
+def serve(workspace: Path, port: int = 0, key: str = "") -> Tuple[ThreadingHTTPServer, Studio]:
+    """A server that is ready to run. Port 0 takes any free one."""
+    ensure_workspace_dirs(workspace)
+    studio = Studio(workspace, key)
+    handler = type("StudioHandler", (Handler,), {"studio": studio})
+    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    server.daemon_threads = True
+    return server, studio
+
+
+def address(server: ThreadingHTTPServer, studio: Studio, at: str = "") -> str:
+    return f"http://127.0.0.1:{server.server_address[1]}/?key={studio.key}" + (f"&at={at}" if at else "")
+
+
+__all__ = ["Studio", "address", "serve", "shlex"]
