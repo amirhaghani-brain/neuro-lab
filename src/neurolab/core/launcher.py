@@ -20,7 +20,7 @@ def get_default_editor() -> str:
     editor = os.environ.get("VISUAL") or os.environ.get("EDITOR")
     if editor:
         return editor
-    
+
     for candidate in ["nvim", "vim", "micro", "nano", "code", "gedit"]:
         if shutil.which(candidate):
             return candidate

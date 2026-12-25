@@ -219,7 +219,7 @@ class _Reader:
             self._part(n, f"start {part}" if begins and k and not part.startswith("start ") else part, line)
 
     def _step(self, n: _Neuron, step: str, line: int) -> None:
-        m = re.fullmatch(rf"pause\s+(?:for\s+)?(.+)", step)
+        m = re.fullmatch(r"pause\s+(?:for\s+)?(.+)", step)
         if m:
             n.pause = (m.group(1), line)
             return
@@ -443,7 +443,7 @@ class _Reader:
     # -- outside ------------------------------------------------------------------------------------------
 
     def _makes_cells(self, said: str, line: int) -> bool:
-        m = re.fullmatch(rf"source\s+(.+?)\s+at\s+(.+)", said)
+        m = re.fullmatch(r"source\s+(.+?)\s+at\s+(.+)", said)
         if m:
             for name, count in self._crowd(m.group(1), line):
                 self._fresh(name, line)
@@ -470,7 +470,7 @@ class _Reader:
             if re.fullmatch(NAME, kind):
                 from .library import names
 
-                hint = closest(kind, [*self.neurons, *names(), *WORDS[:9]])
+                hint = closest(kind, ["cell", *WORDS[:9], *self.neurons, *names()])
                 raise NeuroError(line, f"I do not know '{kind}'.{hint or f' Describe it first with: neuron {kind}'}", kind)
             return False
         shape = re.search(r"\bshape\s+([\w -]+?)\s*$", rest)

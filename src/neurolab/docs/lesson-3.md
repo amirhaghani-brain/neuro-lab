@@ -49,7 +49,7 @@ The answer in words: *From rest, it starts to fire at I = 93.86 through a Hopf b
 
 ## Two habits at once
 
-The text also says: *Between about 90.62 and 93.75 it has two habits.* In that narrow range, the neuron stays at rest if it was resting, and keeps firing if it was firing. One push switches it on, another switches it off. A neuron like that has a memory of one bit.
+The text also says that this neuron has two habits, for inputs from about 88.3 to 93.9 and again from 212 to 217. In those narrow ranges it stays at rest if it was resting, and keeps firing if it was firing. One push switches it on, another switches it off. A neuron like that has a memory of one bit.
 
 ## Try it yourself
 

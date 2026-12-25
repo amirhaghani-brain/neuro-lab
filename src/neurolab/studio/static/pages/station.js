@@ -179,7 +179,7 @@ cell leaky A
 source S[40] at 14 Hz
 S -> A  strength 1.1 mV learns
 ` },
-    { id: "py-cell", lang: "python", name: "A real neuron, and an electrode", about: "Python: a pyramidal cell with 340 pieces of membrane", text: `# A neuron with its real shape. Every piece of membrane is computed.
+    { id: "py-cell", lang: "python", name: "A real neuron, and an electrode", about: "Python: a pyramidal cell with 960 pieces of membrane", text: `# A neuron with its real shape. Every piece of membrane is computed.
 import neurolab as nl
 
 cell = nl.Cell("pyramidal")

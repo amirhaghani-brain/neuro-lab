@@ -4,7 +4,7 @@ Until now you looked at models. This neuron is real. You will measure it as a la
 
 ## Get the recording
 
-When a person has brain surgery, a small piece of healthy tissue sometimes has to be removed on the way in. With the person's consent, it can be kept alive for a few hours. The Allen Institute recorded this neuron from such a piece, from the frontal lobe of a 25-year-old, and gives the recording to everyone.
+When a person has brain surgery, a small piece of healthy tissue sometimes has to be removed on the way in. With the person's consent, it can be kept alive for a few hours. The Allen Institute recorded this neuron from such a piece, from the frontal lobe of a 25-year-old who had had epilepsy for nine years, and gives the recording to everyone.
 
 ```sh
 lab data get human-neuron         # 34 MB

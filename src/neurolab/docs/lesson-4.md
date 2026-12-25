@@ -57,7 +57,7 @@ lab sim memory                    # a thought that stays after its cue is gone
 
 ## Try it yourself
 
-1. In `decision`, evidence for left arrives at 45 per second and for right at 35. Make them equal with `-p evidence_left.rate=35`, and run it with `--seed 1`, `--seed 2` and `--seed 3`. Who wins?
+1. In `decision`, evidence for left arrives at 45 per second and for right at 35. Make them equal with `-p evidence_left.rate=35`, and run it with `--seed 4`, `--seed 5` and `--seed 6`. Who wins?
 2. In `gamma`, cut the inhibition with `-p IE.weight=0`. What happens to the rhythm?
 
 [[answer What you should find]]

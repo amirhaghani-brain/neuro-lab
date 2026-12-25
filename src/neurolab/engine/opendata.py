@@ -69,12 +69,13 @@ class DataSet:
 ALLEN_TERMS = "Allen Institute terms of use: free for research and other non-commercial use, with citation"
 ALLEN_CITE = "Allen Institute for Brain Science (2015), Allen Cell Types Database, celltypes.brain-map.org; Berg et al. 2021, Nature 598:151-158"
 EEG_LICENCE = "Open Data Commons Attribution 1.0: use it freely and name the source"
-EEG_CITE = ("Schalk et al. 2004, IEEE Trans. Biomed. Eng. 51:1034-1043; Goldberger et al. 2000, Circulation 101:e215-e220 (PhysioNet)")
+EEG_CITE = ("Schalk et al. 2009, EEG Motor Movement/Imagery Dataset, doi:10.13026/C28G6P; Schalk et al. 2004, IEEE Trans. Biomed. Eng. 51:1034-1043; "
+            "Pollard et al. 2026, Nature Health 1:792-795 (PhysioNet)")
 
 DATASETS: Dict[str, DataSet] = {d.name: d for d in (
     DataSet("hcp", "Wiring and fMRI of healthy young adults",
             "How strongly 82 brain regions are joined, from diffusion MRI, and which of them rise and fall together at rest, from "
-            "functional MRI. Averages over unrelated adults of the Human Connectome Project.",
+            "functional MRI. Averages over unrelated adults of the Human Connectome Project. Negative correlations were set to zero by the toolbox.",
             "lab brain build", "HCP open access terms: free for research with acknowledgement, and the same terms if you pass it on",
             "Larivière et al. 2021, Nature Methods 18:698-700 (ENIGMA Toolbox); Van Essen et al. 2013, NeuroImage 80:62-79 (HCP)",
             "https://enigma-toolbox.readthedocs.io", (

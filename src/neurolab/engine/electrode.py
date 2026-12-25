@@ -17,7 +17,9 @@ import numpy as np
 from . import panels
 from .recording import Recording
 
-# Sweeney, Mortimer & Durand 1987. Voltages are measured from rest (-80 mV), times in ms.
+# The membrane: Sweeney, Mortimer & Durand 1987. Voltages are measured from rest (-80 mV), times in ms.
+# The inside of the fibre, CORE and AXON: McIntyre, Richardson & Grill 2002, J. Neurophysiology 87:995-1006
+# (70 ohm cm, and 0.69 for a fibre of 10 um). Sweeney et al. used 54.7 ohm cm, which gives a faster fibre.
 CAPACITY, SODIUM, LEAK = 2.5, 1445.0, 128.0          # uF/cm2, mS/cm2, mS/cm2
 E_SODIUM, E_LEAK, REST = 115.0, -0.01, -80.0         # mV
 CORE, GAP, REACH = 70.0, 1.5e-4, 100.0               # ohm cm, node length in cm, internode in fibre diameters

@@ -114,25 +114,39 @@ saturates = 0.63
 weight = 0.13
 delay = 0.5
 
-[synapses.fast]
-from = ["left", "right", "others"]
-to = ["left", "right", "others"]
-receptor = "ampa"
-weight = 0.05
-delay = 0.5
-
-[synapses.fast_within_left]     # and 0.7 times as much again within a group
+[synapses.fast_within_left]
 from = "left"
 to = "left"
 receptor = "ampa"
-weight = 0.035
+weight = 0.085
 delay = 0.5
 
 [synapses.fast_within_right]
 from = "right"
 to = "right"
 receptor = "ampa"
-weight = 0.035
+weight = 0.085
+delay = 0.5
+
+[synapses.fast_to_left]
+from = ["right", "others"]
+to = "left"
+receptor = "ampa"
+weight = 0.0438
+delay = 0.5
+
+[synapses.fast_to_right]
+from = ["left", "others"]
+to = "right"
+receptor = "ampa"
+weight = 0.0438
+delay = 0.5
+
+[synapses.fast_to_others]
+from = ["left", "right", "others"]
+to = "others"
+receptor = "ampa"
+weight = 0.05
 delay = 0.5
 
 [synapses.fast_to_inhibition]

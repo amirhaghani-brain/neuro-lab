@@ -70,6 +70,8 @@ A **receptor** gives a synapse its usual speed and direction. Each number can be
 | `gaba` | Inhibits, fast | 8 ms |
 | `gaba-b` | Inhibits, slow | 150 ms |
 
+Fast inhibition pulls a neuron towards -70 mV here, as in the classic network models of Brunel and Wang. In the Neuro language and in grown neurons it is -75 mV, closer to what is measured in cortical cells. Both are inside the range found in life. Set `reversal` to choose your own.
+
 Who is connected to whom: `chance` picks pairs at random, `each` gives every neuron the same number of inputs, `pattern = "all"` connects everyone, and `near` makes neighbours on a ring talk more than strangers.
 
 Two more things a synapse can do:

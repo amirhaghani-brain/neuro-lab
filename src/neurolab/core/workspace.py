@@ -556,7 +556,7 @@ def scaffold_new_project(project_path: Path, project_name: str) -> Path:
     """Scaffold a new computational neuroscience workspace."""
     project_path.mkdir(parents=True, exist_ok=True)
     ensure_workspace_dirs(project_path)
-    
+
     readme = project_path / "README.md"
     if not readme.exists():
         readme.write_text(

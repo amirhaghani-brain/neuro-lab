@@ -58,7 +58,7 @@ def get_daily_concept(day: int = 0) -> Dict[str, str]:
 def get_system_telemetry(workspace_path: Path) -> Dict[str, Any]:
     # Python Version
     py_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
-    
+
     # Ask the driver, not torch: importing torch takes seconds.
     cuda_status = f"CUDA ({gpu_name()})" if compute_status()[0] else "CPU Mode"
 

@@ -31,6 +31,8 @@ Each of the 76 regions is the circuit of Jansen and Rit: three groups of neurons
 
 `lab models brain` lists all of them with their usual ranges.
 
+The circuit's own numbers are those of Jansen and Rit. How strongly the regions are coupled at rest, how much noise they get and the extra drive at the back of the head were **chosen by hand**, so that the brain idles with a rhythm at the back. They are not measurements.
+
 ## Recipes
 
 A recipe says which measurements go in and what to compare the result with.
@@ -45,7 +47,7 @@ name = "My brain"
 
 [wiring]
 from = "hcp"          # or "sketch", or a file with 76 x 76 numbers
-scale = "root"        # how a count of fibres becomes a strength
+scale = "root"        # how the number of paths becomes a strength
 bridge = 0.6          # adds links between mirror images, which MRI often misses
 
 [state]
@@ -70,7 +72,7 @@ minutes = 8
 
 The report also shows where the model fails. It is good at neighbours and at links inside one half. It is poor at links between the halves, and `bridge` repairs only a part of that.
 
-Published models of this kind reach similar values, roughly between 0.3 and 0.7, depending on the data and on how finely the brain is divided.
+Two things to know before you compare this number with one from a paper. The fMRI table comes from the ENIGMA Toolbox, which set negative correlations to zero, so the model is never asked about regions that move against each other. And a brain cut into 76 pieces is easier or harder to match than one cut into 400. Only compare numbers that used the same scans and the same regions.
 
 ## Make it better
 
@@ -90,7 +92,7 @@ lab brain zoom "left insula" --exciting 800 --inhibiting 200 -t 6s
 
 [[figure zoom | A region rebuilt from 500 neurons. Each one has the threshold, resistance, speed and gain of a living human cell.]]
 
-The neurons are copies of cells from the Allen Institute's collection. The rest of the brain drives them. What is assumed: who is connected to whom inside the region. Only small samples of that have been measured in people.
+The neurons are copies of cells from the Allen Institute's collection. In December 2026 it listed 413 human cells, and 389 of them had every measurement that NeuroLab needs. Of these, 321 come from the temporal lobe and 79 are inhibiting, so a region elsewhere borrows most of its neurons from the temporal lobe. The rest of the brain drives them. What is assumed: who is connected to whom inside the region. Only small samples of that have been measured in people.
 
 ## Damage: `lesion`
 

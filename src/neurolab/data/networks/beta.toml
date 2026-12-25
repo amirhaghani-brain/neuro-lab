@@ -2,7 +2,7 @@
 
 name = "Beta rhythm"
 about = "An exciting and an inhibiting group joined by slow lines swing at about 24 Hz, like the subthalamic nucleus and the pallidum in Parkinson's disease."
-reference = "Mechanism: Kumar et al. 2011, Frontiers in Computational Neuroscience 5:22. The numbers here are chosen for a small network, not measured."
+reference = "Mechanism: Kumar, Cardanobile, Rotter & Aertsen 2011, Frontiers in Systems Neuroscience 5:86. The numbers here are chosen for a small network, not measured."
 time = 1500
 
 [groups.STN]

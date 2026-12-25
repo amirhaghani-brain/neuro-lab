@@ -11,7 +11,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, 
 from . import blocks as B
 from . import cells as N
 from .own import NotYet, own_blocks, own_flows
-from .values import NAMES, FlowError, Value, stamp
+from .values import NAMES, FlowError, stamp
 
 MOST_BLOCKS = 300
 DEEPEST = 6

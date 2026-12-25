@@ -103,7 +103,7 @@ def read_recipe(path: Path) -> Recipe:
 def with_values(text: str, section: str, values: Mapping[str, float]) -> str:
     """The recipe's text with some numbers replaced. Comments and everything else stay as they are."""
     lines = text.splitlines()
-    head = next((i for i, l in enumerate(lines) if l.strip().split("#")[0].strip() == f"[{section}]"), None)
+    head = next((i for i, line in enumerate(lines) if line.strip().split("#")[0].strip() == f"[{section}]"), None)
     if head is None:
         lines += ["", f"[{section}]"]
         head = len(lines) - 1
@@ -286,7 +286,7 @@ def build(recipe: Recipe, *, seed: int = 1, minutes: Optional[float] = None, pro
         score = scanner.match(mine, real, pairs)
         single = [scanner.match(look["together"], real, pairs) for look in looks[:2]]
         wire_only = scanner.match(np.log1p(wiring), real, pairs)
-        key += [["Match with fMRI", score, "1 is perfect"], ["The wiring alone, without a simulation", wire_only, ""]]
+        key += [["Match with fMRI", score, "1 is perfect. The fMRI table has its negative correlations set to zero"], ["The wiring alone, without a simulation", wire_only, ""]]
         said.append(f"Its regions rise and fall together much like those of real people: the match with fMRI is {score:.2f}, where 1 is perfect."
                     if score > 0.45 else f"Its regions rise and fall together a little like those of real people: the match with fMRI is {score:.2f}, where 1 is perfect.")
         if sketch:
@@ -436,7 +436,7 @@ def learn(recipe: Recipe, *, rounds: int = 6, seed: int = 1, minutes: float = 3.
           ) -> Tuple[np.ndarray, Recording]:
     """Let every measured link grow or shrink until the regions move together as they do in people.
 
-    Fibres seen by MRI say little about how strongly they act. This asks which strengths would explain the fMRI,
+    Paths computed from MRI say little about how strongly they act. This asks which strengths would explain the fMRI,
     in small steps. Only half of the pairs may teach; the other half is the exam. No link is added where MRI saw none.
     """
     real = function_of(recipe)

@@ -37,6 +37,10 @@ The 76 regions are CerebrA's, drawn on the average brain ICBM 152 Nonlinear
 Symmetric 2009c. They were fitted to Colin 27 by a computer (ANTs, symmetric
 normalisation), not drawn again by hand, so a border can be a few millimetres off.
 
+In `brain.json`, `center` and `volume` of a region are those of the average brain,
+because distances between regions should stand for people in general. `spot` is the
+place on Colin's brain, for drawing. The surfaces and the scan are Colin's.
+
 CerebrA is released under CC0 1.0 (public domain). https://gin.g-node.org/doi/CerebrA
 
 * Manera AL, Dadar M, Fonov V, Collins DL (2020). CerebrA, registration and

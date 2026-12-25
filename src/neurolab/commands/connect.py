@@ -98,7 +98,7 @@ def flow_cmd(ctx, name, changes, time, shown, scripts, report, as_json, save):
     The numbers are the same as in the window, because the same engine works.
     """
     from ..flow import Flow
-    from ..views.present import heading, number, table
+    from ..views.present import number, table
 
     console = screen()
     workspace = ctx.obj["workspace"]

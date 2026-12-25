@@ -1,6 +1,6 @@
 """A whole brain: 76 regions of a real average brain, each a small circuit.
 
-The anatomy is real. Region shapes, labels and centres come from the ICBM 152
+The anatomy is real. Labels, centres and sizes of regions come from the ICBM 152
 average brain with CerebrA labels (see ``data/SOURCES.md``).
 
 The wiring is a sketch, not a measurement. It combines three textbook facts:
@@ -33,7 +33,7 @@ from .recording import Recording, Trace
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 REFERENCE = (
-    "Jansen & Rit 1995, Biol. Cybernetics 73:357-366; anatomy: ICBM 152 2009c and CerebrA "
+    "Jansen & Rit 1995, Biol. Cybernetics 73:357-366; places and sizes of regions: ICBM 152 2009c and CerebrA "
     "(Manera et al. 2020, Scientific Data 7:237)"
 )
 
@@ -48,6 +48,8 @@ PARAMS: Tuple[Param, ...] = (
     Param("speed", 7.0, 1.0, 30.0, "m/s", "how fast signals travel along the wiring"),
 )
 
+# excite, inhibit and the circuit itself are from Jansen & Rit. Everything else, here and in the presets, was chosen by hand
+# so that the brain idles, wakes, sleeps and seizes the way recordings look. The manual says so (docs/brain.md).
 PRESETS: Tuple[Preset, ...] = (
     Preset("rest", "Eyes closed", "Calm and awake. Alpha waves, about ten a second, appear at the back of the head.", {}),
     Preset("alert", "Eyes open", "Strong input replaces the alpha waves with small, fast ones, as Hans Berger saw in 1929.",

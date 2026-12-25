@@ -40,7 +40,7 @@ The same question for any model neuron, your own too: strength against duration,
 
 ## Calm a rhythm: closed loop
 
-In Parkinson's disease, a rhythm of 13 to 30 per second grows too strong deep in the brain. Stimulators against it run all day at a fixed rate. A device that **listens** could give a pulse only at the right moment of each wave.
+In Parkinson's disease, a rhythm of 13 to 30 per second grows too strong deep in the brain. Most stimulators against it run all day at a fixed rate. The first ones that **listen** and turn themselves up and down were approved in Europe and the USA in 2025. The next step would be a pulse only at the right moment of each wave.
 
 ```sh
 lab stim loop beta                    # about a minute

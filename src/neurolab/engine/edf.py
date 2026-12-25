@@ -82,7 +82,7 @@ def _events(raw: bytes, begin: int, step: int, records: int, at: int, size: int)
         first = begin + r * step + at
         for mark in raw[first:first + size].split(b"\x00"):
             parts = mark.split(b"\x14")
-            if len(parts) < 2 or not mark[:1] in (b"+", b"-"):
+            if len(parts) < 2 or mark[:1] not in (b"+", b"-"):
                 continue
             when, _, lasts = parts[0].partition(b"\x15")
             for text in parts[1:]:

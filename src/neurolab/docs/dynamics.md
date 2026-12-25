@@ -33,7 +33,7 @@ NeuroLab follows every equilibrium while one parameter moves. At each point it c
 | One real eigenvalue passes zero, two equilibria meet | Saddle-node | Rest vanishes. Often the start of firing that can be slow |
 | A pair of eigenvalues passes zero while swinging | Hopf | Rest begins to ring. Firing starts at the speed of the ringing |
 
-Then it simulates the neuron twice, once with the parameter going up and once going down. Where the two differ, the neuron has two habits, and its past decides which one you see.
+Then it simulates the neuron twice for every value: once from rest, and once from the middle of its firing. Where the two differ, the neuron has two habits, and its past decides which one you see. The ends of such a range are found with a second, finer scan, to about a thirtieth of the distance between two points of the chart.
 
 The words *class 1* and *class 2* come from how fast the neuron fires just above the point where it starts, as Hodgkin defined them.
 

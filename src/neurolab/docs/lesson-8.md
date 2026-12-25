@@ -8,7 +8,7 @@ Everything so far comes together here. You will take the measured wiring of real
 lab data get hcp eeg-rest human-cells
 ```
 
-- **Wiring.** Water in the brain moves along nerve fibres more easily than across them. An MRI scanner can see that, and from it one can count the fibres between any two regions.
+- **Wiring.** Water in the brain moves along nerve fibres more easily than across them. An MRI scanner can see that, and a computer follows the likely paths from region to region. The number of such paths tells how strongly two regions are joined. It is an estimate, not a count of real fibres.
 - **Rising and falling together.** In a person who lies still, some regions become active together, minute after minute. Functional MRI sees it. This is called **functional connectivity**.
 - **Rhythm.** The EEG of lesson 6.
 
@@ -32,7 +32,7 @@ That second bar is the important one. Many texts report the third number and lea
 
 [[figure brain-waves | The simulated rhythm at the back of the head, next to that of the real person.]]
 
-Then the finished brain opens in 3D. Turn it, press a region, and watch the activity spread along the measured fibres.
+Then the finished brain opens in 3D. Turn it, press a region, and watch the activity spread along the measured paths.
 
 ## Make it better
 
@@ -52,7 +52,7 @@ You can also let the links learn:
 lab brain learn mine
 ```
 
-MRI counts fibres, but not how strongly they act. This makes links a little stronger or weaker, until the regions move together more like those of real people. It never adds a link that MRI did not see. It is tested on region pairs that it never saw, and on some splits of the data it helps while on others it does not. It tells you which.
+MRI shows likely paths, but not how strongly they act. This makes links a little stronger or weaker, until the regions move together more like those of real people. It never adds a link that MRI did not see. It is tested on region pairs that it never saw, and on some splits of the data it helps while on others it does not. It tells you which.
 
 ## Look inside one region
 
@@ -79,7 +79,7 @@ lab brain lesion "left thalamus"
 
 This scans the whole brain six times and the damaged one six times. Scans differ even when nothing was changed, so it reports only what goes beyond that.
 
-The right superior frontal region is the best connected of all 76. Without it, the pattern of the whole brain changes, and regions on the *other* side feel it too. Neurologists know this effect: a wound in one place disturbs places far away.
+The right superior frontal region has the strongest links of all 76, taken together. Without it, the pattern of the whole brain changes, and regions on the *other* side feel it too. Neurologists know this effect: a wound in one place disturbs places far away.
 
 The loss of the left thalamus changes much less in this model. Whether that is true of people is another question. In the model, the thalamus is a region like any other. In you, it is the gate for almost everything you see, hear and feel.
 

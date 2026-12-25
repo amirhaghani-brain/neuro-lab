@@ -111,7 +111,7 @@ def scene(rec: Recording) -> Tuple[Dict[str, Any], bytes, Dict[str, Any]]:
     """The head, the frames and the tail of a finished recording."""
     kind = rec.meta.get("kind")
     if kind == "shape":
-        every, volts = rec.trace("everywhere"), rec.trace("voltage")
+        every = rec.trace("everywhere")
         if every is None:
             raise ValueError("This run did not keep the voltage of the whole neuron")
         head = cell_head(rec.meta, rec.duration, every.dt, every.data.shape[0])

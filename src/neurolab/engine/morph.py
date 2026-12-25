@@ -211,29 +211,40 @@ def _axon(g: _Grower, base: Sequence[float], toward: Sequence[float], length: fl
             g.tree(here, spots, 0.6, 0.28, AXON, 14.0, 0.45, thick=0.45)
 
 
-def _pyramidal(g: _Grower, size: float = 1.0) -> None:
+def _pyramidal(g: _Grower) -> None:
+    """A thick cell of layer 5: 12 to 17 mm of dendrite, 76 to 105 branch points, 1.1 mm high (rat; Hay et al. 2011)."""
+    _trunk(g, height=800.0, thick=3.2, sides=0.95, reach=(110, 230), leaves=(6, 11), spread=62.0, tuft=(56, 215, 270), skirt=(98, 205))
+
+
+def _small_pyramidal(g: _Grower) -> None:
+    """A cell of layer 2/3 of a mouse: about 5 mm of dendrite (Mohan et al. 2015). In humans it is three times as much."""
+    _trunk(g, height=252.0, thick=2.1, sides=0.86, reach=(56, 108), leaves=(3, 6), spread=52.0, tuft=(24, 111, 86), skirt=(44, 117), body=6.0, axon=405)
+
+
+def _trunk(g: _Grower, height: float, thick: float, sides: float, reach: Tuple[float, float], leaves: Tuple[int, int], spread: float,
+           tuft: Tuple[int, float, float], skirt: Tuple[int, float], body: float = 9.0, axon: float = 900.0) -> None:
     rng = g.rng
-    g.r[0] = 9.0 * size ** 0.5
-    height = 560.0 * size
+    g.r[0] = body
     # The trunk rises, sends out side branches, and spreads into a tuft under the surface.
-    top = g.add((0, 0, 9), 4.2, 0, APICAL)
+    top = g.add((0, 0, body), 4.2 * body / 9, 0, APICAL)
     marks, here = [], top
-    for k, z in enumerate(np.linspace(30, height, 12)):
+    for z in np.linspace(30, height, 12):
         lean = np.array([14 * np.sin(z / 170.0), 9 * np.sin(z / 130.0 + 1), z])
-        here = g.line(here, lean, lambda t, z=z: 3.1 * size ** 0.5 * (1 - 0.62 * min(1.0, z / height)) + (0.9 * (1 - t) if z < 40 else 0), APICAL, 9.0, 0.08)
+        here = g.line(here, lean, lambda t, z=z: thick * (1 - 0.62 * min(1.0, z / height)) + (0.9 * (1 - t) if z < 40 else 0), APICAL, 9.0, 0.08)
         marks.append(here)
     for m in marks[1:9]:
-        if rng.random() < 0.86:
+        if rng.random() < sides:
             turn = rng.uniform(0, 2 * np.pi)
-            reach = rng.uniform(90, 175) * size ** 0.6
-            aim = g.p[m] + np.array([np.cos(turn), np.sin(turn), rng.uniform(0.1, 0.55)]) * reach
-            spots = aim + _cloud(rng, int(rng.integers(3, 6)), lambda q: (q ** 2).sum(axis=1) < 1, (1, 1, 1)) * [52, 52, 38]
+            aim = g.p[m] + np.array([np.cos(turn), np.sin(turn), rng.uniform(0.1, 0.55)]) * rng.uniform(*reach)
+            spots = aim + _cloud(rng, int(rng.integers(*leaves)), lambda q: (q ** 2).sum(axis=1) < 1, (1, 1, 1)) * [spread, spread, 0.73 * spread]
             g.tree(m, spots, 0.35, 0.42, APICAL, 9.0, 0.3, thick=1.2)
-    tuft = np.array([0, 0, height]) + _cloud(rng, 24, lambda q: (q[:, 0] ** 2 + q[:, 1] ** 2 < 1) & (q[:, 2] > -0.1), (1, 1, 1)) * [165 * size ** 0.5, 165 * size ** 0.5, 190 * size]
-    g.tree(marks[-1], tuft[tuft[:, 2] > height + 12], 0.5, 0.40, APICAL, 9.0, 0.28, thick=1.7)
-    skirt = _cloud(rng, 44, lambda q: ((q ** 2).sum(axis=1) < 1) & ((q ** 2).sum(axis=1) > 0.07) & (q[:, 2] < 0.18), (1, 1, 1)) * [175, 175, 150]
-    _roots(g, skirt * size ** 0.5, 6, 0.42, 0.30, BASAL)
-    _axon(g, (2.0, 0, -8.5), (0.05, 0.0, -1.0), 900 * size)
+    count, wide, high = tuft
+    ends = np.array([0, 0, height]) + _cloud(rng, count, lambda q: (q[:, 0] ** 2 + q[:, 1] ** 2 < 1) & (q[:, 2] > -0.1), (1, 1, 1)) * [wide, wide, high]
+    g.tree(marks[-1], ends[ends[:, 2] > height + 12], 0.5, 0.40, APICAL, 9.0, 0.28, thick=1.7)
+    count, wide = skirt
+    ends = _cloud(rng, count, lambda q: ((q ** 2).sum(axis=1) < 1) & ((q ** 2).sum(axis=1) > 0.07) & (q[:, 2] < 0.18), (1, 1, 1)) * [wide, wide, 0.86 * wide]
+    _roots(g, ends, 6, 0.42, 0.30, BASAL)
+    _axon(g, (2.0, 0, 0.5 - body), (0.05, 0.0, -1.0), axon)
 
 
 def _roots(g: _Grower, targets: np.ndarray, count: int, thin: float, balance: float, part: int, step: float = 9.0, thick: float = 1.9) -> None:
@@ -264,21 +275,24 @@ def _basket(g: _Grower) -> None:
 
 
 def _purkinje(g: _Grower) -> None:
-    g.r[0] = 11.0
-    a = g.add((0, 0, 11), 3.6, 0, APICAL)
+    """About 9 mm of dendrite with 440 branch points in one plane, and a body of 25 um (guinea pig; Fiala & Harris 1999)."""
+    g.r[0] = 12.5
+    a = g.add((0, 0, 12.5), 3.6, 0, APICAL)
     a = g.line(a, (3, 0, 34), lambda t: 3.4 - 0.5 * t, APICAL, 6.0, 0.05)
     # A flat fan, like an espalier: wide in x, high in z, almost no depth.
-    fan = _cloud(g.rng, 260, lambda q: (q[:, 0] ** 2 + ((q[:, 2] - 0.02) / 0.98) ** 2 < 1) & (q[:, 2] > -0.02) & (q[:, 2] > np.abs(q[:, 0]) * 0.32 - 0.02),
-                 (1, 1, 1)) * [135, 7, 205]
+    fan = _cloud(g.rng, 1400, lambda q: (q[:, 0] ** 2 + ((q[:, 2] - 0.02) / 0.98) ** 2 < 1) & (q[:, 2] > -0.02) & (q[:, 2] > np.abs(q[:, 0]) * 0.32 - 0.02),
+                 (1, 1, 1)) * [165, 8, 245]
     g.tree(a, fan + [0, 0, 40], 0.22, 0.36, APICAL, 7.0, 0.22, thick=3.0, limit=60.0)
-    _axon(g, (0, 0, -10.5), (0.1, 0.02, -1), 560, branches=0, sheath=100)
+    _axon(g, (0, 0, -12), (0.1, 0.02, -1), 560, branches=0, sheath=100)
 
 
 def _motor(g: _Grower) -> None:
-    g.r[0] = 19.0
-    spots = _cloud(g.rng, 90, lambda q: ((q ** 2).sum(axis=1) < 1) & ((q ** 2).sum(axis=1) > 0.06), (1, 1, 1)) * [430, 430, 430]
-    _roots(g, spots, 9, 0.75, 0.55, BASAL, 16.0, thick=4.5)
-    _axon(g, (0, 18, -5), (0.05, 1, -0.05), 2400, branches=0, sheath=260, radius=2.2)
+    """About 50 mm of dendrite on 11 stems, and a body of 58 um (cat; Fiala & Harris 1999). The axon is that of a fibre of 10 um."""
+    g.r[0] = 29.0
+    spots = _cloud(g.rng, 300, lambda q: ((q ** 2).sum(axis=1) < 1) & ((q ** 2).sum(axis=1) > 0.05), (1, 1, 1))
+    spots *= 850 * np.sqrt((spots ** 2).sum(axis=1))[:, None]       # denser near the body
+    _roots(g, spots, 11, 0.75, 0.25, BASAL, 20.0, thick=5.5)
+    _axon(g, (0, 28, -7), (0.05, 1, -0.05), 4700, branches=0, sheath=1150, radius=3.45)
 
 
 def _star(g: _Grower) -> None:
@@ -289,16 +303,18 @@ def _star(g: _Grower) -> None:
 
 
 def _granule(g: _Grower) -> None:
-    g.r[0] = 5.0
-    a = g.add((0, 0, 5), 1.2, 0, APICAL)
-    fan = _cloud(g.rng, 13, lambda q: (np.hypot(q[:, 0], q[:, 1]) < 0.15 + 0.75 * q[:, 2]) & (q[:, 2] > 0.35), (1, 1, 1)) * [120, 120, 250]
-    g.tree(g.line(a, (2, 0, 22), lambda t: 1.1, APICAL, 6.0, 0.05), fan, 0.6, 0.36, APICAL, 9.0, 0.25, thick=1.0)
-    _axon(g, (0, 0, -5), (0.15, 0, -1), 300, wrapped=False, radius=0.3)
+    """About 3 mm of dendrite in a cone, on two stems (rat; Fiala & Harris 1999)."""
+    g.r[0] = 6.0
+    fan = _cloud(g.rng, 46, lambda q: (np.hypot(q[:, 0], q[:, 1]) < 0.15 + 0.8 * q[:, 2]) & (q[:, 2] > 0.25), (1, 1, 1)) * [175, 125, 300]
+    for side, group in ((-1, fan[fan[:, 0] < 0]), (1, fan[fan[:, 0] >= 0])):
+        a = g.add((side * 3.0, 0, 5), 1.1, 0, APICAL)
+        g.tree(g.line(a, (side * 9, 0, 22), lambda t: 1.0, APICAL, 6.0, 0.05), group, 0.6, 0.36, APICAL, 9.0, 0.25, thick=1.0)
+    _axon(g, (0, 0, -6), (0.15, 0, -1), 300, wrapped=False, radius=0.3)
 
 
 GROWN: Dict[str, Tuple[Callable[[_Grower], None], str]] = {
     "pyramidal": (_pyramidal, "the main neuron of the cortex: a tall trunk, side branches, a tuft, and an axon in myelin"),
-    "small pyramidal": (lambda g: _pyramidal(g, 0.45), "a pyramidal cell of the upper layers, with a short trunk"),
+    "small pyramidal": (_small_pyramidal, "a pyramidal cell of the upper layers, with a short trunk, as large as in a mouse"),
     "basket": (_basket, "a neuron that holds others back: round dendrites and a dense, local axon"),
     "purkinje": (_purkinje, "the neuron of the cerebellum: one large, flat fan"),
     "motor": (_motor, "a neuron of the spinal cord that drives a muscle: very large, with a thick axon"),

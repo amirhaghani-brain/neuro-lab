@@ -7,11 +7,11 @@ the fluid inside the branch. In every piece the current adds up to nothing:
     C dV/dt  =  sum of g (V_neighbour - V)  -  channels  -  leak  +  what you inject
 
 That is the cable equation, cut into pieces. All pieces are solved together with
-the implicit Euler method, as the NEURON simulator does by default, so a very
-small node of Ranvier next to a long myelin sheath stays stable and correct.
+the implicit Euler method, as the NEURON simulator does by default (see
+:mod:`treesolve`), so a very small node of Ranvier next to a long myelin sheath stays stable and correct.
 
-Channels: sodium, potassium and the slow M current of cortical cells
-(Destexhe & Pare 1999), or the squid axon of Hodgkin and Huxley (1952).
+Channels: sodium and potassium of cortical cells (Destexhe & Pare 1999) with the slow
+M current of Pospischil et al. (2008), or the squid axon of Hodgkin and Huxley (1952).
 Shapes that are grown and channel densities that are chosen here make a likely
 neuron, not a copy of a real one.
 """
@@ -26,8 +26,9 @@ import numpy as np
 
 from .morph import APICAL, AXON, BASAL, INTERNODE, NODE, PARTS, SOMA, START, Pieces, Shape, cut, shape_of
 from .recording import Recording, Trace
+from .treesolve import Tree
 
-REFERENCE = "channels: Destexhe & Pare 1999, J. Neurophysiology 81:1531-1547; method: Hines & Carnevale 1997, Neural Computation 9:1179-1209"
+REFERENCE = "channels: Destexhe & Pare 1999, J. Neurophysiology 81:1531-1547, and Pospischil et al. 2008, Biological Cybernetics 99:427-441; method: Hines & Carnevale 1997, Neural Computation 9:1179-1209"
 SQUID = "Hodgkin & Huxley 1952, J. Physiology 117:500-544"
 SALT = 0.3               # how well the fluid around neurons conducts, in S/m
 LOW, HIGH, FINE = -200.0, 150.0, 0.05   # the voltages for which channel speeds are worked out beforehand
@@ -36,12 +37,13 @@ LOW, HIGH, FINE = -200.0, 150.0, 0.05   # the voltages for which channel speeds 
 # in series, which divides its capacity and its leak by their number.
 Part = Dict[str, float]
 # `shift` moves all gates along the voltage, `shut` only the gate that closes the sodium channel. In cell body and
-# dendrites that gate sits a little lower, as measured there; the start of the axon opens earlier than the rest.
+# dendrites that gate sits a little lower. This was chosen, so that spikes start in the axon; Destexhe et al. (2001) use -10 mV.
+# The start of the axon opens earlier than the rest, by up to 14 mV in Hu et al. 2009, Nature Neuroscience 12:996-1002.
 CORTEX: Dict[int, Part] = {
     SOMA: {"sodium": 0.14, "potassium": 0.035, "slow": 6e-4, "leak": 3.5e-5, "cap": 1.0, "shift": 0.0, "shut": -4.5},
     BASAL: {"sodium": 0.0125, "potassium": 0.015, "slow": 3.5e-4, "leak": 3.5e-5, "cap": 1.0, "shift": 0.0, "shut": -4.5},
     APICAL: {"sodium": 0.0125, "potassium": 0.015, "slow": 3.5e-4, "leak": 3.5e-5, "cap": 1.0, "shift": 0.0, "shut": -4.5},
-    START: {"sodium": 0.9, "potassium": 0.70, "slow": 1.7e-3, "leak": 3.5e-5, "cap": 1.0, "shift": -9.0, "shut": 0.0},
+    START: {"sodium": 0.9, "potassium": 0.40, "slow": 1.7e-3, "leak": 3.5e-5, "cap": 1.0, "shift": -9.0, "shut": 0.0},
     INTERNODE: {"sodium": 0.0, "potassium": 0.0, "slow": 0.0, "leak": 3e-6, "cap": 0.02, "shift": 0.0, "shut": 0.0},
     NODE: {"sodium": 1.6, "potassium": 0.12, "slow": 0.0, "leak": 2e-3, "cap": 1.0, "shift": -9.0, "shut": 0.0},
     AXON: {"sodium": 0.08, "potassium": 0.03, "slow": 0.0, "leak": 3e-5, "cap": 1.0, "shift": -9.0, "shut": 0.0},
@@ -61,8 +63,9 @@ def _with(base: Mapping[int, Part], **changes: Mapping[str, float]) -> Dict[int,
 SETS: Dict[str, Dict[int, Part]] = {
     "pyramidal": CORTEX,
     "fast": _with(CORTEX, soma={"slow": 0.0, "potassium": 0.08}, axon={"slow": 0.0}, dendrites={"slow": 0.0, "leak": 8e-5}),
-    "purkinje": _with(CORTEX, dendrites={"sodium": 0.0002, "potassium": 0.002, "slow": 5e-5}, soma={"slow": 2e-4}, axon={"slow": 5e-4}),
-    "motor": _with(CORTEX, soma={"potassium": 0.08, "slow": 4e-3}, axon={"slow": 0.01, "potassium": 1.2}),
+    "purkinje": _with(CORTEX, dendrites={"sodium": 0.0002, "potassium": 0.005, "slow": 5e-5}, soma={"sodium": 0.2, "potassium": 0.12, "slow": 1e-3},
+                      axon={"slow": 3e-3}),
+    "motor": _with(CORTEX, soma={"potassium": 0.08, "slow": 8e-3}, axon={"slow": 0.02}),
     "passive": {k: {**v, "sodium": 0.0, "potassium": 0.0, "slow": 0.0} for k, v in CORTEX.items()},
 }
 FITS = {"pyramidal": "pyramidal", "small pyramidal": "pyramidal", "basket": "fast", "purkinje": "purkinje", "motor": "motor",
@@ -244,7 +247,7 @@ class Cell:
     def synapse(self, at: Any = "dendrite", times: Union[float, Sequence[float]] = (10.0,), weight: float = 1.0, kind: str = "excite",
                 rise: Optional[float] = None, fall: Optional[float] = None) -> "Cell":
         """A synapse that opens at the given times (ms). ``weight`` is its largest conductance, in nS."""
-        kinds = {"excite": (0.3, 3.0, 0.0), "slow": (4.0, 80.0, 0.0), "inhibit": (0.5, 8.0, -80.0)}
+        kinds = {"excite": (0.3, 3.0, 0.0), "slow": (4.0, 80.0, 0.0), "inhibit": (0.5, 8.0, -75.0)}
         if kind not in kinds:
             raise KeyError(f"A synapse can be {', '.join(kinds)}, not '{kind}'")
         up, down, pull = kinds[kind]
@@ -298,23 +301,29 @@ class Cell:
 
     # -- the physics ---------------------------------------------------------------------------------
 
-    def links(self) -> np.ndarray:
+    def links(self) -> Tree:
         """How well each pair of pieces is joined, in nS. Pieces that meet at one point share that point."""
         q, n = self.pieces, len(self.pieces)
         half = 1e9 / (self.inside * 1e4 * (q.length / 2) / (np.pi * q.radius ** 2))   # nS from the middle to an end
-        out = np.zeros((n, n))
         kids: Dict[int, List[int]] = {}
         for i in range(1, n):
             kids.setdefault(int(q.parent[i]), []).append(i)
+        a, b, g = [], [], []
         for p, own in kids.items():
             if p == 0:                               # the cell body has one voltage, so nothing is lost inside it
                 for c in own:
-                    out[p, c] = out[c, p] = half[c]
+                    a.append(p)
+                    b.append(c)
+                    g.append(half[c])
                 continue
-            group = np.array([p, *own])
-            g = half[group]
-            out[np.ix_(group, group)] += np.outer(g, g) / g.sum() * (1 - np.eye(len(group)))
-        return out
+            group = [p, *own]
+            total = half[group].sum()
+            for k, c in enumerate(group):
+                for e in group[k + 1:]:
+                    a.append(c)
+                    b.append(e)
+                    g.append(half[c] * half[e] / total)
+        return Tree(q.parent, np.array(a, dtype=int), np.array(b, dtype=int), np.array(g, dtype=float))
 
     def run(self, duration: float = 100.0, dt: float = 0.025, frames: Optional[float] = None, seed: Optional[int] = None,
             rest: float = 60.0, progress: Optional[Callable[[float], None]] = None) -> Recording:
@@ -331,15 +340,15 @@ class Cell:
         keep = max(1, int(round((frames or max(0.1, duration / 1500)) / dt)))
         cap = d["cap"] * area * 0.01                     # pF
         g_na, g_k, g_m, g_l = (d[k] * area * 10 for k in ("sodium", "potassium", "slow", "leak"))   # nS
-        link = self.links()
-        join = np.diag(link.sum(axis=1)) - link
+        join = self.links()
         # The channels change the system at every step. A guess for each piece is built into the matrix once;
         # what is left over is small, and a few short corrections remove it. Very small, very leaky pieces
         # (nodes, the start of the axon) are too stiff for that, so for them the change is solved exactly.
         guess = g_l + 0.12 * g_na * 0.3 + g_k * 0.1 + g_m * 0.2
-        base = np.linalg.inv(np.diag(cap / dt + guess) + join)
-        stiff = np.nonzero((g_na * 0.35 + g_k * 0.5) * np.diag(base) > 0.6)[0]
-        across, corner = base[:, stiff], base[np.ix_(stiff, stiff)]
+        base = join.solver(cap / dt + guess)
+        stiff = np.nonzero((g_na * 0.35 + g_k * 0.5) * base.diagonal() > 0.6)[0]
+        across = base.columns(stiff)
+        corner = across[stiff]
         one = np.eye(len(stiff))
 
         grid = np.arange(LOW, HIGH + FINE, FINE)
@@ -360,7 +369,7 @@ class Cell:
         fields = [i for i in self.inputs if i.kind == "field"]
         syn = [i for i in self.inputs if i.kind == "synapse"]
         outside = [1000 * f.size / (4 * np.pi * SALT * np.maximum(np.sqrt(((self.pieces.middle - np.array(f.at)) ** 2).sum(axis=1)), 1.0)) for f in fields]
-        push = [-(join @ e) for e in outside]
+        push = [-join.flow(e) for e in outside]
         sy = np.zeros((2, len(syn)))
         sy_at = np.array([s.piece for s in syn], dtype=int)
         sy_pull = np.array([s.pull for s in syn])
@@ -396,7 +405,7 @@ class Cell:
                 if step % fast == 0:
                     curves[:, step // fast] = v[watch]
                     if len(ears):
-                        ears[:, step // fast] = hear @ (-(join @ v) + _given(currents, now, n))
+                        ears[:, step // fast] = hear @ (-join.flow(v) + _given(currents, now, n))
             place = (v + shift) / FINE
             spot = np.clip(place.astype(int), 0, most)
             part = (place - spot)[:, None]
@@ -433,7 +442,7 @@ class Cell:
             solve = np.linalg.inv(one + corner * sharp) if len(stiff) else one
             guessed, last = 2 * v - last, v
             for _ in range(12):
-                new = base @ (drive - soft * guessed)
+                new = base(drive - soft * guessed)
                 if len(stiff):
                     new -= across @ (sharp * (solve @ new[stiff]))
                 left = np.abs(new - guessed).max()
@@ -444,7 +453,7 @@ class Cell:
                     left = np.inf
                     break
             if not left < 0.05:              # far from the guess, as under a strong electrode: solve all pieces at once
-                new = np.linalg.solve(np.diag(cap / dt + leak) + join, drive)
+                new = join.solver(cap / dt + leak)(drive)
             v = new
             if not step % 400 and progress and step > 0:
                 progress(step / steps)
@@ -489,11 +498,8 @@ class Cell:
 
     def resistance(self, at: Any = "soma") -> float:
         """Input resistance at a place, in MOhm: how many mV one nA gives, with the channels closed as at rest."""
-        n = len(self)
-        g = self.density["leak"] * self.area * 10
-        join = self.links()
-        a = np.diag(join.sum(axis=1) + g) - join
-        return float(np.linalg.solve(a, np.eye(n)[self.where(at)])[self.where(at)] * 1000)
+        k = self.where(at)
+        return float(self.links().solver(self.density["leak"] * self.area * 10).columns(np.array([k]))[k, 0] * 1000)
 
 
 def _given(currents: Sequence[_Input], now: float, n: int) -> np.ndarray:

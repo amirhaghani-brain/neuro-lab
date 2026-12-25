@@ -535,15 +535,33 @@ def bifurcation(s: Setting, name: str, low: float, high: float, *, count: int = 
     rests = (rested.high - rested.low <= swing) & (slow_rate == 0)
     moving = top - bottom > swing
     both = (rate > 0) & rests
-    onset_rate = None
+    # A last, longer run looks closely at the places that matter: just above the point where firing starts,
+    # to see how slowly it can fire, and between each value that keeps firing and its silent neighbour.
+    asked: List[Tuple[np.ndarray, Dict[str, np.ndarray]]] = []
     starts = np.flatnonzero(slow_rate > 0)
-    if starts.size and starts[0] > 0:  # how slowly can it fire? Look just above the point where it starts
+    onset = bool(starts.size and starts[0] > 0)
+    if onset:
         edge = _onset(values, slow_rate, turns)[0]
         just = edge + (high - low) * np.array([0.0005, 0.001, 0.002, 0.004, 0.008])
-        begin = {n: np.full(5, v[starts[0] - 1]) for n, v in rested.end.items()}
-        near = run(s, s.with_(**{name: just}), begin, 2000.0, 600.0, dt, tell=lambda d: tell and tell(0.85 + 0.14 * d))
-        steady = near.rate[near.rate > 0]
-        onset_rate = float(steady.min()) if steady.size else float(slow_rate[starts[0]])
+        asked.append((just, {n: np.full(5, v[starts[0] - 1]) for n, v in rested.end.items()}))
+    on = rate > 0
+    sides = [(int(i), int(k)) for i in np.flatnonzero(on) for k in (i - 1, i + 1) if 0 <= k < count and not on[k]][:8]
+    for i, k in sides:
+        between = np.linspace(values[i], values[k], 33)[1:-1]
+        going_on = {n: float(fired.end[n][pick[0][i] * count + i]) for n in s.model.states}
+        asked.append((np.tile(between, many + 1), {n: np.repeat([m[n] for m in (going_on, *moments)], 31) for n in s.model.states}))
+    ends: Dict[Tuple[int, int], float] = {}
+    onset_rate = None
+    if asked:
+        near = run(s, s.with_(**{name: np.concatenate([a for a, _ in asked])}), {n: np.concatenate([b[n] for _, b in asked]) for n in s.model.states},
+                   2000.0, 600.0, dt, tell=lambda d: tell and tell(0.85 + 0.14 * d))
+        if onset:
+            steady = near.rate[:5][near.rate[:5] > 0]
+            onset_rate = float(steady.min()) if steady.size else float(slow_rate[starts[0]])
+        lasts = np.array([t.size > 0 and t[-1] > 600 for t in near.spikes[5 * onset:]]).reshape(len(sides), many + 1, 31).any(axis=1)
+        for (i, k), row in zip(sides, lasts):
+            far = 31 if row.all() else int(np.argmin(row))  # the first one, seen from the firing side, that falls silent
+            ends[i, k] = float(values[i] + (values[k] - values[i]) * (far + 0.5) / 32)
     unit = s.model.param(name).unit or (s.model.current_unit if name == "I" else "")
     axis = f"{'Injected current I' if name == 'I' else name}" + (f" ({unit})" if unit and unit != "a.u." else "")
 
@@ -570,7 +588,7 @@ def bifurcation(s: Setting, name: str, low: float, high: float, *, count: int = 
     if turns:
         shown.append(panels.table("Where it changes", [name, "Voltage (mV)", "Kind", "What it means"],
                                   [[t.at, t.v, t.kind, _turn_words(t)] for t in turns]))
-    said, key, found = _story(name, unit, values, turns, rate, slow_rate, both, moving, onset_rate)
+    said, key, found = _story(name, unit, values, turns, rate, slow_rate, both, moving, onset_rate, ends)
     return panels.analysis(f"Bifurcations of {s.title} along {name}", said, shown, key=key, tool="bifurcation", reference=s.model.reference,
                            notes=["Equilibria are exact solutions of the model's equations. The firing part is simulated, so it only shows states the neuron really settles into.",
                                   "Near a turn, everything becomes slow. A neuron there may need longer than the simulated time to settle."],
@@ -610,15 +628,19 @@ def _onset(values: np.ndarray, from_rest: np.ndarray, turns: Sequence[Turn]) -> 
 def _calm(s: Setting, name: str, values: np.ndarray) -> Optional[Dict[str, np.ndarray]]:
     """The resting state at each value for a neuron that rested at the lowest one while the parameter crept up.
 
-    Where that state is gone, the neuron starts from the last place where it could still rest.
+    Where that state is gone, the neuron starts from the last place where it could still rest. Where a new resting
+    state appears further on, it starts there.
     """
     rows: List[Dict[str, float]] = []
     last: Optional[Dict[str, float]] = None
+    lost = False
     for a in values:
         rest = [e for e in equilibria(s, {name: float(a)}) if e["stable"]]
-        if last is not None:
+        if last is not None and not lost:
             rest = [e for e in rest if abs(e["v"] - last["v"]) < 0.08 * np.ptp(s.model.v_range)]
+        if last is not None:
             rest.sort(key=lambda e: abs(e["v"] - last["v"]))
+        lost = not rest
         if rest:
             last = {n: rest[0][n] for n in s.model.states}
         rows.append(last or {})
@@ -629,7 +651,7 @@ def _calm(s: Setting, name: str, values: np.ndarray) -> Optional[Dict[str, np.nd
 
 
 def _story(name: str, unit: str, values: np.ndarray, turns: Sequence[Turn], rate: np.ndarray, from_rest: np.ndarray, both: np.ndarray,
-           moving: np.ndarray, onset_rate: Optional[float]) -> Tuple[List[str], List[List[Any]], Dict[str, Any]]:
+           moving: np.ndarray, onset_rate: Optional[float], ends: Mapping[Tuple[int, int], float]) -> Tuple[List[str], List[List[Any]], Dict[str, Any]]:
     """The findings in words."""
     tail = f" {unit}" if unit and unit != "a.u." else ""
     said: List[str] = []
@@ -650,16 +672,31 @@ def _story(name: str, unit: str, values: np.ndarray, turns: Sequence[Turn], rate
             key += [["Rate just above that point", slowest, "Hz"], ["Excitability", f"class {found['class']}", ""]]
             said.append(f"It starts suddenly, at {slowest:.0f} spikes per second: class 2 excitability, the kind that prefers inputs at its own rhythm." if sudden else
                         "It can fire slowly when the input is just strong enough: class 1 excitability, the kind that turns input strength into rate.")
-        stop = int(fires[-1])
-        if stop < values.size - 1:
-            said.append(f"Above {name} = {values[stop]:.4g}{tail} " + ("its spikes have shrunk to ripples too small to count." if moving[stop + 1] else
-                        "it stops firing: the voltage is stuck high, which is called depolarization block."))
-            key.append([f"Stops firing at {name}", float(values[stop]), unit])
-    if both.any():
-        a, b = float(values[both].min()), float(values[both].max())
-        said.append((f"Between about {a:.4g} and {b:.4g}{tail}" if a < b else f"Around {a:.4g}{tail}") + " it has two habits: it stays at rest if it was resting, and keeps firing if it was firing.")
-        key.append(["Two habits", f"{a:.4g} to {b:.4g}" if a < b else f"{a:.4g}", unit])
-        found["two_habits"] = [a, b]
+    going = np.flatnonzero(rate > 0)
+    if going.size and going[-1] < values.size - 1:
+        stop = int(going[-1])
+        last = ends.get((stop, stop + 1), float(values[stop]))
+        said.append(f"Above {name} = {last:.4g}{tail} " + ("its spikes have shrunk to ripples too small to count." if moving[stop + 1] else
+                    "it stops firing: the voltage is stuck high, which is called depolarization block."))
+        key.append([f"Stops firing at {name}", last, unit])
+    ranges = []
+    marks = np.flatnonzero(both)
+    for group in np.split(marks, np.flatnonzero(np.diff(marks) > 1) + 1) if marks.size else ():
+        edge = []
+        for i, k in ((int(group[0]), int(group[0]) - 1), (int(group[-1]), int(group[-1]) + 1)):
+            here = float(values[i])
+            if 0 <= k < values.size:  # firing is lost here, or rest is
+                a, b = sorted((here, float(values[k])))
+                near = [t.at for t in turns if a <= t.at <= b]
+                here = ends.get((i, k), here) if rate[k] == 0 else near[0] if near else here
+            edge.append(here)
+        ranges.append(edge)
+    if ranges:
+        words = " and ".join(f"{a:.4g} to {b:.4g}" if a < b else f"{a:.4g}" for a, b in ranges)
+        said.append(f"{'It' if len(ranges) == 1 else 'In two ranges it' if len(ranges) == 2 else 'In several ranges it'} has two habits: it stays at rest if it was resting, and keeps firing if it was firing. "
+                    f"This holds for {name} from {words}{tail}.")
+        key.append(["Two habits", words, unit])
+        found["two_habits"] = ranges
     return said, key, found
 
 
