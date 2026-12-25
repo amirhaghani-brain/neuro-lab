@@ -50,6 +50,10 @@ class Recipe:
     minutes: float = 8.0
     file: Optional[Path] = None
 
+    def __post_init__(self) -> None:
+        if self.preset == "rest":  # measured wiring is denser than the sketch, so its resting state has other inputs
+            self.params = {"drive": 40.0, "back": 170.0, "noise": 70.0, **self.params}
+
     @property
     def needs(self) -> List[str]:
         """Open data sets that it uses."""

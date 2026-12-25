@@ -140,16 +140,24 @@ class Studio:
 
     def compile(self, text: str) -> Dict[str, Any]:
         """Read a program in Neuro, and make its neurons ready to run in the page."""
-        from ..engine.custom import CustomModel, from_text
         from ..engine.neuro import NeuroError, compile_text
-        from ..engine.to_js import cell_script
 
         try:
             program = compile_text(text, "Program", self.workspace / "models")
         except NeuroError as error:
             return {"error": {"line": error.line, "message": error.message, "part": error.part}}
-        told, scripts = program.told(), []
-        for name, source in program.spec["neurons"].items():
+        return {"program": self.ready(program.told())}
+
+    def ready(self, told: Dict[str, Any]) -> Dict[str, Any]:
+        """The program with its own kinds of neuron translated for the page, each as a small script."""
+        from ..engine.custom import CustomModel, from_text
+        from ..engine.to_js import cell_script
+
+        scripts = []
+        told = {**told, "spec": {**told["spec"], "groups": {k: dict(g) for k, g in told["spec"]["groups"].items()}}}
+        for name, source in (told["spec"].get("neurons") or {}).items():
+            if not isinstance(source, str):
+                continue
             mark = hashlib.sha256(source.encode()).hexdigest()[:20]
             with self.lock:
                 if mark not in self.live:
@@ -164,7 +172,14 @@ class Studio:
                     g["model"] = "live:" + mark
         told["scripts"] = scripts
         told["spec"].pop("neurons", None)
-        return {"program": told}
+        return told
+
+    def model(self, name: str) -> Dict[str, Any]:
+        from .models import one
+
+        found = one(self.workspace, name)
+        found["program"] = self.ready(found["program"])
+        return found
 
     # -- runs ----------------------------------------------------------------------------------------------
 
@@ -175,7 +190,7 @@ class Studio:
         for run in list_runs(self.workspace / "results"):
             i = run.info
             out.append({"id": run.folder.name, "title": run.title, "when": i.get("when", ""), "kind": i.get("kind", ""), "model": i.get("model", ""), "preset": i.get("preset", ""),
-                        "duration": i.get("duration_ms"), "summary": i.get("summary", ""), "command": i.get("command", ""), "numbers": _few(i.get("numbers") or {}),
+                        "duration": i.get("duration_ms"), "summary": _first(i.get("summary")), "command": i.get("command", ""), "numbers": _few(i.get("numbers") or {}),
                         "params": i.get("params") or {}, "seed": i.get("seed"), "source": i.get("source"), "picture": i.get("kind") in ("shape", "brain", "circuit", "network"),
                         "trust": sorted({str(c.get("status", "")) for c in i.get("checks") or [] if isinstance(c, dict)})})
         return out
@@ -248,6 +263,10 @@ def _whole(value: Any) -> Any:
     return value
 
 
+def _first(text: Any) -> str:
+    return str((text or [""])[0] if isinstance(text, list) else text or "")
+
+
 def _few(numbers: Dict[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in numbers.items() if isinstance(v, (int, float, str)) and not isinstance(v, bool)}
 
@@ -296,6 +315,13 @@ def _brain_head() -> bytes:
     head["knobs"] = [{"name": p.name, "low": p.low, "high": p.high, "unit": p.unit, "help": p.help, "value": p.default} for p in B.PARAMS]
     head["back"] = B.back_to_front().round(5).tolist()
     return json.dumps(head, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+@lru_cache(maxsize=1)
+def _brain_model() -> bytes:
+    from ..views.brain_page import model_data
+
+    return json.dumps(model_data(), separators=(",", ":"), ensure_ascii=False).encode()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -443,6 +469,10 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/brain/head.json":
             self._send(_brain_head())
+        elif path == "/brain/model.json":
+            self._send(_brain_model())
+        elif path == "/brain/engine.js":
+            self._send((HERE.parent / "views" / "brain_engine.js").read_bytes(), "text/javascript")
         elif path in ("/brain/mesh", "/brain/scan"):
             self._send((DATA / f"brain.{path.rsplit('/', 1)[1]}.gz").read_bytes(), "application/octet-stream", keep=True)
         else:
@@ -466,7 +496,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._send(stage._text(head if what == "scene.json" else tail).encode())
         elif what == "thumb.svg":
-            from ..views.present import thumbnail
+            from ..views.thumb import thumbnail
 
             self._send(thumbnail(run.load()).encode(), "image/svg+xml")
         elif what in ("report.html", "recording.npz", "run.json"):
@@ -518,7 +548,11 @@ class Handler(BaseHTTPRequestHandler):
         elif what == "runs":
             self._json({"runs": studio.runs()})
         elif what == "models":
-            self._json(_models(studio.workspace))
+            from .models import listing
+
+            self._json({"models": listing(studio.workspace)})
+        elif what == "model":
+            self._json(studio.model((ask.get("name") or [""])[0]))
         elif what == "jobs":
             since = json.loads((ask.get("since") or ["{}"])[0])
             with studio.jobs.lock:
@@ -641,16 +675,6 @@ def _on_stage(job: Any) -> Dict[str, Any]:
     tracks = [{"n": n[:3], "size": (job.stage / (n[:3] + ".bin")).stat().st_size, "done": n[:3] + ".end" in names} for n in names if n.endswith(".json")]
     charts = (job.stage / "charts.jsonl").stat().st_size if "charts.jsonl" in names else 0
     return {"tracks": tracks, "figures": [n for n in names if n.endswith(".png")], "charts": charts}
-
-
-def _models(workspace: Path) -> Dict[str, Any]:
-    """Everything that can be simulated, for the lists in the window."""
-    from ..actions import catalogue
-
-    rows = []
-    for k in catalogue(workspace):
-        rows.append({key: value for key, value in vars(k).items() if isinstance(value, (str, int, float, bool)) or value is None})
-    return {"models": rows}
 
 
 def serve(workspace: Path, port: int = 0, key: str = "") -> Tuple[ThreadingHTTPServer, Studio]:

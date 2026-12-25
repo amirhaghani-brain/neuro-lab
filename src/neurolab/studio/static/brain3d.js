@@ -28,7 +28,7 @@ vec3 shown(vec3 base,float a,out vec3 glow){float g=clamp(abs(a),0.,1.);vec3 hue
     // D holds the meshes, the regions and where the scan sits; TRACTS is a list of [name, from, to].
     constructor(canvas, D, tracts) {
       this.canvas = canvas; this.D = D; this.R = D.regions; this.n = D.regions.length; this.tracts = tracts;
-      this.view = { yaw: 2.35, pitch: .22, dist: 1, glass: 0, burst: 0, links: 0, borders: 0, cut: 0, axis: 0, at: 0, deep: 1, plain: 0 };
+      this.view = { yaw: 2.68, pitch: .22, dist: 1, glass: 0, burst: 0, links: 0, borders: 0, cut: 0, axis: 0, at: 0, deep: 1, plain: 0 };
       this.now = { ...this.view }; this.pan = [0, 0]; this.goal = null; this.spin = 0;
       this.value = new Float32Array(this.n); this.off = new Uint8Array(this.n); this.hot = new Uint8Array(this.n); this.mark = new Float32Array(this.n);
       this.chosen = -1; this.hover = -1; this.paper = 0; this.history = new Float32Array(this.n * 128); this.head = 0; this.lag = tracts.map(() => 1); this.ready = false; this.quality = 1;

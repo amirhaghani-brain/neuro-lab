@@ -33,7 +33,7 @@ def _field(p: click.Parameter) -> Dict[str, Any]:
     kind = p.type
     out: Dict[str, Any] = {"name": p.name, "many": bool(getattr(p, "multiple", False) or p.nargs == -1), "need": bool(p.required), "help": ""}
     if isinstance(p, click.Option):
-        out.update(flags=list(p.opts), off=list(p.secondary_opts), help=p.help or "", flag=bool(p.is_flag))
+        out.update(flags=list(p.opts), off=list(p.secondary_opts), help=p.help or "", flag=bool(p.is_flag), on=bool(p.is_flag and p.default is True))
     else:
         out.update(argument=True, label=(p.human_readable_name or p.name or "").lower())
     if isinstance(kind, click.Choice):

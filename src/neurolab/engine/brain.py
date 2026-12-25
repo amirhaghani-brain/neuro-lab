@@ -38,10 +38,10 @@ REFERENCE = (
 )
 
 PARAMS: Tuple[Param, ...] = (
-    Param("coupling", 25.0, 0.0, 100.0, "", "how strongly regions drive each other"),
-    Param("drive", 40.0, 0.0, 500.0, "1/s", "steady input to every region"),
-    Param("back", 170.0, 0.0, 300.0, "1/s", "extra input towards the back of the head"),
-    Param("noise", 70.0, 0.0, 400.0, "1/s", "random input, as its spread over one millisecond"),
+    Param("coupling", 20.0, 0.0, 100.0, "", "how strongly regions drive each other"),
+    Param("drive", 10.0, 0.0, 500.0, "1/s", "steady input to every region"),
+    Param("back", 100.0, 0.0, 300.0, "1/s", "extra input towards the back of the head"),
+    Param("noise", 50.0, 0.0, 400.0, "1/s", "random input, as its spread over one millisecond"),
     Param("excite", 3.25, 1.0, 8.0, "mV", "strength of excitation (A)"),
     Param("inhibit", 22.0, 5.0, 40.0, "mV", "strength of inhibition (B)"),
     Param("tempo", 1.0, 0.1, 2.0, "", "speed of the circuits: 1 is calm and awake"),

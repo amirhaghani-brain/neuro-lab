@@ -252,10 +252,9 @@ brain.run(3000)
       let turn = 0; const later = NL.later(() => { if (editor.lang === "neuro") compile(); }, 260);
       const compile = async () => {
         const mine = ++turn, src = editor.text; let r; try { r = await NL.ask("/api/neuro", { text: src }); } catch (e) { NL.trouble(e); return; } if (mine !== turn) return;
-        if (r.error) { editor.fail(r.error.line, r.error.message); return; } editor.fail(0); const p = r.program; for (const s of p.scripts) await loaded(s); if (mine !== turn) return; st.program = p; editor.numbers = p.numbers || []; begin(true);
+        if (r.error) { editor.fail(r.error.line, r.error.message); return; } editor.fail(0); const p = r.program; await NL.needs(p); if (mine !== turn) return; st.program = p; editor.numbers = p.numbers || []; begin(true);
       };
-      const loaded = src => st.scripts && st.scripts.has(src) ? null : new Promise((ok, no) => { (st.scripts = st.scripts || new Set()).add(src); const s = el("script", { src }); s.onload = ok; s.onerror = no; document.head.append(s); });
-      const complexity = p => { let n = 0; const kinds = new Set(Object.values(p.spec.groups).map(g => g.neuron)); for (const k of kinds) for (const r of p.equations[k] || []) n += { rate: 1.6, helper: .7, value: .35, fire: .5 }[r.kind] || 0; n /= Math.max(1, kinds.size); return clamp(.34 + n * .085, .3, 1); };
+            const complexity = NL.complexity;
       const begin = keep => {
         if (!st.program) return; const was = st.live; let live; try { live = new NL.Live(st.program); } catch (e) { editor.fail(0, e.message); return; } if (st.pace) live.pace = st.pace; else clock.pace(live.pace); if (was && keep && was.cells === live.cells) live.choose(was.chosen); st.live = live; st.track = null; stage.track = null; window.clearTimeout(0);
         const two = live.groupOf(live.chosen).M.states.length > 1; tabs([["volt", "Voltage"], ...(live.cells > 1 ? [["dots", "Spikes"]] : []), ...(two && live.cells <= 14 ? [["plane", "Phase plane"]] : [])], live.cells > 14 ? "dots" : "volt"); stage.program(live, { grow: complexity(st.program) }).catch(NL.trouble); maths.show(live); under.replaceChildren(maths.host); clock.host.classList.toggle("tracked", false); point(editor.line); go.hidden = true; if (!st.on) for (let i = 0; i < 8; i++) live.run(live.row, a => stage.scene && stage.scene.remember && stage.scene.remember(a));
