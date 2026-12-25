@@ -37,8 +37,8 @@
       return [...out].map((v, k) => [k * 1000 / (N * this.step), v / parts / who.length]).slice(1);
     }
     // How alike the waves of every two regions are, from -1 to 1.
-    alike() {
-      const n = this.items, F = Math.min(1500, this.frames - this.oldest - 1); if (F < 400) return null; const a = Math.floor(F / 5), z = new Float32Array(n * a); for (let i = 0; i < n; i++) { let m = 0, s = 0; for (let k = 0; k < a; k++) m += z[i * a + k] = this.value(this.frames - F + k * 5, i); m /= a; for (let k = 0; k < a; k++) { const v = z[i * a + k] -= m; s += v * v; } s = Math.sqrt(s) || 1; for (let k = 0; k < a; k++) z[i * a + k] /= s; }
+    alike(last = 1500) {
+      const n = this.items, F = Math.min(last, this.frames - this.oldest - 1); if (F < 400) return null; const a = Math.floor(F / 5), z = new Float32Array(n * a); for (let i = 0; i < n; i++) { let m = 0, s = 0; for (let k = 0; k < a; k++) m += z[i * a + k] = this.value(this.frames - F + k * 5, i); m /= a; for (let k = 0; k < a; k++) { const v = z[i * a + k] -= m; s += v * v; } s = Math.sqrt(s) || 1; for (let k = 0; k < a; k++) z[i * a + k] /= s; }
       const out = new Float32Array(n * n); for (let i = 0; i < n; i++) for (let j = i; j < n; j++) { let s = 0; for (let k = 0; k < a; k++) s += z[i * a + k] * z[j * a + k]; out[i * n + j] = out[j * n + i] = s; } return out;
     }
   };

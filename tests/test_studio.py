@@ -1,7 +1,9 @@
 """The window's server: who may ask, what it hands out, and what it never does."""
 
+import base64
 import http.client
 import json
+import re
 import threading
 import time
 from pathlib import Path
@@ -209,3 +211,26 @@ def test_a_run_that_is_set_aside_can_come_back(window):
     assert window.json("/api/restore-run", {"id": name})[0] == 200
     assert window.json("/api/runs")[1]["runs"][0]["id"] == run
     assert window.ask("/api/remove-run", {"id": "../scripts"})[0] in (403, 404)
+
+
+def test_the_page_loads_every_part_it_is_made_of():
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    asked = set(re.findall(r'(?:src|href)="/static/([^"]+\.(?:js|css))"', page))
+    here = {f.relative_to(STATIC).as_posix() for f in STATIC.rglob("*") if f.suffix in (".js", ".css")}
+    assert asked <= here, asked - here
+    lessons = {f for f in here if f.startswith("learn/projects/")}
+    assert len(lessons) >= 12 and lessons <= asked, lessons - asked
+
+
+def test_the_window_and_a_script_learn_from_the_same_pictures(window):
+    import neurolab as nl
+
+    x, y, new_x, new_y = nl.digits(8)
+    assert x.shape == (3823, 64) and new_x.shape == (1797, 64) and 0 <= x.min() < x.max() <= 1
+    given = window.json("/api/digits")[1]
+    ink = base64.b64decode(given["ink"])
+    assert given["known"] == len(x) and len(ink) == 64 * len(given["y"]) == 64 * 5620
+    assert [int(c) for c in given["y"][len(x):]] == new_y.tolist()
+    assert max(abs(a / 16 - b) for a, b in zip(ink[:640], x[:10].ravel())) <= 1 / 32 + 1e-9
+    with pytest.raises(ValueError, match="8, 16 or 32"):
+        nl.digits(9)

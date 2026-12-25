@@ -1,4 +1,4 @@
-// What the ten projects share: small helpers for drawing and for checking.
+// What the projects share: small helpers for drawing and for checking.
 "use strict";
 (NL => {
   const num = NL.num, clamp = NL.clamp;
