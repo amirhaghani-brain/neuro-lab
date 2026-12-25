@@ -440,6 +440,11 @@ class Cell:
                 guessed = new
                 if left < 0.01:
                     break
+                if not left < 1e4:
+                    left = np.inf
+                    break
+            if not left < 0.05:              # far from the guess, as under a strong electrode: solve all pieces at once
+                new = np.linalg.solve(np.diag(cap / dt + leak) + join, drive)
             v = new
             if not step % 400 and progress and step > 0:
                 progress(step / steps)

@@ -82,6 +82,11 @@ class Recording:
             parts.append("signals: " + ", ".join(t.name for t in self.traces[:6]) + (" and more" if len(self.traces) > 6 else ""))
         return f"<{self.name or 'recording'}: {'; '.join(parts)}>"
 
+    def __str__(self) -> str:
+        """What an analysis found, in words, so that ``print(result)`` says something."""
+        said = self.meta.get("summary") if self.meta.get("kind") == "analysis" else None
+        return "\n".join([said] if isinstance(said, str) else map(str, said)) if said else repr(self)
+
     # -- looking inside ----------------------------------------------------
 
     def trace(self, name: str) -> Optional[Trace]:

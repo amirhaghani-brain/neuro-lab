@@ -441,6 +441,7 @@ def cut(shape: Shape, longest: float = 25.0) -> Pieces:
     """
     n = len(shape)
     most = np.clip(longest * np.sqrt(shape.radius / 0.5), longest * 0.6, longest * 4)
+    most[shape.part == START] = longest * 0.32       # where spikes begin, the voltage differs from one end to the other
     step, kids = shape.lengths, np.bincount(shape.parent[1:], minlength=n)
     of = np.zeros(n, dtype=int)
     members: List[List[int]] = [[0]]

@@ -59,8 +59,7 @@ window.NL = Object.assign(window.NL || {}, { pages: {}, lessons: [], data: {} })
     if (v == null || (typeof v === "number" && !isFinite(v))) return "–";
     if (typeof v !== "number") return String(v);
     if (v === 0) return "0";
-    if (Number.isInteger(v) && Math.abs(v) < 1e6) return v.toLocaleString("en-GB");
-    if (Math.abs(v) >= 1000) return Math.round(v).toLocaleString("en-GB");
+    if (Number.isInteger(v) && Math.abs(v) < 1e6 || Math.abs(v) >= 1000) return Math.round(v).toLocaleString("en-GB").replace("-", "−");
     return String(+v.toPrecision(digits)).replace("-", "−");
   };
   NL.plain = (v, digits = 5) => String(+(+v).toPrecision(digits));   // for a command line: no thousands, no typographic minus
@@ -122,7 +121,7 @@ window.NL = Object.assign(window.NL || {}, { pages: {}, lessons: [], data: {} })
   NL.axes = (g, b, X, Y, { xlabel = "", ylabel = "", xticks, yticks, xtext = num, ytext = num, vertical = false, zero = false } = {}) => {
     const C = NL.C, px = v => b.x + (v - X[0]) / (X[1] - X[0]) * b.w, py = v => b.y + b.h - (v - Y[0]) / (Y[1] - Y[0]) * b.h;
     g.lineWidth = 1; g.textBaseline = "middle";
-    const ys = yticks || NL.nice(Y[0], Y[1], Math.max(2, b.h / 52)), xs = xticks || NL.nice(X[0], X[1], Math.max(2, b.w / 86));
+    const ys = yticks || NL.nice(Y[0], Y[1], NL.clamp(b.h / 52, 2, 7)), xs = xticks || NL.nice(X[0], X[1], Math.max(2, b.w / 86));
     g.strokeStyle = C.rule; g.beginPath();
     for (const v of ys) { const y = Math.round(py(v)) + .5; g.moveTo(b.x, y); g.lineTo(b.x + b.w, y); }
     if (vertical) for (const v of xs) { const x = Math.round(px(v)) + .5; g.moveTo(x, b.y); g.lineTo(x, b.y + b.h); }
@@ -134,7 +133,7 @@ window.NL = Object.assign(window.NL || {}, { pages: {}, lessons: [], data: {} })
     g.textAlign = "center";
     for (const v of xs) { const x = px(v), t = xtext(v); if (x + g.measureText(t).width / 2 < b.x + b.w - room) g.fillText(t, x, b.y + b.h + 14); }
     g.textAlign = "right"; if (xlabel) g.fillText(xlabel, b.x + b.w, b.y + b.h + 14);
-    g.textAlign = "left"; if (ylabel) g.fillText(ylabel, 2, Math.max(8, b.y - 11));
+    g.textAlign = "left"; if (ylabel) g.fillText(ylabel, 2, Math.max(8, b.y - 15));
     return [px, py];
   };
   NL.clip = (g, b, draw) => { g.save(); g.beginPath(); g.rect(b.x, b.y, b.w, b.h); g.clip(); draw(); g.restore(); };

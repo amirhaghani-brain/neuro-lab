@@ -4,8 +4,8 @@ from typing import Any
 
 __version__ = "0.4.0"
 
-_API = ("Brain", "Cell", "Network", "Recording", "Run", "Stimulus", "Trace", "Shape", "grow", "open_recording", "plot", "read_swc", "recording",
-        "save", "show", "simulate")
+_API = ("Brain", "Cell", "Network", "Recording", "Run", "Stimulus", "Trace", "Shape", "decode", "grow", "neuro", "open_recording", "plot",
+        "practice", "read_swc", "recording", "save", "show", "simulate", "sort")
 
 
 def __getattr__(name: str) -> Any:

@@ -19,6 +19,7 @@ tensors, Neo segments, NEURON vectors and plain arrays. The run then shows up in
 
 from __future__ import annotations
 
+import textwrap
 from pathlib import Path
 from typing import Any, Optional
 
@@ -79,6 +80,52 @@ def save(*things: Any, title: str = "", dt: Optional[float] = None, workspace: O
     return save_run(rec, where / "results", title=title or rec.name)
 
 
+def neuro(program: Any, duration: Optional[float] = None, seed: int = 1, **numbers: float) -> Recording:
+    """Run a program in Neuro, from its text or its file::
+
+        result = nl.neuro('''
+        neuron leaky
+          v' = (rest - v + I) / tau
+          rest = -65 mV, tau = 10 ms
+          fire when v > -50, then v = rest
+        cell A
+        push A with 20
+        ''', 300)
+
+    ``numbers`` change numbers of the program by their path, with a double underline for the dot: ``A__tau=20``.
+    """
+    from .engine import stage
+    from .engine.circuit import simulate_circuit
+    from .engine.neuro import compile_file, compile_text
+
+    is_file = isinstance(program, Path) or (isinstance(program, str) and "\n" not in program.strip() and program.strip().endswith(".neuro"))
+    made = compile_file(Path(program)) if is_file else compile_text(textwrap.dedent(str(program)).strip("\n") + "\n")
+    rec = simulate_circuit(made.spec, params={k.replace("__", "."): float(v) for k, v in numbers.items()}, duration=duration, seed=seed)
+    stage.send(rec)
+    return rec
+
+
+def practice(name: str = "tetrode") -> Recording:
+    """A recording made by NeuroLab, whose true answer is known: ``tetrode``, ``links`` or ``arm``."""
+    from .engine.practice import practice as make
+
+    return make(name if name.startswith("practice/") else f"practice/{name}")
+
+
+def sort(rec: Recording, level: float = 4.5, **more: Any) -> Recording:
+    """Find the spikes in a raw recording and say which neuron each one came from. ``level`` counts in units of the noise."""
+    from .engine.sorting import sort as work
+
+    return work(rec, level=level, **more)
+
+
+def decode(rec: Recording, target: Optional[Recording] = None, **more: Any) -> Recording:
+    """Follow a movement, or another signal, from the spikes of many neurons. It is always tested on a part it has not seen."""
+    from .engine.decode import movement
+
+    return movement(rec, target, **more)
+
+
 def show(*things: Any, title: str = "") -> Any:
     """See a result move: the neuron with its shape, the network in space or the brain.
 
@@ -100,4 +147,4 @@ def show(*things: Any, title: str = "") -> Any:
     return open_page(recs, list(stage.PANELS), title)
 
 
-__all__ = ["Brain", "Cell", "Network", "Shape", "grow", "plot", "read_swc", "show", "Recording", "Run", "Stimulus", "Trace", "open_recording", "recording", "save", "simulate"]
+__all__ = ["Brain", "Cell", "Network", "Shape", "decode", "grow", "neuro", "plot", "practice", "read_swc", "show", "sort", "Recording", "Run", "Stimulus", "Trace", "open_recording", "recording", "save", "simulate"]
