@@ -52,7 +52,7 @@
       case "neg": return m("mrow", m("mo", "−"), w(a.a, 2));
       case "call": {
         const [x, y] = a.args; if (a.f === "sqrt") return m("msqrt", w(x)); if (a.f === "abs") return m("mrow", m("mo", "|"), w(x), m("mo", "|")); if (a.f === "exp") return m("msup", m("mi", "e"), w(x));
-        if (a.f === "mean") { const e = m("mover", w(x), m("mo", "¯")); return e; } if (a.f === "sum") return m("mrow", y ? m("munder", m("mo", "∑"), w(y)) : m("mo", "∑"), w(x, 1));
+        if (a.f === "mean" && x.t !== "bin" && x.t !== "call") return m("mover", w(x), m("mo", "¯")); if (a.f === "sum") return m("mrow", y ? m("munder", m("mo", "∑"), w(y)) : m("mo", "∑"), w(x, 1));
         return m("mrow", word(a.f), m("mo", "("), a.args.map((q, i) => i ? [m("mo", ","), w(q)] : w(q)), m("mo", ")"));
       }
       default: {
