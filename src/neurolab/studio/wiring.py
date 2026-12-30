@@ -185,7 +185,8 @@ class Wiring:
         head = {"name": c.name, "about": c.about, "source": c.source, "licence": c.licence, "home": c.home, "notes": list(c.notes), "counted": c.counted, "neurons": len(c), "connections": int(c.chemical.size),
                 "gaps": int(c.electrical.size), "synapses": float(c.chemical.count.sum()), "how": best_way(c), "measured": c.place is not None, "labels": shown, "group": c.groups if c.groups != "name" else "",
                 "sets": [[k, int(v.size)] for k, v in c.sets.items()], "effects": {str(s): int((c.sign == s).sum()) for s in SIGNS}, "names": list(c.names(np.arange(len(c)))) if len(c) <= 3000 else None,
-                "columns": [k for k in c.labels if k != "name"], "worm": c.home == "https://openworm.org"}
+                "columns": [k for k in c.labels if k != "name"], "worm": c.home == "https://openworm.org",
+                "tries": [vars(t) for t in PUBLISHED[c.name].tries] if c.name in PUBLISHED else []}
         return packed(head, ("place", self.place(c).reshape(-1)), ("sign", (c.sign + 1).astype(np.uint8)), ("weight", (255 * weight / top).astype(np.uint8)), *codes, *threads)
 
     # -- questions -------------------------------------------------------------------------------------------
@@ -256,10 +257,11 @@ class Wiring:
         awake[cells] = True
         awake[rec.arrays["silent"]] = False
         drawn = []
+        most = WAYS if spikes else WAYS // 3                      # without spikes the branches show the activity, where they are known
         for kind, links in ((0.0, c.chemical), (1.0, c.electrical)):
             hit = np.flatnonzero(awake[links.pre] & awake[links.post])
             much = links.count[hit] * np.sqrt(np.abs(rate[links.pre[hit]]) + 1e-6)
-            best = hit[np.argsort(-much, kind="stable")[: WAYS if not kind else WAYS // 4]]
+            best = hit[np.argsort(-much, kind="stable")[: most if not kind else most // 4]]
             drawn.append(np.c_[links.pre[best], links.post[best], links.count[best], np.full(best.size, kind)])
         size = np.abs(rate)
         who = np.flatnonzero(size > (0 if spikes else 0.5))

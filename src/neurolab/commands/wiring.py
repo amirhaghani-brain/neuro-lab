@@ -172,6 +172,7 @@ def show(ctx, name, neurons, chance, changes, report, as_json, save):
     lab connectome show fly type=MN9
     """
     from ..engine.connectomes.findings import card, overview
+    from ..engine.connectomes.sources import PUBLISHED
 
     with explained():
         c = _open(ctx, name, changes)
@@ -179,6 +180,12 @@ def show(ctx, name, neurons, chance, changes, report, as_json, save):
         rec = card(c, who) if who else overview(c, chance)
     rec.meta["command"] = _said("show", name, *neurons, *(["--chance", chance] if chance else []), *_changed(changes))
     _present(ctx, screen(), rec, report=report, as_json=as_json, save=save)
+    if not (who or as_json) and name in PUBLISHED and PUBLISHED[name].tries:
+        console = screen()
+        console.print("Experiments to begin with", style="bold")
+        for t in PUBLISHED[name].tries:
+            console.print(f"  {t.title}", markup=False)
+            console.print("  " + _said("run", name, *(w for d, much in t.drive for w in ("-d", f"{d}={much:g}")), *(["--silence", t.silent] if t.silent else []), "--watch", t.watch), style="grey58", markup=False, soft_wrap=True)
 
 
 @connectome.command()
@@ -255,7 +262,7 @@ def run(ctx, name, drive, silent, watch, ms, until, trials, seed, how, changes, 
         c = _open(ctx, name, changes)
         if not drive:
             sets = ", ".join(list(c.sets)[:6])
-            raise ValueError(f"Say whom to drive, such as -d \"{next(iter(c.sets), c.names(0))}={100 if (how or best_way(c)) == 'spikes' else 2000}\"." + (f" Groups with a name: {sets}." if sets else ""))
+            raise ValueError(f"Say whom to drive, such as -d \"{next(iter(c.sets), c.names(0))}={100 if (how or best_way(c)) == 'spikes' else 10}\"." + (f" Groups with a name: {sets}." if sets else ""))
         ms = ms or (1000.0 if (how or best_way(c)) == "spikes" else 4000.0)
         with progress(f"Running {c.name}") as told:
             both = 2 if silent else 1
