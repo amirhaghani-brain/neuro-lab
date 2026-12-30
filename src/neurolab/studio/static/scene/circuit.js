@@ -13,6 +13,32 @@
   }
   const tagOf = (to, r) => r.kind === "kick" ? `${to}|kick` : [to, r.kind, r.decay, r.rise, r.reversal, r.magnesium].join("|");
 
+  // Who sends to whom: for every sender its listeners, and factors for the strength where they differ.
+  const joined = (row, n, m, same, lots) => {
+    const lists = Array.from({ length: n }, () => []);
+    if (row.pattern === "list") { const [pre, post, many] = row.pairs, factors = lists.map(() => []); for (let k = 0; k < pre.length; k++) { lists[pre[k] - 1].push(post[k] - 1); factors[pre[k] - 1].push(many[k]); } return { lists, factors }; }
+    const away = row.near ? (i, j) => { let d = Math.abs((i + .5) / n - (j + .5) / m); d = Math.min(d, 1 - d); return Math.exp(-.5 * (d / row.near) ** 2); } : null, factors = away && row.pattern === "all" ? lists.map(() => []) : null;
+    if (row.pattern === "one-to-one") for (let i = 0; i < Math.min(n, m); i++) lists[i].push(i);
+    else if (row.each) for (let j = 0; j < m; j++) { const taken = new Set(); while (taken.size < Math.min(row.each, n - same)) { const i = Math.floor(lots() * n); if (!(same && i === j)) taken.add(i); } taken.forEach(i => lists[i].push(j)); }
+    else if (row.pattern === "all") for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const f = away ? away(i, j) : 1; if (f > 1e-3 && !(same && i === j)) { lists[i].push(j); if (factors) factors[i].push(f); } }
+    else for (let i = 0; i < n; i++) {
+      // Jumping to the next synapse is much faster than asking every pair.
+      const p = row.chance, skip = p < 1 ? Math.log(1 - p) : -Infinity;
+      for (let j = p < 1 ? Math.floor(Math.log(1 - lots()) / skip) : 0; j < m; j += 1 + (p < 1 ? Math.floor(Math.log(1 - lots()) / skip) : 0)) if (!(same && i === j) && (!away || lots() < away(i, j))) lists[i].push(j);
+    }
+    return { lists, factors };
+  };
+  // Some neurons of a group, counted from 0. Null when all are meant.
+  const chosen = (row, key, group) => { const who = (row[key] || {})[group]; return who ? who.map(i => i - 1) : null; };
+  const pairsOf = (row, from, to, lots) => {
+    const same = from === to, A = chosen(row, "only_from", from.key), B = chosen(row, "only_to", to.key);
+    if (!A && !B) return joined(row, from.n, to.n, same, lots);
+    const a = A || Array.from({ length: from.n }, (_, i) => i), b = B || Array.from({ length: to.n }, (_, i) => i), alike = same && a.length === b.length && a.every((v, i) => v === b[i]);
+    const got = joined(row, a.length, b.length, alike, lots), lists = Array.from({ length: from.n }, () => []), factors = got.factors ? lists.map(() => []) : null;
+    got.lists.forEach((l, i) => l.forEach((j, k) => { if (same && !alike && a[i] === b[j]) return; lists[a[i]].push(b[j]); if (factors) factors[a[i]].push(got.factors[i][k]); }));
+    return { lists, factors };
+  };
+
   NL.Net = class {
     // SPEC is what the engine makes of a network file.
     constructor(spec, { seed = 1, h = 0 } = {}) {
@@ -22,7 +48,7 @@
     }
     build() {
       const { spec, h } = this, wiring = NL.lots(this.seed * 4 + 1), cells = NL.lots(this.seed * 4 + 2);
-      this.lots = NL.lots(this.seed * 4 + 3); this.k = 0; this.channels = new Map(); this.paths = []; this.learners = [];
+      this.lots = NL.lots(this.seed * 4 + 3); this.k = 0; this.channels = new Map(); this.paths = []; this.learners = []; this.gaps = [];
       // Drawing a million normal numbers a second is slow, so noise walks through a long list of them from a new place each step.
       if (!NL.normals) { const r = NL.lots(99); NL.normals = Float64Array.from({ length: 1 << 17 }, () => r.normal()); }
       let at = 0;
@@ -40,34 +66,43 @@
           first.get(tag).forEach((v, k) => S[k][i] = v);
           if (g.scatter) S[M.iv][i] += g.scatter * cells();
         }
-        const G = { key, n, M, S, P, I: new Float64Array(n), armed: new Uint8Array(n).fill(1), hold: new Float64Array(n), out: new Int32Array(n), noise: g.noise || 0, from: at, channels: [], leaving: [], entering: [], heard: 0, count: 0, resets: M.reset.length > 0 };
+        const G = { key, n, M, S, P, I: new Float64Array(n), armed: new Uint8Array(n).fill(1), hold: new Float64Array(n), out: new Int32Array(n), noise: g.noise || 0, from: at, channels: [], leaving: [], entering: [], heard: 0, count: 0, resets: M.reset.length > 0, deaf: !!g.deaf, names: g.names || null };
         at += n; return G;
       });
       this.senders = this.inputs.map(key => { const s = { key, n: spec.inputs[key].count, row: spec.inputs[key], from: at, leaving: [], count: 0, at: 0 }; at += s.n; if (s.row.times) { s.list = s.row.times.flatMap((t, i) => t.map(q => [q + s.row.start, i])).sort((a, b) => a[0] - b[0]); } return s; });
       this.size = at;
       const byName = Object.fromEntries([...this.groups, ...this.senders].map(g => [g.key, g])); this.byName = byName;
       const channel = (to, row) => { const t = tagOf(to, row); if (!this.channels.has(t)) { const c = new Channel(row, byName[to].n); this.channels.set(t, c); byName[to].channels.push(c); } return this.channels.get(t); };
-      for (const [name, row] of Object.entries(spec.synapses || {})) for (const from of row.from) for (const to of row.to) this.wire(name, row, byName[from], byName[to], channel(to, row), wiring);
-      this.drips = Object.entries(spec.background || {}).flatMap(([name, row]) => row.to.map(to => ({ name, row, channel: channel(to, row), n: byName[to].n })));
+      for (const [name, row] of Object.entries(spec.synapses || {})) for (const from of row.from) for (const to of row.to) if (row.kind === "gap") this.join(name, row, byName[from], byName[to], wiring); else this.wire(name, row, byName[from], byName[to], channel(to, row), wiring);
+      this.drips = Object.entries(spec.background || {}).flatMap(([name, row]) => row.to.map(to => ({ name, row, channel: channel(to, row), n: byName[to].n, only: chosen(row, "only", to) })));
       for (const c of this.channels.values()) c.prepare(h);
-      this.pushes = Object.entries(spec.stimuli || {}).flatMap(([name, row]) => row.to.map(to => ({ name, row, group: byName[to], a: Math.round(row.part[0] * byName[to].n), b: Math.max(Math.round(row.part[0] * byName[to].n) + 1, Math.round(row.part[1] * byName[to].n)) })));
+      this.pushes = Object.entries(spec.stimuli || {}).flatMap(([name, row]) => row.to.map(to => ({ name, row, group: byName[to], only: chosen(row, "only", to), a: Math.round(row.part[0] * byName[to].n), b: Math.max(Math.round(row.part[0] * byName[to].n) + 1, Math.round(row.part[1] * byName[to].n)) })));
+    }
+    // Gap junctions: current flows between two neurons all the time, from the higher voltage to the lower one.
+    join(name, row, from, to, lots) {
+      const { lists, factors } = pairsOf(row, from, to, lots), a = [], b = [], each = [], seen = new Set(), same = from === to, list = row.pattern === "list";
+      lists.forEach((l, i) => l.forEach((j, k) => {
+        if (same) { if (i === j || (!list && i > j)) return; const key = Math.min(i, j) * to.n + Math.max(i, j); if (seen.has(key)) return; seen.add(key); }
+        a.push(i); b.push(j); each.push(factors ? factors[i][k] : 1);
+      }));
+      const g = { name, row, from, to, a: Int32Array.from(a), b: Int32Array.from(b), each, weight: Float64Array.from(each, f => { const w = row.weight * f; return row.spread ? Math.max(0, w + row.spread * lots.normal()) : w; }), count: a.length };
+      for (const G of [from, to]) if (!G.ahead) { G.ahead = new Float64Array(G.n); G.was = Float64Array.from(G.S[G.M.iv]); }
+      this.gaps.push(g);
+    }
+    // The current through all junctions in the middle of the coming step, with the voltages carried on as they were moving.
+    flow() {
+      for (const G of this.groups) if (G.ahead) { const V = G.S[G.M.iv]; for (let i = 0; i < G.n; i++) { G.ahead[i] = V[i] + .5 * (V[i] - G.was[i]); G.was[i] = V[i]; } }
+      for (const { from, to, a, b, weight } of this.gaps) { const A = from.ahead, B = to.ahead, x = from.I, y = to.I; for (let k = 0; k < a.length; k++) { const f = weight[k] * (B[b[k]] - A[a[k]]); x[a[k]] += f; y[b[k]] -= f; } }
     }
     wire(name, row, from, to, channel, lots) {
       const n = from.n, m = to.n, same = from === to, steps = Math.max(1, Math.round(row.delay / this.h)), q = { name, row, from, to, channel, steps, scale: 1, count: 0 };
-      if (row.pattern === "all" && !row.near && !row.spread && !row.delay_spread && !row.learn) { q.uniform = true; q.same = same; q.count = n * m - (same ? n : 0); }
+      if (row.pattern === "all" && !row.near && !row.spread && !row.delay_spread && !row.learn && !(row.only_from || {})[from.key] && !(row.only_to || {})[to.key]) { q.uniform = true; q.same = same; q.count = n * m - (same ? n : 0); }
       else {
-        const lists = Array.from({ length: n }, () => []), away = row.near ? (i, j) => { let d = Math.abs((i + .5) / n - (j + .5) / m); d = Math.min(d, 1 - d); return Math.exp(-.5 * (d / row.near) ** 2); } : null, factors = away && row.pattern === "all" ? lists.map(() => []) : null;
-        if (row.pattern === "one-to-one") for (let i = 0; i < Math.min(n, m); i++) lists[i].push(i);
-        else if (row.each) for (let j = 0; j < m; j++) { const taken = new Set(); while (taken.size < Math.min(row.each, n - same)) { const i = Math.floor(lots() * n); if (!(same && i === j)) taken.add(i); } taken.forEach(i => lists[i].push(j)); }
-        else if (row.pattern === "all") for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const f = away ? away(i, j) : 1; if (f > 1e-3 && !(same && i === j)) { lists[i].push(j); if (factors) factors[i].push(f); } }
-        else for (let i = 0; i < n; i++) {
-          // Jumping to the next synapse is much faster than asking every pair.
-          const p = row.chance, skip = p < 1 ? Math.log(1 - p) : -Infinity;
-          for (let j = p < 1 ? Math.floor(Math.log(1 - lots()) / skip) : 0; j < m; j += 1 + (p < 1 ? Math.floor(Math.log(1 - lots()) / skip) : 0)) if (!(same && i === j) && (!away || lots() < away(i, j))) lists[i].push(j);
-        }
+        const { lists, factors } = pairsOf(row, from, to, lots);
         q.first = new Int32Array(n + 1); lists.forEach((l, i) => q.first[i + 1] = q.first[i] + l.length); q.count = q.first[n];
         q.to_ = new Int32Array(q.count); q.weight = new Float64Array(q.count).fill(row.weight);
-        lists.forEach((l, i) => l.forEach((j, k) => { const s = q.first[i] + k; q.to_[s] = j; if (factors) q.weight[s] *= factors[i][k]; if (row.spread) { const w = q.weight[s] + row.spread * lots.normal(); q.weight[s] = row.weight >= 0 ? Math.max(0, w) : Math.min(0, w); } }));
+        if (row.pattern === "list") q.each = new Float64Array(q.count);
+        lists.forEach((l, i) => l.forEach((j, k) => { const s = q.first[i] + k; q.to_[s] = j; if (factors) q.weight[s] *= factors[i][k]; if (q.each) q.each[s] = factors[i][k]; if (row.spread) { const w = q.weight[s] + row.spread * lots.normal(); q.weight[s] = row.weight >= 0 ? Math.max(0, w) : Math.min(0, w); } }));
         if (row.delay_spread) q.late = Int32Array.from({ length: q.count }, () => Math.max(1, Math.round((row.delay + row.delay_spread * lots.normal()) / this.h)));
       }
       if (row.learn) {
@@ -124,9 +159,10 @@
     // One step for everything. SPIKE(time, number of the neuron) is called for each spike.
     step(spike) {
       const { h, k, lots } = this, t = k * h;
-      for (const { row, channel: c, n } of this.drips) {
+      for (const { row, channel: c, n, only } of this.drips) {
         if (t < row.start || (row.stop != null && t >= row.stop) || !row.rate) continue;
         const mean = row.rate * h / 1000 * along(row, t), slot = k % c.depth, ring = c.ring[slot]; c.used[slot] = 1;
+        if (only) { for (const j of only) ring[j] += row.weight * lots.poisson(mean); continue; }
         // For rare events, jump from one neuron that gets one to the next.
         if (mean < .05) { const skip = -1 / mean; for (let j = Math.floor(Math.log(1 - lots()) * skip); j < n; j += 1 + Math.floor(Math.log(1 - lots()) * skip)) ring[j] += row.weight; }
         else for (let j = 0; j < n; j++) ring[j] += row.weight * lots.poisson(mean);
@@ -143,6 +179,8 @@
             const { slow, fast } = c; for (let i = 0; i < n; i++) slow[i] += ring[i]; if (fast) for (let i = 0; i < n; i++) fast[i] += ring[i];
             ring.fill(0); c.quiet = false;
           }
+          // What arrives while such a neuron rests is lost, and so is what was still fading.
+          if (G.deaf && c.row.kind !== "kick") { const { slow, fast } = c, { hold } = G; for (let i = 0; i < n; i++) if (hold[i] > 0) { slow[i] = 0; if (fast) fast[i] = 0; } }
           if (c.row.kind === "kick" || c.quiet) continue;
           const { slow, fast, fade, mean, fade2, mean2, peak } = c, { kind, reversal, magnesium } = c.row; let sum = 0;
           for (let i = 0; i < n; i++) {
@@ -155,7 +193,8 @@
         G.heard = heard;
         if (G.noise) { const list = NL.normals, a = Math.floor(lots() * list.length), w = G.noise / Math.sqrt(h); for (let i = 0; i < n; i++) I[i] += w * list[(a + i * 7) & 131071]; }
       }
-      for (const { row, group, a, b } of this.pushes) { const now = envelope(row, t) * row.current; if (now) for (let i = a; i < b; i++) group.I[i] += now; }
+      if (this.gaps.length) this.flow();
+      for (const { row, group, a, b, only } of this.pushes) { const now = envelope(row, t) * row.current; if (now && only) for (const i of only) group.I[i] += now; else if (now) for (let i = a; i < b; i++) group.I[i] += now; }
       for (const G of this.groups) if (G.extra) for (let i = 0; i < G.n; i++) G.I[i] += G.extra;
       for (const G of this.groups) {
         const { n, M, S, P, I, armed, hold, out } = G, count = M.kernel(n, S, P, I, h, armed, hold, out);
@@ -163,7 +202,7 @@
           const i = out[c]; let when = 1;
           if (G.resets) {
             const p = P.map(a => a[i]), mem = { hold: 0, armed: true, fired: 0 }; p[M.iI] = I[i];
-            const y = NL.advance(M, S.map(a => a[i]), p, h, mem); y.forEach((v, q) => S[q][i] = isFinite(v) ? v : M.start[q]); hold[i] = mem.hold; when = mem.fired;
+            const y = NL.advance(M, S.map(a => a[i]), p, h, mem); y.forEach((v, q) => S[q][i] = isFinite(v) ? v : M.start[q]); hold[i] = mem.hold; when = mem.fired; if (G.was) G.was[i] = S[M.iv][i];
           }
           G.count++; if (spike) spike(t + when * h, G.from + i, G);
           for (const q of G.entering) this.strengthen(q, i);
@@ -196,7 +235,7 @@
         const row = (this.spec[part] || {})[head]; if (!row) continue;
         let at = row; for (const r of rest.slice(0, -1)) at = at[r];
         const last = rest[rest.length - 1], was = at[last]; at[last] = value;
-        if (part === "synapses" && last === "weight") { for (const q of this.paths) if (q.name === head && !q.uniform) { if (was) for (let i = 0; i < q.weight.length; i++) q.weight[i] *= value / was; else q.weight.fill(value); } return true; }
+        if (part === "synapses" && last === "weight") { for (const g of this.gaps) if (g.name === head) for (let i = 0; i < g.count; i++) g.weight[i] = value * g.each[i]; for (const q of this.paths) if (q.name === head && !q.uniform) { if (q.each) for (let i = 0; i < q.weight.length; i++) q.weight[i] = value * q.each[i]; else if (was) for (let i = 0; i < q.weight.length; i++) q.weight[i] *= value / was; else q.weight.fill(value); } return true; }
         if (part === "synapses" && last === "delay") { for (const q of this.paths) if (q.name === head) { if (q.late || Math.round(value / this.h) + 1 > q.channel.depth) return false; q.steps = Math.max(1, Math.round(value / this.h)); } return true; }
         if (part === "synapses" && last === "decay") { const own = this.paths.filter(q => q.name === head), pipes = new Set(own.map(q => q.channel)); if (!own.length || this.paths.some(q => q.name !== head && pipes.has(q.channel))) return false; for (const c of pipes) { c.row = { ...c.row, decay: value }; c.speed(this.h); } return true; }
         return !(last === "count" || last === "chance" || last === "each");

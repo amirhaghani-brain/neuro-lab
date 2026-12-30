@@ -16,7 +16,7 @@
     }
     get time() { return this.net.time; }
     groupOf(i) { return this.net.groups.find(g => i >= g.from && i < g.from + g.n) || null; }
-    name(i) { const g = this.groupOf(i); if (g) return g.n > 1 ? `${g.key} ${i - g.from + 1}` : g.key; const s = this.net.senders.find(q => i >= q.from && i < q.from + q.n); return s ? `${s.key}${s.n > 1 ? " " + (i - s.from + 1) : ""}` : ""; }
+    name(i) { const g = this.groupOf(i); if (g) return g.names ? g.names[i - g.from] : g.n > 1 ? `${g.key} ${i - g.from + 1}` : g.key; const s = this.net.senders.find(q => i >= q.from && i < q.from + q.n); return s ? `${s.key}${s.n > 1 ? " " + (i - s.from + 1) : ""}` : ""; }
     hue(i) { const k = this.net.groups.findIndex(g => i >= g.from && i < g.from + g.n); return k < 0 ? 3 : k % 4; }
     // The curves that are kept: the first neurons of each group, and the chosen one.
     choose(i) { this.chosen = i; const list = []; if (this.cells <= 5) for (let k = 0; k < this.cells; k++) list.push(k); else { for (const g of this.net.groups) if (list.length < 4) list.push(g.from); if (!list.includes(i)) list[Math.max(0, this.net.groups.indexOf(this.groupOf(i)))] = i; } this.watch = list.slice(0, 5).map(k => { const old = this.watch.find(w => w.cell === k); return old || { cell: k, t: [], x: this.groupOf(k).M.states.map(() => []) }; }); }
