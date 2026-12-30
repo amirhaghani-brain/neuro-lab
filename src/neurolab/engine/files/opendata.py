@@ -169,40 +169,47 @@ def fetch(name: str, *, again: bool = False, progress: Optional[Callable[[float]
           opener: Callable[[str], Any] = _open) -> DataSet:
     """Download a data set, unless it is here already. Files that arrive damaged are thrown away."""
     data = find(name)
-    data.folder.mkdir(parents=True, exist_ok=True)
     done = 0
     for file in data.files:
         goal = data.folder / file.name
-        if goal.is_file() and not again:
-            done += file.size
-            continue
-        part = goal.with_name(goal.name + ".part")
-        digest, size = hashlib.sha256(), 0
-        try:
-            with opener(file.url) as answer, part.open("wb") as out:
-                while chunk := answer.read(65536):
-                    size += len(chunk)
-                    if size > LARGEST:
-                        raise ValueError(f"{file.name} is far larger than it should be, so the download was stopped")
-                    digest.update(chunk)
-                    out.write(chunk)
-                    if progress:
-                        progress(min(0.999, (done + size) / data.size))
-            if file.sha256 and digest.hexdigest() != file.sha256:
-                raise ValueError(f"{file.name} is not the file that NeuroLab expects from {_host(file.url)}, so it was not kept. Try again later")
-            if name == "human-cells":
-                _cells_from(json.loads(part.read_text(encoding="utf-8")))
-            part.replace(goal)
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
-            raise ValueError(f"{data.title}: {_host(file.url)} could not be reached ({getattr(error, 'reason', error)}). "
-                             f"Check the internet connection and try again") from None
-        finally:
-            part.unlink(missing_ok=True)
+        if again or not goal.is_file():
+            download(file, goal, title=data.title, progress=progress and (lambda size, done=done: progress(min(0.999, (done + size) / data.size))),
+                     opener=opener, check=(lambda path: _cells_from(json.loads(path.read_text(encoding="utf-8")))) if name == "human-cells" else None)
         done += file.size
     (data.folder / "SOURCE.txt").write_text(f"{data.title}\n\n{data.about}\n\nHome: {data.home}\nLicence: {data.licence}\nCite: {data.cite}\n",
                                             encoding="utf-8")
     hcp.cache_clear()
     return data
+
+
+def download(file: File, goal: Path, *, title: str = "", progress: Optional[Callable[[int], None]] = None, opener: Callable[[str], Any] = _open,
+             check: Optional[Callable[[Path], Any]] = None) -> Path:
+    """One file, checked against what it should be before it takes its place."""
+    goal.parent.mkdir(parents=True, exist_ok=True)
+    part = goal.with_name(goal.name + ".part")
+    digest, size = hashlib.sha256(), 0
+    most = file.size + 1_000_000 if file.sha256 else LARGEST
+    try:
+        with opener(file.url) as answer, part.open("wb") as out:
+            while chunk := answer.read(1 << 18):
+                size += len(chunk)
+                if size > most:
+                    raise ValueError(f"{file.name} is far larger than it should be, so the download was stopped")
+                digest.update(chunk)
+                out.write(chunk)
+                if progress:
+                    progress(size)
+        if file.sha256 and digest.hexdigest() != file.sha256:
+            raise ValueError(f"{file.name} is not the file that NeuroLab expects from {_host(file.url)}, so it was not kept. Try again later")
+        if check:
+            check(part)
+        part.replace(goal)
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+        raise ValueError(f"{title or file.name}: {_host(file.url)} could not be reached ({getattr(error, 'reason', error)}). "
+                         f"Check the internet connection and try again") from None
+    finally:
+        part.unlink(missing_ok=True)
+    return goal
 
 
 def _host(url: str) -> str:
