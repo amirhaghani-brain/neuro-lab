@@ -10,7 +10,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, 
 
 from . import blocks as B
 from . import cells as N
-from .own import NotYet, own_blocks, own_flows
+from .own import NotYet, asking, own_blocks, own_flows
 from .values import NAMES, FlowError, stamp
 
 MOST_BLOCKS = 300
@@ -247,7 +247,8 @@ class Runner:
             except (FlowError, LookupError, TypeError, ValueError) as error:
                 row["about"] = f"It cannot be read: {error}"
             out.append(row)
-        return out
+        waits = asking(self.workspace)
+        return [{**row, "python": waits[row["key"]]} if row["key"] in waits else row for row in out]
 
     def _steps(self, flow: Mapping[str, Any]) -> Tuple[Dict[str, Step], List[Dict[str, Any]], List[Group]]:
         blocks, wires = check(flow)

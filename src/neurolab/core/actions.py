@@ -20,6 +20,7 @@ from ..engine.recording import Recording, Trace
 from ..engine.runs import rerun
 from ..engine.neurons.simulate import Stimulus, simulate
 from ..engine.analysis.trust import Check, check_data, check_fit, check_run
+from . import packs
 
 GROUPS = ("network", "brain")
 DEFAULT_TIME = {"lif": 300.0, "hh": 100.0, "network": 500.0, "brain": 5000.0}  # ms; 500 for the others
@@ -90,7 +91,7 @@ def catalogue(workspace: Optional[Path] = None) -> List[Kind]:
     if workspace:
         for path in [*own_files(workspace), *own_files(workspace, "network")]:
             try:
-                out.append(_kind_of_file(path, path.relative_to(Path(workspace) / "models").with_suffix("").as_posix()))
+                out.append(_kind_of_file(path, packs.name_of(path, workspace, "models")))
             except (ValueError, KeyError, OSError):
                 continue  # lab sim says what is wrong with it
     return out
@@ -179,6 +180,8 @@ def locate(name: str, workspace: Optional[Path] = None) -> Optional[Path]:
     tries = [path]
     if workspace:
         tries += [Path(workspace) / path, *[Path(workspace) / "models" / n for n in ((path,) if path.suffix else (f"{path}.toml", f"{path}.neuro"))]]
+        packed = packs.find(str(name), workspace, "models")
+        tries += [packed] if packed else []
     return next((p for p in tries if p.suffix in (".toml", ".neuro") and p.is_file()), None)
 
 

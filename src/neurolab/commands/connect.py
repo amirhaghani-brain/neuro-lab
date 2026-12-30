@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Tuple
 
 import click
 
+from ..core.packs import find, homes
 from .brainlab import _present
 from .expert import JSON, REPORT, SAVE
 from .science import TIME, explained, progress, screen, short
@@ -39,7 +40,7 @@ def _listed(console: Any, workspace: Path) -> None:
 
     console.print(heading("Examples", "lab flow digits"))
     console.print(table(["", ""], [[x["id"], x["title"]] for x in examples()]))
-    own = sorted((workspace / "flows").glob("*.flow"))
+    own = [p for home in homes(workspace, "flows") for p in sorted(home.glob("*.flow"))]
     if own:
         console.print()
         console.print(heading("Yours", "in flows/"))
@@ -58,6 +59,9 @@ def _find(name: str, workspace: Path) -> Any:
     known = {x["id"]: x for x in examples()}
     if name in known:
         return known[name]
+    packed = find(name, workspace, "flows")
+    if packed:
+        return packed
     raise click.ClickException(f"There is no canvas called '{name}'.{closest(name, list(known))} Run `lab flow` to list them.")
 
 
@@ -98,6 +102,7 @@ def flow_cmd(ctx, name, changes, time, shown, scripts, report, as_json, save):
     The numbers are the same as in the window, because the same engine works.
     """
     from ..flow import Flow
+    from ..flow.own import asking, python_in
     from ..views.present import number, table
 
     console = screen()
@@ -111,7 +116,8 @@ def flow_cmd(ctx, name, changes, time, shown, scripts, report, as_json, save):
         if time:
             flow.data["time"] = float(time)
         _changed(flow, changes)
-        python = [flow._said(b) for b in flow.blocks() if b["kind"] == "script"]
+        waits = asking(workspace)
+        python = [flow._said(b) for b in flow.blocks() if python_in({"blocks": [b]}, waits)]
         if python and not scripts and not isinstance(found, dict):
             raise ValueError(f"This canvas holds Python ({', '.join(python)}). Read it first, then run it with --scripts.")
         count = max(1, len([b for b in flow.blocks() if b["kind"] != "note"]))

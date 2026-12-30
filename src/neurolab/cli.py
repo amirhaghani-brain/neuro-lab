@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import re
 from pathlib import Path
 from typing import List, Optional
 
@@ -12,7 +13,8 @@ from rich.table import Table
 from rich.text import Text
 
 from . import __version__
-from .commands import accuracy, analyses, brainlab, connect, engineering, expert, science, wiring
+from .commands import accuracy, analyses, brainlab, connect, engineering, expert, packs as sharing, science, wiring
+from .core import packs
 from .core.calm import one_thread
 from .core.doctor import DiagnosticCheck, run_diagnostics
 from .core.launcher import run_script_interactive
@@ -34,12 +36,14 @@ SECTIONS = (
     ("Understand a model", ("phase", "bifurcation", "map", "sensitivity", "accuracy")),
     ("Your data", ("open", "analyze", "fit", "check", "example", "data")),
     ("Neuroengineering", ("stim", "sort", "decode")),
+    ("Your own", ("tool", "pack")),
     ("Saved runs", ("results", "show", "repeat", "compare")),
     ("Other tools and languages", ("import", "export")),
     ("Workspace", ("new", "run", "list", "find", "editor", "projects", "doctor")),
     ("Other ways in", ("studio", "desktop", "tui", "shell", "mcp", "docs")),
 )
 OWN = ("cell", "network", "brain")
+WRITTEN = ("tool", "block", "reader")
 REASONS = {
     "parent": "a folder above this one", "remembered": "the project you chose last", "home": "the default",
 }
@@ -77,6 +81,7 @@ def main(ctx: click.Context, workspace: Optional[Path]) -> None:
     path = workspace.resolve() if workspace else found.path
     ctx.ensure_object(dict)
     ctx.obj["workspace"] = path
+    packs.use(path)
     if ctx.invoked_subcommand is None:
         # The dashboard on a real terminal, the scriptable prompt when piped.
         if is_interactive_terminal():
@@ -88,7 +93,7 @@ def main(ctx: click.Context, workspace: Optional[Path]) -> None:
         click.echo(click.style(f"Workspace: {path} ({REASONS[found.reason]})", dim=True), err=True)
 
 
-for command in (*science.COMMANDS, *accuracy.COMMANDS, *brainlab.COMMANDS, *expert.COMMANDS, *analyses.COMMANDS, *engineering.COMMANDS, *connect.COMMANDS, *wiring.COMMANDS):
+for command in (*science.COMMANDS, *accuracy.COMMANDS, *brainlab.COMMANDS, *expert.COMMANDS, *analyses.COMMANDS, *engineering.COMMANDS, *connect.COMMANDS, *wiring.COMMANDS, *sharing.COMMANDS):
     main.add_command(command)
 
 
@@ -314,7 +319,7 @@ def run(ctx: click.Context, file_path: str, args: tuple) -> None:
 
 
 @main.command()
-@click.argument("kind", type=click.Choice([*OWN, *TOOLS], case_sensitive=False))
+@click.argument("kind", type=click.Choice([*OWN, *WRITTEN, *TOOLS], case_sensitive=False))
 @click.argument("filename", required=False)
 @click.option("--from", "source", default="", help="Start from a copy of this model, such as adex or decision.")
 @click.pass_context
@@ -326,6 +331,9 @@ def new(ctx: click.Context, kind: str, filename: Optional[str], source: str) -> 
     lab new cell my-cell --from adex        the same, starting from a known one
     lab new network my-net --from gamma     neurons, synapses and inputs, as a text file
     lab new brain my-brain                  a recipe for the brain workshop
+    lab new tool irregular                  a tool of your own, in Python
+    lab new block louder                    a block for the canvas, in Python
+    lab new reader our-amplifier            opens a kind of file that NeuroLab does not know
     lab new brian2 my_model                 a script for a framework, or a notebook
     """
     workspace: Path = ctx.obj["workspace"]
@@ -339,6 +347,15 @@ def new(ctx: click.Context, kind: str, filename: Optional[str], source: str) -> 
         click.echo(f"Created {science.short(made)}")
         click.echo(f"It is a text file: change it in any editor.  Run it with: lab {'brain build' if kind.lower() == 'brain' else 'sim'} {made.relative_to(workspace / 'models').with_suffix('').as_posix()}")
         return
+    if kind.lower() in WRITTEN:
+        try:
+            made = written(kind.lower(), filename or f"my-{kind.lower()}", workspace)
+        except (ValueError, OSError) as error:
+            raise click.ClickException(str(error)) from None
+        click.echo(f"Created {science.short(made)}")
+        click.echo({"tool": f"It works as it stands: lab tool {made.stem}", "block": "It is on the canvas now, under Yours: lab studio --at canvas",
+                    "reader": "Say in it which files it opens. Then lab open, and every other tool, can use them."}[kind.lower()])
+        return
     if source:
         raise click.ClickException("--from works with cell, network and brain.")
     tool = TOOLS[kind.lower()]
@@ -349,6 +366,21 @@ def new(ctx: click.Context, kind: str, filename: Optional[str], source: str) -> 
     shown = created.relative_to(workspace) if created.is_relative_to(workspace) else created
     click.echo(f"Created {created}")
     click.echo(f"Run it with: lab run {shown}")
+
+
+def written(kind: str, name: str, workspace: Path) -> Path:
+    """A first tool, block or reader. An existing file is never replaced."""
+    stem = Path(name).stem if Path(name).suffix == ".py" else name
+    if not re.fullmatch(r"[A-Za-z][\w-]{0,59}", stem):
+        raise ValueError(f"'{name}' cannot be its name. Use letters, digits and dashes, such as my-{kind}")
+    path = workspace / f"{kind}s" / f"{stem}.py"
+    if path.exists():
+        raise ValueError(f"{path.name} is there already. Choose another name")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = (Path(__file__).resolve().parent / "templates" / f"{kind}.py").read_text(encoding="utf-8")
+    path.write_text(text, encoding="utf-8")
+    packs.trust(path)
+    return path
 
 
 if __name__ == "__main__":

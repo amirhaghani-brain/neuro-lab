@@ -33,6 +33,13 @@ class Window:
         line.close()
         return answer.status, data, answer
 
+    def raw(self, path, body):
+        """Send a file."""
+        line = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        line.request("POST", path, body, {"Host": self.host, "Cookie": self.cookie, "X-NeuroLab": "1"})
+        answer = line.getresponse()
+        return answer.status, json.loads(answer.read())
+
     def json(self, path, body=None):
         status, data, _ = self.ask(path, body)
         return status, json.loads(data)
@@ -83,7 +90,7 @@ def window(workspace):
 
 def test_only_this_computer_and_only_with_the_key(window):
     assert window.server.server_address[0] == "127.0.0.1"
-    for path in ("/", "/api/state", "/api/files", "/docs", "/static/studio.css", "/brain/head.json"):
+    for path in ("/", "/api/state", "/api/files", "/api/packs", "/api/tools", "/docs", "/static/studio.css", "/brain/head.json"):
         assert window.ask(path, Cookie=None)[0] == 401, path
         assert window.ask(path, Cookie=f"neurolab_{window.port}=guess")[0] == 401, path
         assert window.ask(path)[0] == 200, path
@@ -96,7 +103,9 @@ def test_other_websites_in_the_same_browser_are_turned_away(window):
     assert window.ask("/api/state", Sec_Fetch_Site="same-site")[0] == 403, "another program on this computer with its own page"
     assert window.ask("/api/state", Origin=f"http://{window.host}", Sec_Fetch_Site="same-origin")[0] == 200
     assert window.ask("/api/desk", {"a": 1}, X_NeuroLab=None)[0] == 403, "a form on another page cannot send this header"
-    assert window.studio.desk() == {}
+    assert window.ask("/api/packs", {"do": "new", "kind": "tool", "name": "x"}, X_NeuroLab=None)[0] == 403
+    assert window.ask("/api/packs", {"do": "new", "kind": "tool", "name": "x"}, Origin="https://evil.example")[0] == 403
+    assert window.studio.desk() == {} and not (window.studio.workspace / "tools").exists()
 
 
 def test_the_link_that_opens_the_window_works_once(window):
@@ -234,3 +243,41 @@ def test_the_window_and_a_script_learn_from_the_same_pictures(window):
     assert max(abs(a / 16 - b) for a, b in zip(ink[:640], x[:10].ravel())) <= 1 / 32 + 1e-9
     with pytest.raises(ValueError, match="8, 16 or 32"):
         nl.digits(9)
+
+
+# -- tools of your own and packs -----------------------------------------------------------------------------
+
+
+def test_run_uses_a_tool_that_is_being_written(window):
+    job = window.job("/api/script", {"text": "def tool(n=2):\n    '''Twice?'''\n    return f'{n * 2}', {'Twice': n * 2}\n", "name": "twice.py"})
+    assert job["state"] == "done" and len(job["saved"]) == 1
+    assert window.json("/api/runs")[1]["runs"][0]["command"] == "lab tool twice"
+
+
+def test_the_window_makes_tools_and_packs_and_looks_before_it_adds(window, tmp_path_factory):
+    status, made = window.json("/api/packs", {"do": "new", "kind": "tool", "name": "irregular"})
+    assert status == 200 and made["path"] == "tools/irregular.py"
+    own = [t for t in window.json("/api/tools")[1]["tools"] if t["group"] == "Yours"]
+    assert [t["id"] for t in own] == ["own/irregular"] and own[0]["commands"] == ["lab tool irregular practice/arm"] and [f["name"] for f in own[0]["form"]["fields"] if f["name"] == "fewest"]
+    assert window.json("/api/packs", {"do": "new", "kind": "tool", "name": "../x"})[0] == 400
+    status, pack = window.json("/api/packs", {"do": "make", "name": "My Lab", "files": ["tools/irregular.py"], "licence": "MIT"})
+    assert status == 200 and pack["path"] == "my-lab.neuropack" and pack["programs"] == ["tools/irregular.py"]
+    status, body, answer = window.ask("/api/packs/file?name=my-lab.neuropack")
+    assert status == 200 and body[:2] == b"PK" and "attachment" in answer.getheader("Content-Disposition")
+    for name in ("../my-lab.neuropack", "tools/irregular.py", "/etc/passwd", "no.neuropack"):
+        assert window.ask("/api/packs/file?name=" + name)[0] == 400
+
+    other = Window(tmp_path_factory.mktemp("other"))
+    try:
+        status, seen = other.raw("/api/packs/look", body)
+        assert status == 200 and seen["programs"] == ["tools/irregular.py"] and seen["there"] == "" and not (other.studio.workspace / "packs").exists()
+        assert "def tool" in other.json(f"/api/packs/text?token={seen['token']}&file=tools/irregular.py")[1]["text"]
+        assert other.json(f"/api/packs/text?token={seen['token']}&file=../../x")[0] == other.json("/api/packs/text?token=../../x&file=pack.toml")[0] == 400
+        assert other.json("/api/packs", {"do": "add", "token": seen["token"], "programs": "yes"})[1]["left_out"] == ["tools/irregular.py"]
+        assert other.json("/api/packs", {"do": "add", "token": seen["token"], "programs": True})[0] == 400                  # it is there already
+        assert other.json("/api/packs", {"do": "add", "token": seen["token"], "programs": True, "replace": True})[1]["left_out"] == []
+        assert [p["name"] for p in other.json("/api/packs")[1]["packs"]] == ["my-lab"]
+        assert other.json("/api/packs", {"do": "remove", "name": "../results"})[0] == 400 and other.json("/api/packs", {"do": "remove", "name": "my-lab"})[0] == 200
+        assert other.raw("/api/packs/look", b"not a zip")[0] == 400 and not [f for f in (other.studio.jobs.scratch / "packs").iterdir() if f.stem != seen["token"]]
+    finally:
+        other.close()

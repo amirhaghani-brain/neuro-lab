@@ -192,8 +192,17 @@ def axon_pieces() -> List[Any]:
     return [pn.xy("Finer pieces, better answer", [pn.line("NeuroLab", pieces, speeds, style="both")], "Pieces for 6 cm of axon", "Speed of the spike (m/s)", log_x=True, marks=[{"y": 18.8, "label": "Hodgkin and Huxley 1952: 18.8"}], y_range=[14, 19.4])]
 
 
+def extend_tool() -> List[Any]:
+    """What the first tool of your own draws, by running the file that ``lab new tool`` writes."""
+    from neurolab.engine.files.practice import practice
+    from neurolab.engine.owntools import read_tool, run_tool
+
+    rec = run_tool(read_tool(HERE / "src" / "neurolab" / "templates" / "tool.py"), {"recording": practice("practice/arm"), "fewest": 20})
+    return [rec.meta["panels"][0]]
+
+
 #: Charts that take more than one run. The wiring diagrams have to be there: lab connectome get fly worm-1986
-COMPUTED: Dict[str, Callable[[], List[Any]]] = {"fly-taste": fly_taste, "worm-swing": worm_swing, "axon-pieces": axon_pieces}
+COMPUTED: Dict[str, Callable[[], List[Any]]] = {"fly-taste": fly_taste, "worm-swing": worm_swing, "axon-pieces": axon_pieces, "extend-tool": extend_tool}
 
 
 def main() -> None:

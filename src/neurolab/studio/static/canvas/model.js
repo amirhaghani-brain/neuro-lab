@@ -74,7 +74,7 @@
 
   // Python that came with a file does not run before somebody has read it. What was read once is remembered by its fingerprint.
   const hash = async t => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, "0")).join("");
-  NL.scriptsIn = f => f.blocks.flatMap(b => b.kind === "script" && b.set.text ? [b.set.text] : b.kind === "group" ? NL.scriptsIn(b.set.inside) : []);
+  NL.scriptsIn = f => f.blocks.flatMap(b => b.kind === "script" && b.set.text ? [b.set.text] : b.kind === "group" ? NL.scriptsIn(b.set.inside) : (NL.heldKinds && NL.heldKinds.get(b.kind) || {}).python || []);
   NL.trusted = async f => { const known = new Set([...(NL.desk.trusted || []), ...(NL.trustNow || [])]); for (const t of NL.scriptsIn(f)) if (!known.has(await hash(t))) return false; return true; };
   NL.trust = async (texts, lasting = true) => { const marks = await Promise.all(texts.map(hash)); NL.trustNow = new Set([...(NL.trustNow || []), ...marks]); if (lasting) NL.keep({ trusted: [...new Set([...(NL.desk.trusted || []), ...marks])].slice(-400) }); };
 })(globalThis.NL || (globalThis.NL = {}));

@@ -52,7 +52,9 @@
         else if (j.stage && (j.stage.figures || []).length !== (st.figures || 0)) { st.figures = j.stage.figures.length; extra.append(...j.stage.figures.map(f => el("img", { src: `/job/${j.id}/${f}`, alt: "A figure of the script" }))); chartTabs(); }
         idle(j);
       };
-      const idle = j => { if (j && ["done", "failed", "stopped"].includes(j.state) && !stage.scene && !extra.childElementCount) stage.none.replaceChildren(el("p", {}, j.state === "done" ? "This script printed its answer and drew nothing." : "It stopped before it drew anything."), el("p", {}, "nl.plot(x, y) makes a chart here. nl.show(result) shows a neuron, a network or a brain.")); };
+      // A tool of your own ends with a report. It stands where the charts of a script would be.
+      const report = id => { if (st.report) st.report.close(); st.report = NL.Frame("Report"); extra.replaceChildren(st.report.host); st.report.go(`/run/${id}`); chartTabs(); };
+      const idle = j => { if (j && j.state === "done" && j.saved.length && !stage.scene && !extra.childElementCount) { report(j.saved[j.saved.length - 1].split("/").pop()); return; } if (j && ["done", "failed", "stopped"].includes(j.state) && !stage.scene && !extra.childElementCount) stage.none.replaceChildren(el("p", {}, j.state === "done" ? "This script printed its answer and drew nothing." : "It stopped before it drew anything."), el("p", {}, "nl.plot(x, y) makes a chart here. nl.show(result) shows a neuron, a network or a brain.")); };
       const chartTabs = () => { const has = extra.childElementCount > 0, t = st.track; tabs([...(t && t.curves ? [["volt", t.head.kind === "brain" ? "Activity" : "Voltage"]] : []), ...(has ? [["charts", "Charts"]] : [])], has ? "charts" : "volt"); if (!has && !(t && t.curves)) charts.classList.add("shut"); right.classList.toggle("flat", has && !t); };
       const show = async k => { st.track = k; st.live = null; k.on = true; clock.set(true); clock.host.classList.add("tracked"); k.pace = { cell: 6, network: 100, brain: 600 }[k.head.kind] || 40; if (!st.pace) clock.pace(k.pace); else k.pace = st.pace; await stage.play(k); chartTabs(); drawTracks(); };
       const drawTracks = () => { const n = [...(st.tracks || new Map()).values()].filter(k => k.head); if (n.length < 2) return; views.prepend(NL.select({ label: "Picture", quiet: true, options: n.map((k, i) => [String(i), `${i + 1}. ${k.head.title}`]), value: String(n.indexOf(st.track)), onChange: v => show(n[+v]) }).host); };
@@ -73,7 +75,7 @@
       };
       nameOf(); stage.start(); tabs([["volt", "Voltage"]], "volt"); if (params.path && params.text === undefined) load({ path: params.path }).catch(e => { NL.trouble(e); }); else kick();
       return {
-        show: on => stage.show(on), close: () => { stage.close(); offJob(); volt.close(); dots.close(); plane.close(); if (st.job) NL.stop(st.job).catch(() => {}); }, params: () => ({ name: st.name, path: st.path, stamp: st.stamp, saved: st.saved, text: editor.text, left: Math.round(share) }), command: () => st.path && !/\.py$/.test(st.path) ? `lab sim ${st.path}` : st.path ? `python ${st.path}` : "",
+        show: on => stage.show(on), close: () => { stage.close(); offJob(); if (st.report) st.report.close(); volt.close(); dots.close(); plane.close(); if (st.job) NL.stop(st.job).catch(() => {}); }, params: () => ({ name: st.name, path: st.path, stamp: st.stamp, saved: st.saved, text: editor.text, left: Math.round(share) }), command: () => st.path && !/\.py$/.test(st.path) ? `lab sim ${st.path}` : st.path ? (/^def tool\(/m.test(editor.text) ? `lab tool ${st.path}` : `python ${st.path}`) : "",
         take: p => { const x = E.find(q => q.id === p.example); if (p.path) load({ path: p.path }).catch(NL.trouble); else if (x) load(x); else if (p.text !== undefined) { Object.assign(st, { name: p.name || "sketch.neuro", path: "", stamp: "", saved: null }); put(p.text); } }, editor, st, stage,
       };
     },

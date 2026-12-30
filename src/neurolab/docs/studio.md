@@ -24,6 +24,7 @@ It runs on your computer and nowhere else. No other computer can reach it, and o
 | **Tools** | All tools of NeuroLab as forms, each under the question it answers |
 | **Results** | Everything you kept, with its report and the command that repeats it |
 | **Guide** | These pages |
+| **Extend** | Tools, file readers and blocks of your own, and packs from other people. [More](#extend) |
 
 ## Several things at once
 
@@ -47,4 +48,4 @@ Some details are only there to help the eye: the glow of a spike along an axon i
 
 ## Your files
 
-The Studio reads and writes the folder you started it in. Programs are saved in `scripts/`, canvases in `flows/`, your own blocks in `blocks/`, results in `results/`. They are plain text files, and everything else in NeuroLab can use them.
+The Studio reads and writes the folder you started it in. Programs are saved in `scripts/`, canvases in `flows/`, your own blocks, tools and readers in `blocks/`, `tools/` and `readers/`, results in `results/`. They are plain text files, and everything else in NeuroLab can use them.

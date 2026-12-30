@@ -30,10 +30,13 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from .. import __version__
+from ..core.packs import homes, trust, use
 from ..core.workspace import _settings_file, ensure_workspace_dirs
 from .exports import Exports, imported
 from .flows import Canvases
 from .jobs import Jobs
+from .shares import LARGEST as LARGEST_PACK
+from .shares import Shares
 from .wiring import Wiring
 
 HERE = Path(__file__).resolve().parent
@@ -60,11 +63,13 @@ class Studio:
 
     def __init__(self, workspace: Path, key: str = ""):
         self.workspace = Path(workspace).resolve()
+        use(self.workspace)
         self.key = key or secrets.token_urlsafe(32)
         self.tickets: Dict[str, float] = {}
         self.jobs = Jobs(self.workspace)
         self.canvases = Canvases(self.workspace, self.jobs.scratch)
         self.wiring = Wiring(self.workspace)
+        self.shares = Shares(self.workspace, self.jobs.scratch)
         self.exports = Exports(self.workspace, self.run)
         self.live: Dict[str, str] = {}
         self.lock = threading.RLock()
@@ -102,14 +107,17 @@ class Studio:
             return {"path": p.relative_to(self.workspace).as_posix(), "name": p.name, "size": stat.st_size, "time": stat.st_mtime, **more}
 
         def visible(p: Path) -> bool:
+            if not p.is_relative_to(self.workspace):             # it came with a Python package
+                return False
             parts = p.relative_to(self.workspace).parts
             return not any(x.startswith((".", "__")) or x in ("node_modules", "venv", "site-packages") for x in parts)
 
-        scripts = [p for folder in ("scripts", "analysis", "models") for p in (self.workspace / folder).rglob("*.py")] if self.workspace.is_dir() else []
+        scripts = [p for folder in (*(self.workspace / f for f in ("scripts", "analysis", "models")), *(h for f in ("tools", "blocks", "readers") for h in homes(self.workspace, f))) for p in folder.rglob("*.py")] if self.workspace.is_dir() else []
         scripts += list(self.workspace.glob("*.py"))
-        programs = [p for folder in ("scripts", "models") for p in (self.workspace / folder).rglob("*.neuro")] + list(self.workspace.glob("*.neuro"))
-        models = [p for p in (self.workspace / "models").rglob("*.toml")]
-        flows = [p for folder in ("flows", "models") for p in (self.workspace / folder).rglob("*.flow")] + list(self.workspace.glob("*.flow"))
+        packed = homes(self.workspace, "models")
+        programs = [p for folder in (self.workspace / "scripts", *packed) for p in folder.rglob("*.neuro")] + list(self.workspace.glob("*.neuro"))
+        models = [p for folder in packed for p in folder.rglob("*.toml")]
+        flows = [p for folder in (*homes(self.workspace, "flows"), self.workspace / "models") for p in folder.rglob("*.flow")] + list(self.workspace.glob("*.flow"))
         out = {"scripts": [row(p) for p in sorted(set(scripts)) if visible(p)][:400], "programs": [row(p) for p in sorted(set(programs)) if visible(p)][:400],
                "models": [row(p, what=what_is(p)) for p in sorted(models) if visible(p)][:400], "flows": [row(p) for p in sorted(set(flows)) if visible(p)][:400]}
         try:
@@ -143,6 +151,8 @@ class Studio:
         fresh = path.with_name(f".{path.name}.{secrets.token_hex(4)}")
         fresh.write_text(text, encoding="utf-8")
         fresh.replace(path)
+        if parts[0] in ("blocks", "readers"):                    # it was written here, so its Python may run when it is needed
+            trust(path)
         return {"path": path.relative_to(self.workspace).as_posix(), "stamp": _stamp(text)}
 
     # -- programs ------------------------------------------------------------------------------------------
@@ -559,12 +569,23 @@ class Handler(BaseHTTPRequestHandler):
         if what == "state":
             from ..core.package import packed
             from .app import in_menu
-            from .forms import all_tools
+            from .forms import all_tools, own_tools
 
-            self._json({"packed": bool(packed()), "in_menu": in_menu(), "version": __version__, "workspace": str(studio.workspace), "name": studio.workspace.name, "at_once": studio.jobs.at_once, "tools": all_tools(),
+            self._json({"packed": bool(packed()), "in_menu": in_menu(), "version": __version__, "workspace": str(studio.workspace), "name": studio.workspace.name, "at_once": studio.jobs.at_once, "tools": [*all_tools(), *own_tools(studio.workspace)],
                         "desk": studio.desk(), "python": sys.version.split()[0]})
         elif what == "files":
             self._json(studio.files())
+        elif what == "tools":
+            from .forms import all_tools, own_tools
+
+            self._json({"tools": [*all_tools(), *own_tools(studio.workspace)]})
+        elif what == "packs":
+            self._json(studio.shares.shelf())
+        elif what == "packs/text":
+            self._json(studio.shares.text((ask.get("token") or [""])[0], (ask.get("file") or [""])[0]))
+        elif what == "packs/file":
+            path = studio.shares.file((ask.get("name") or [""])[0])
+            self._send(path.read_bytes(), "application/zip", more={"Content-Disposition": f'attachment; filename="{re.sub(r"[^A-Za-z0-9_.-]", "_", path.name)}"'})
         elif what == "file":
             self._json(studio.read_file((ask.get("path") or [""])[0]))
         elif what == "runs":
@@ -625,6 +646,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/upload":
             self._upload((ask.get("name") or [""])[0])
             return
+        if path == "/api/packs/look":
+            place = studio.shares.place()
+            self._take(place, LARGEST_PACK)
+            self._json(studio.shares.arrived(place))
+            return
         if path == "/api/ticket":                                   # NeuroLab was started a second time: it opens another window here
             self._json({"ticket": studio.ticket()})
             return
@@ -661,6 +687,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(imported(given))
         elif path == "/api/export/save":
             self._json(studio.exports.save(str(given.get("file", "")), str(given.get("text", ""))))
+        elif path == "/api/packs":
+            self._json(studio.shares.do(given))
         elif path == "/api/desk":
             self._json(studio.keep_desk(given))
         elif path == "/api/remove-run":
@@ -673,6 +701,7 @@ class Handler(BaseHTTPRequestHandler):
     def _script(self, given: Dict[str, Any]) -> Any:
         """Run the text of the editor. It is kept beside the job, so that running never changes a file of yours."""
         from ..core.launcher import python_for
+        from ..engine.owntools import is_tool
 
         studio, text = self.studio, str(given.get("text", ""))
         name = re.sub(r"[^\w.-]", "_", Path(str(given.get("name") or "script.py")).name)[:60]
@@ -686,6 +715,10 @@ class Handler(BaseHTTPRequestHandler):
             job = studio.jobs.command(["sim", str(file), *(["--title", str(given["title"])[:80]] if given.get("title") else [])], tag)
             job.title = name
             return job
+        if is_tool(file):                                           # it only says what it can do, so it is used once
+            job = studio.jobs.command(["tool", str(file)], tag)
+            job.title = name
+            return job
         home = studio.workspace / "scripts" / "_"
         python = python_for(home, studio.workspace)
         return studio.jobs.script(file, name, tag, python if _has_numpy(python) else sys.executable)
@@ -695,16 +728,21 @@ class Handler(BaseHTTPRequestHandler):
         clean = re.sub(r"[^\w .()+-]", "_", Path(name).name).strip(". ")[:120]
         if not clean:
             raise Refused(HTTPStatus.BAD_REQUEST, "The file needs a name.")
-        size = int(self.headers.get("Content-Length") or 0)
-        if not 0 < size <= LARGEST_UPLOAD:
-            raise Refused(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "That file is empty or too large. Put it in the data folder yourself.")
         folder = self.studio.workspace / "data"
         folder.mkdir(parents=True, exist_ok=True)
         stem, dot, end = clean.rpartition(".")
         target, k = folder / clean, 2
         while target.exists():
             target, k = folder / (f"{stem}-{k}.{end}" if dot else f"{clean}-{k}"), k + 1
-        fresh = folder / f".{secrets.token_hex(6)}.part"
+        self._take(target, LARGEST_UPLOAD)
+        self._json({"path": target.relative_to(self.studio.workspace).as_posix()})
+
+    def _take(self, target: Path, most: int) -> None:
+        """Write what is sent into a file. Half a file never stays."""
+        size = int(self.headers.get("Content-Length") or 0)
+        if not 0 < size <= most:
+            raise Refused(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "That file is empty or too large. Put it in the data folder yourself.")
+        fresh = target.with_name(f".{secrets.token_hex(6)}.part")
         try:
             with open(fresh, "wb") as out:
                 left = size
@@ -717,7 +755,6 @@ class Handler(BaseHTTPRequestHandler):
             fresh.replace(target)
         finally:
             fresh.unlink(missing_ok=True)
-        self._json({"path": target.relative_to(self.studio.workspace).as_posix()})
 
 
 @lru_cache(maxsize=1)

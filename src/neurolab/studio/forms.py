@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shlex
 from functools import lru_cache
+from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 import click
@@ -48,8 +49,17 @@ def _field(p: click.Parameter) -> Dict[str, Any]:
     return out
 
 
-@lru_cache(maxsize=64)
 def form(command: str) -> Dict[str, Any]:
+    words = shlex.split(command)[1:2]
+    return _form(command) if words == ["tool"] else _kept(command)          # a tool of your own can change at any time
+
+
+@lru_cache(maxsize=64)
+def _kept(command: str) -> Dict[str, Any]:
+    return _form(command)
+
+
+def _form(command: str) -> Dict[str, Any]:
     words = shlex.split(command)
     words = words[1:] if words and words[0] in ("lab", "neurolab") else words
     found, path = _find(words)
@@ -57,6 +67,18 @@ def form(command: str) -> Dict[str, Any]:
         return {"path": path, "help": "", "fields": []}
     fields = [_field(p) for p in found.params if p.name not in HIDDEN and not getattr(p, "hidden", False)]
     return {"path": path, "help": (found.help or "").split("\n\n")[0].replace("\n", " ").strip(), "fields": fields}
+
+
+def own_tools(workspace: Path) -> List[Dict[str, Any]]:
+    """The tools that somebody wrote for this project, as the page of tools shows them."""
+    from ..engine.owntools import own_tools as written
+
+    out = []
+    for t in written(workspace):
+        command = shlex.join(["lab", "tool", t.name, *(str(q.default) for q in t.inputs if q.kind == "recording" and q.default is not None)])
+        about = f"It cannot be used yet: {t.trouble}" if t.trouble else t.about or f"A tool from {t.file.name}."
+        out.append({"id": f"own/{t.name}", "name": t.title, "group": "Yours", "question": t.question, "about": about, "commands": [command], "level": "start", "says": "", "needs": [], "guide": "extend", "form": form(command)})
+    return out
 
 
 def all_tools() -> List[Dict[str, Any]]:

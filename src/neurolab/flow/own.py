@@ -12,12 +12,14 @@ from __future__ import annotations
 import ast
 import contextlib
 import io
+import json
 import traceback
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Tuple
 
 import numpy as np
 
+from ..core.packs import homes, name_of, trusted
 from .values import Answers, Examples, FlowError, Signal, Spikes, Table, Value
 
 ANY = ("signal", "spikes", "table", "examples", "answers")
@@ -129,35 +131,69 @@ def own_blocks(workspace: Optional[Path]) -> Dict[str, Any]:
     from .blocks import Kind
 
     out: Dict[str, Any] = {}
-    folder = (workspace or Path(".")) / "blocks"
-    if not folder.is_dir():
-        return out
-    for file in sorted(folder.glob("*.py"))[:200]:
-        key = f"own/{file.stem}"
+    folder = workspace or Path(".")
+    for file in [f for home in homes(folder, "blocks") for f in sorted(home.glob("*.py"))[:200]]:
+        key = f"own/{name_of(file, folder, 'blocks')}"
         try:
             text = file.read_text(encoding="utf-8")
             about = (ast.get_docstring(_function(text)) or "Your own block").split("\n")[0]
             ports_of(text)
         except (OSError, UnicodeDecodeError, FlowError) as error:
             text, about = "", f"It cannot be read: {error}"
-        out[key] = Kind(key, file.stem.replace("_", " ").replace("-", " "), "Yours", about, (), lambda s, t=text: ports_of(t), lambda s, got, world, t=text, n=file.stem: run_script(t, got, world, n), f"From {folder.name}/{file.name}",
+        out[key] = Kind(key, file.stem.replace("_", " ").replace("-", " "), "Yours", about, (), lambda s, t=text: ports_of(t), lambda s, got, world, t=text, n=file.stem: run_script(t, got, world, n), f"From {file.relative_to(folder).as_posix() if file.is_relative_to(folder) else file.name}",
                         lambda s, w, t=text: t)
+    return out
+
+
+def _insides(flow: Any) -> Iterator[Mapping[str, Any]]:
+    """Every block of a canvas, also those that are folded into others."""
+    for b in (flow.get("blocks") if isinstance(flow, Mapping) else None) or []:
+        if isinstance(b, Mapping):
+            yield b
+            yield from _insides((b.get("set") or {}).get("inside") if isinstance(b.get("set"), Mapping) else None)
+
+
+def python_in(flow: Any, waits: Mapping[str, List[str]] = {}) -> List[str]:  # noqa: B006 - it is only read
+    """The Python inside a canvas, piece by piece, with that of its own blocks that wait."""
+    found: List[str] = []
+    for b in _insides(flow):
+        found += [str((b.get("set") or {}).get("text") or "")] if b.get("kind") == "script" else waits.get(str(b.get("kind")), [])
+    return found
+
+
+def asking(workspace: Optional[Path]) -> Dict[str, List[str]]:
+    """The Python of the project's own blocks that nobody allowed on this computer yet, by the key of the block."""
+    folder, out, folded = workspace or Path("."), {}, {}
+    for home in homes(folder, "blocks"):
+        for file in [f for f in sorted(home.iterdir()) if f.suffix in (".py", ".flow")][:400]:
+            key = f"own/{name_of(file, folder, 'blocks')}"
+            try:
+                text = file.read_text(encoding="utf-8")
+                if file.suffix == ".flow":
+                    folded[key] = json.loads(text)["inside"]
+                found = [text] if file.suffix == ".py" else python_in(folded[key])
+            except (OSError, UnicodeDecodeError, ValueError, KeyError, TypeError):
+                continue
+            if found and not trusted(file):
+                out[key] = found
+    for _ in range(8):                                   # a folded block may hold others of your blocks
+        more = {k: list(dict.fromkeys([*out.get(k, []), *python_in({"blocks": [b for b in _insides(inside) if b.get("kind") != "script"]}, out)])) for k, inside in folded.items()}
+        more = {k: v for k, v in more.items() if v and v != out.get(k)}
+        if not more:
+            break
+        out.update(more)
     return out
 
 
 def own_flows(workspace: Optional[Path]) -> Dict[str, Dict[str, Any]]:
     """Every ``blocks/*.flow`` of the workspace: blocks that were folded into one and kept."""
-    import json
-
     out: Dict[str, Dict[str, Any]] = {}
-    folder = (workspace or Path(".")) / "blocks"
-    if not folder.is_dir():
-        return out
-    for file in sorted(folder.glob("*.flow"))[:200]:
+    folder = workspace or Path(".")
+    for file in [f for home in homes(folder, "blocks") for f in sorted(home.glob("*.flow"))[:200]]:
         try:
             got = json.loads(file.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, ValueError):
             continue
         if isinstance(got, dict) and isinstance(got.get("inside"), dict):
-            out[f"own/{file.stem}"] = {**got, "name": str(got.get("name") or file.stem)}
+            out[f"own/{name_of(file, folder, 'blocks')}"] = {**got, "name": str(got.get("name") or file.stem)}
     return out

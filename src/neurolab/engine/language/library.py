@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
 
+from ...core.packs import find, homes
 from ..neurons.cells import ALIASES, MODELS, CellModel
 from .custom import CustomModel, from_file, from_text
 from .formula import closest
@@ -42,10 +43,7 @@ def as_equations(name: str) -> CustomModel:
 
 def own_files(workspace: Optional[Path], what: str = "neuron") -> List[Path]:
     """Your own model files in the workspace's ``models/``: TOML files with a neuron, a network or a brain, and programs in Neuro."""
-    folder = Path(workspace) / "models" if workspace else None
-    if folder is None or not folder.is_dir():
-        return []
-    return [p for p in sorted([*folder.rglob("*.toml"), *folder.rglob("*.neuro")]) if what_is(p) == what]
+    return [p for folder in homes(workspace, "models") for p in sorted([*folder.rglob("*.toml"), *folder.rglob("*.neuro")]) if what_is(p) == what]
 
 
 def what_is(path: Path) -> str:
@@ -78,6 +76,8 @@ def find_model(name: str, workspace: Optional[Path] = None) -> CellModel:
     if workspace:
         stem = path if path.suffix else path.with_suffix(".toml")
         tries += [Path(workspace) / path, Path(workspace) / "models" / stem]
+        packed = find(str(name), workspace, "models")
+        tries += [packed] if packed else []
     for file in tries:
         if file.suffix == ".toml" and file.is_file():
             return from_file(file)

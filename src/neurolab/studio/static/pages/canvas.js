@@ -3,7 +3,7 @@
 (NL => {
   const el = NL.el, button = NL.button, icon = NL.icon;
   const ALL = Object.keys(NL.CARRIES); let known = null, clip = null;
-  NL.flowKinds = (again = false) => known && !again ? known : known = NL.ask("/api/kinds").then(r => ({ kinds: new Map([...r.kinds, { key: "group", name: "Folded blocks", group: "", about: "", settings: [], presets: [], in: [], out: [] }].map(k => [k.key, k])), examples: r.examples }), e => { known = null; throw e; });
+  NL.flowKinds = (again = false) => known && !again ? known : known = NL.ask("/api/kinds").then(r => ({ kinds: NL.heldKinds = new Map([...r.kinds, { key: "group", name: "Folded blocks", group: "", about: "", settings: [], presets: [], in: [], out: [] }].map(k => [k.key, k])), examples: r.examples }), e => { known = null; throw e; });
   // Writing and connecting are two ways into the same Station, so one step leads from one to the other.
   NL.stationWay = (now, ctx, go) => NL.segment({ label: "How to work", quiet: true, options: [["write", "Write"], ["connect", "Connect"]], value: now, onChange: v => { if (v !== now) go(); } }).host;
 

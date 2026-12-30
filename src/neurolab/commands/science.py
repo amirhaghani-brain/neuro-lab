@@ -370,11 +370,12 @@ def reading_options(command: Callable) -> Callable:
 @click.command(name="open")
 @click.argument("file", type=click.Path(path_type=Path))
 @reading_options
+@click.option("--reader", type=click.Path(exists=True, dir_okay=False, path_type=Path), help="Use this reader of your own, a Python file, and remember that you trust it.")
 @click.option("--save", is_flag=True, help="Keep it in results/, next to your simulations.")
 @click.option("--report", is_flag=True, help="Save it and open the interactive report in the browser.")
 @click.option("--json", "as_json", is_flag=True, help="Print the measurements as JSON.")
 @click.pass_context
-def open_cmd(ctx, file, kind, time_unit, rate, threshold, variable, sweep, save, report, as_json):
+def open_cmd(ctx, file, kind, time_unit, rate, threshold, variable, sweep, reader, save, report, as_json):
     """Open a recording and see what is in it.
 
     \b
@@ -386,6 +387,7 @@ def open_cmd(ctx, file, kind, time_unit, rate, threshold, variable, sweep, save,
 
     Reads CSV and text tables, NumPy, MATLAB, and every format Neo knows (ABF,
     NWB, Spike2, Blackrock, Plexon and more). It says what it had to guess.
+    Another kind of file needs a reader of your own: lab new reader NAME
     """
     from ..core import actions
     from ..engine.analysis.measure import measure
@@ -394,14 +396,17 @@ def open_cmd(ctx, file, kind, time_unit, rate, threshold, variable, sweep, save,
 
     console = screen()
     with explained():
+        from ..core.packs import trust
         from ..engine.files.importer import open_recording
         from ..engine.files.practice import is_practice, practice
 
+        if reader:
+            trust(reader)
         ours = is_practice(file) and not file.expanduser().is_file()
         path = file if ours or file.expanduser().is_file() else shared_data(str(file)) or locate(ctx, file)
         with progress(f"Reading {path.name}"):
             rec = practice(str(file)) if ours else open_recording(path, kind=kind, time_unit=time_unit or "", rate=rate, threshold=threshold, variable=variable,
-                                 sweep=shared_sweep(str(file), sweep))
+                                 sweep=shared_sweep(str(file), sweep), reader=str(reader or ""))
             if not ours and shared_data(str(file)) == path:
                 rec.name = str(file)
         numbers, checks = measure(rec), check_data(rec)

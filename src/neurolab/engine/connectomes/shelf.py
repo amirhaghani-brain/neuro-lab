@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from ...core.packs import homes
 from ..language.formula import closest
 from .diagram import Connectome
 from .sources import PUBLISHED
@@ -21,7 +22,8 @@ def home(workspace: Optional[Path]) -> Path:
 
 
 def own(workspace: Optional[Path]) -> List[Path]:
-    return sorted(home(workspace).glob("*.npz")) if home(workspace).is_dir() else []
+    """Your own diagrams, and those of the packs in the project."""
+    return [p for folder in homes(Path(workspace or Path.cwd()), FOLDER) for p in sorted(folder.glob("*.npz"))]
 
 
 def whereis(name: str, workspace: Optional[Path] = None) -> Path:
@@ -31,7 +33,7 @@ def whereis(name: str, workspace: Optional[Path] = None) -> Path:
         if p.suffix.lower() in ENDINGS and p.is_file():
             return p
     key = name.strip()
-    mine = {p.stem.lower(): p for p in own(workspace)}
+    mine = {p.stem.lower(): p for p in reversed(own(workspace))}
     if key.lower() in mine:
         return mine[key.lower()]
     if key.lower() in PUBLISHED:

@@ -21,6 +21,10 @@ connect networks that learn, and look into a brain, with every tool beside it.
 - **How right is NeuroLab?** `lab accuracy` calculates 72 known answers again on
   your computer: problems solved on paper, numbers printed in papers from 1952 to
   2026, and what NEURON and NEST say. Each comes with its source and its error.
+- **Extend it**: a small Python file becomes a tool of your own (`lab tool`), with
+  its form, charts and report, or a reader for a file that NeuroLab does not know.
+  A pack (`lab pack`) takes models, tools, blocks, canvases and connectomes to
+  somebody else as one file. Python in it stays out until you say that you trust it.
 - **Eleven learning projects**, from one leaking neuron to a brain that follows a
   rule of yours. They teach the science, the maths, the code and the vocabulary
   together.

@@ -247,6 +247,18 @@ import neurolab
 neurolab.save(spike_monitor, voltage_monitor, title="My network")
 ```
 
+### Extend it, and share what you made
+
+```bash
+lab new tool irregular        # a tool of your own: one Python function, which works as it stands
+lab tool irregular last       # it has a form, charts and a report like all the others
+lab new reader our-amplifier  # open a kind of file that NeuroLab does not know
+lab pack make my-lab          # models, tools, blocks, canvases and connectomes in one file
+lab pack look my-lab.neuropack
+```
+
+Python that came from somebody else never runs until you say that you trust it.
+
 ## In the terminal
 
 `lab` opens a dashboard with the same tools, a live neuron to turn knobs on, and
@@ -319,6 +331,7 @@ Reports are single files that open offline.
 | `lab results` · `show` · `repeat` · `compare` · `export` | Saved runs |
 | `lab brain` | The 3D brain, and the workshop: `build`, `tune`, `learn`, `zoom`, `lesion` |
 | `lab new` · `run` · `list` · `find` · `editor` | Scripts and notebooks |
+| `lab tool` · `lab pack` | Tools of your own, and one file to share them |
 | `lab projects` · `lab doctor` | Switch project; see what is installed |
 | `lab docs` | Lessons, guides and the reference |
 | `lab shell` | The classic prompt |

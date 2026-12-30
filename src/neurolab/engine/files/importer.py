@@ -18,8 +18,10 @@ import numpy as np
 from .edf import read_edf
 from .nwb import is_first_version, read_first_version
 from .opendata import name_events
+from ..owntools import Reader, own_readers, read_with, reader_of
 from ..recording import Recording, Trace
 from ...core.package import pip
+from ...core.packs import here, trusted
 
 TEXT = {".csv", ".tsv", ".txt", ".dat", ".asc"}
 LAB_FORMATS = {
@@ -40,7 +42,7 @@ ARRAYS = {".npy", ".npz", ".mat"}
 
 def list_recordings(workspace: Path) -> List[Path]:
     """Files that look like recordings: in data/ or recordings/, and next to the project files."""
-    sure = {*LAB_FORMATS, *ARRAYS, ".csv", ".tsv"}
+    sure = {*LAB_FORMATS, *ARRAYS, ".csv", ".tsv", *(e for r in own_readers(workspace) for e in r.endings)}
     found = [f for f in workspace.iterdir() if f.is_file() and f.suffix.lower() in sure] if workspace.is_dir() else []
     for folder in ("data", "recordings"):
         for root, dirs, names in os.walk(workspace / folder):
@@ -62,6 +64,7 @@ def open_recording(
     threshold: Optional[float] = None,
     variable: str = "",
     sweep: str = "",
+    reader: str = "",
 ) -> Recording:
     """Read spike times or a voltage recording.
 
@@ -71,6 +74,7 @@ def open_recording(
     ``threshold``  spike threshold in mV, instead of the automatic one
     ``variable``   which column or array to use, when there are several
     ``sweep``      which sweep to read from a file with several: a number, or ``all``. Default: the first
+    ``reader``     a Python file of yours with a function ``read``, instead of the one that fits the ending. It runs
     """
     path = Path(path).expanduser()
     if not path.is_file():
@@ -82,7 +86,16 @@ def open_recording(
     if kind not in ("auto", "spikes", "voltage"):
         raise CannotRead(f"unknown kind '{kind}'. Use spikes, voltage or auto")
     suffix = path.suffix.lower()
-    if suffix == ".npz":
+    own, waits = (reader_of(Path(reader)), None) if reader else _own_reader(path)
+    if own is not None:                                  # a reader of your own goes first, also for endings that are known here
+        try:
+            got = read_with(own, path)
+        except ValueError as error:
+            raise CannotRead(str(error)) from None
+        rec = got if isinstance(got, Recording) else _from_arrays(got, path, kind, time_unit, rate, variable)
+        rec.meta.setdefault("notes", [])
+        rec.meta["notes"] = [*rec.meta["notes"], f"Read with {own.file.name}, a reader of your own"]
+    elif suffix == ".npz":
         with np.load(path, allow_pickle=False) as box:
             names = list(box.files)
             if "header" in names:
@@ -114,6 +127,8 @@ def open_recording(
     rec.meta.setdefault("kind", "file")
     rec.meta["source"] = path.name
     rec.meta.setdefault("notes", [])
+    if waits is not None:
+        rec.meta["notes"].append(f"Read without {waits.file.name}, which was not used because nobody said yet that its Python may run")
     if rec.units == 0 and rec.trace("voltage") is not None:
         find_spikes(rec, threshold)
     return rec
@@ -297,6 +312,25 @@ def _from_vector(x: np.ndarray, label: str, kind: str, time_unit: str, rate: Opt
         raise CannotRead(f"{path.name} holds a signal without times. Say how fast it was sampled, "
                          f"for example --rate 10000.")
     return _signals([(label, x)], [], 1000.0 / rate, notes)
+
+
+def _own_reader(path: Path) -> Tuple[Optional[Reader], Optional[Reader]]:
+    """The reader of your own for this file. The second one waits: nobody said yet that its Python may run."""
+    for reader in own_readers(here()):
+        if path.name.lower().endswith(reader.endings):
+            if trusted(reader.file):
+                return reader, None
+            if path.suffix.lower() not in {*LAB_FORMATS, *ARRAYS, *TEXT}:
+                raise CannotRead(f"{path.name} needs {reader.file.name}, a Python file in this project. Read it first. "
+                                 f"If you trust it, say so once: lab open {_near(path)} --reader {_near(reader.file)}")
+            return None, reader
+    return None, None
+
+
+def _near(path: Path) -> str:
+    """A path as you would type it from where you are."""
+    path = Path(path).absolute()
+    return str(path.relative_to(Path.cwd())) if path.is_relative_to(Path.cwd()) else str(path)
 
 
 def _from_arrays(arrays: Dict[str, np.ndarray], path: Path, kind: str, time_unit: str, rate: Optional[float],

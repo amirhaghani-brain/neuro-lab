@@ -68,6 +68,7 @@ NeuroLab works in a folder, called the workspace. It is the folder you are in, o
 | `models/` | Your own neurons, networks and brain recipes, and your scripts |
 | `data/` | Your recordings |
 | `scripts/`, `flows/`, `blocks/` | Programs, canvases and blocks you saved in [the Studio](#studio) |
+| `tools/`, `readers/`, `packs/` | Tools and file readers of your own, and what others made ([Extend NeuroLab](#extend)) |
 | `results/` | One folder for each run. You can delete any of them |
 
 Open data sets are shared between workspaces. They are in `~/.local/share/neurolab/data`, and you can set the variable `NEUROLAB_DATA` to keep them somewhere else.
