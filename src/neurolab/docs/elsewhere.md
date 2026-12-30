@@ -35,7 +35,7 @@ The program carries the spikes that NeuroLab found. At the end it compares its o
 
 | Written for | What it can hold | Worth knowing |
 | :-- | :-- | :-- |
-| NEURON | Neurons and networks | Its own solver picks the steps. Spikes agreed within 0.1 ms, for the adaptive exponential neuron within 0.7 ms |
+| NEURON | Neurons and networks | Its own solver picks the steps. Spikes of single neurons agreed within 0.1 ms, for the adaptive exponential neuron within 0.7 ms. In a network small differences add up, to 6 ms in one of our tests. A finer step in NeuroLab brings them together |
 | NEST | Neurons and networks | Spikes sit on a grid of time steps, so each comes up to one step later |
 | Brian 2 | Neurons and networks | A script to go on with in Python |
 | XPPAUT | One neuron | For phase planes and bifurcations |

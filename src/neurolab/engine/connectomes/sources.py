@@ -333,29 +333,35 @@ def _fly(files: Dict[str, Path]) -> Connectome:
         about=PUBLISHED["fly"].title, source=PUBLISHED["fly"].cite, licence=PUBLISHED["fly"].licence, home=PUBLISHED["fly"].home,
         notes=("a neuron holds others back when the mean of its GABA and glutamate predictions is above one half (Shiu et al. 2024). All others excite, the ones with dopamine, serotonin and octopamine included",
                "transmitters were predicted from electron microscope pictures by a network that is right for 94% of neurons (Eckstein et al. 2024)",
-               "sugar-shiu, bitter-shiu, water-shiu and MN9 are the neurons that Shiu et al. 2024 drove and read. One sugar and one bitter neuron of theirs have no match in this version"))
+               "sugar-shiu, bitter-shiu, water-shiu and MN9 are the neurons that Shiu et al. 2024 drove and read. One sugar and one bitter neuron of theirs have no match in this version",
+               "a newer map (Tastekin et al. 2026) sorts these taste neurons again. Of the 20 in sugar-shiu it counts 11 for sugar, 5 for strong salt and 4 as probably attractive, and 7 of the 18 in water-shiu for sugar. The labels are the new ones, the groups those of 2024"))
 
 
 TOUCH = (Try("A touch at the head", "The touch neurons of the head get a small current. Which of the neurons for walking backward hear it?", (("touch-head", 10),), "backward"),
          Try("A touch at the tail", "The same at the tail, and now the neurons for walking forward.", (("touch-tail", 10),), "forward"))
 
 PUBLISHED: Dict[str, Published] = {p.name: p for p in (
-    Published("worm", "The worm C. elegans, adult hermaphrodite", "Every neuron of the animal, its muscles, and both kinds of connections: chemical synapses and gap junctions. The only complete wiring diagram of an adult nervous system for "
-              "thirty years. With the branches of every neuron in 3D.", "302 neurons and 135 muscle cells", COOK, "MIT, as collected by OpenWorm", "https://openworm.org",
+    Published("worm", "The worm C. elegans, adult hermaphrodite", "Every neuron of the animal, its muscles, and both kinds of connections: chemical synapses and gap junctions. For thirty years no other adult nervous system was mapped nearly "
+              "as completely. With the branches of every neuron in 3D.", "302 neurons and 135 muscle cells", COOK, "MIT, as collected by OpenWorm", "https://openworm.org",
               (CECT, C302), _worm("worm", "Cook2019HermReader", "The worm C. elegans, adult hermaphrodite", COOK, "sections",
-                                  ("the numbers count the thin sections of the electron microscope in which a connection is seen, so they stand for its size and not for its number of synapses",)),
+                                  ("the numbers count the thin sections of the electron microscope in which a connection is seen, so they stand for its size and not for its number of synapses",
+                                   "several animals were put together. Where pictures were missing, the authors filled in the rear nerve cord from the other sex and copied some connections from neighbouring neurons (Cook et al. 2019, Methods)",
+                                   "the paper counts 132 muscle cells in its diagram, the table that is read here 135")),
               "touch-head to backward", TOUCH),
-    Published("fly", "The whole brain of a female fruit fly", "Every neuron of the brain of Drosophila melanogaster with its connections, traced in electron microscope pictures by the FlyWire project (version 783). "
-              "The whole brain fires in NeuroLab, on an ordinary computer.", "138,639 neurons, 15.1 million connections, 54.5 million synapses",
+    Published("fly", "The whole brain of a female fruit fly", "138,639 of the 139,255 neurons in the brain of Drosophila melanogaster with their connections, traced in electron microscope pictures by the FlyWire project (version 783). "
+              "The other 616 have no connection in this table. The whole brain fires in NeuroLab, on an ordinary computer.", "138,639 neurons, 15.1 million connections, 54.5 million synapses",
               "Dorkenwald et al. 2024, Nature 634:124-138, doi:10.1038/s41586-024-07558-y; Schlegel et al. 2024, Nature 634:139-152, doi:10.1038/s41586-024-07686-5; "
+              "Matsliah et al. 2024, Nature 634:166-180, doi:10.1038/s41586-024-07981-1; Berg et al. 2026, Cell 189:5504-5526, doi:10.1016/j.cell.2026.08.015; "
+              "taste neurons: Tastekin et al. 2026, Cell 189:5527-5551, doi:10.1016/j.cell.2026.08.016; "
               "synapses: Buhmann et al. 2021, Heinrich et al. 2018; transmitters: Eckstein et al. 2024, Cell 187:2574",
-              "CC BY 4.0 on Zenodo. FlyWire's own guidelines ask for non-commercial use", "https://flywire.ai", (FLYWIRE, FLYNAMES), _fly, "sugar-shiu to MN9",
-              (Try("Sugar on the tongue", "Twenty taste neurons for sugar fire. MN9 is the motor neuron that stretches out the proboscis, so that the fly can feed.", (("sugar-shiu", 100),), "MN9"),
+              "CC BY 4.0 on Zenodo. FlyWire's own pages say CC BY-NC 4.0, so ask FlyWire before any commercial use", "https://flywire.ai", (FLYWIRE, FLYNAMES), _fly, "sugar-shiu to MN9",
+              (Try("Sugar on the tongue", "Twenty taste neurons fire that Shiu and others drove as sugar neurons. MN9 is the motor neuron that stretches out the proboscis, so that the fly can feed.", (("sugar-shiu", 100),), "MN9"),
                Try("Sugar with something bitter", "The same sugar, and the taste neurons for bitter fire too. Does it still want to feed?", (("sugar-shiu", 100), ("bitter-shiu", 100)), "MN9"),
-               Try("Sugar water", "Sugar and water together. Do the two tastes help each other?", (("sugar-shiu", 100), ("water-shiu", 100)), "MN9"))),
+               Try("Sugar water", "The neurons for sugar and those for water fire together. Do the two help each other?", (("sugar-shiu", 100), ("water-shiu", 100)), "MN9"))),
     Published("worm-male", "The worm C. elegans, adult male", "The male has 83 more neurons than the hermaphrodite, most of them in the tail and for mating. This diagram holds 381 of its 385.", "381 neurons and 142 muscle cells", COOK, "MIT, as collected by OpenWorm", "https://openworm.org",
               (CECT, C302), _worm("worm-male", "Cook2019MaleReader", "The worm C. elegans, adult male", COOK, "sections",
-                                  ("the numbers count the thin sections of the electron microscope in which a connection is seen, so they stand for its size and not for its number of synapses",), True),
+                                  ("the numbers count the thin sections of the electron microscope in which a connection is seen, so they stand for its size and not for its number of synapses",
+                                   "several animals were put together. Where pictures were missing, the authors filled in the front nerve cord and the throat from the other sex and copied some connections from neighbouring neurons (Cook et al. 2019, Methods)"), True),
               "touch-head to backward", TOUCH),
     Published("worm-1986", "The worm C. elegans, as first published", "The classic diagram of White, Southgate, Thomson and Brenner, completed by Varshney and others in 2011. Without the neurons of the throat, and with the muscles of the body as one. Numbers are synapses.",
               "280 neurons", "White et al. 1986, Phil. Trans. R. Soc. B 314:1-340, doi:10.1098/rstb.1986.0056; Varshney et al. 2011, PLoS Comput. Biol. 7:e1001066, doi:10.1371/journal.pcbi.1001066",
@@ -363,9 +369,10 @@ PUBLISHED: Dict[str, Published] = {p.name: p for p in (
               _worm("worm-1986", "VarshneyDataReader", "The worm C. elegans, as first published", "White et al. 1986, Phil. Trans. R. Soc. B 314:1-340; Varshney et al. 2011, PLoS Comput. Biol. 7:e1001066", "synapses"),
               "touch-head to backward", (*TOUCH, Try("A strong current makes it swing", "As in Kunert, Shlizerman and Kutz 2014. No real neuron reaches these voltages. The result is the rhythm: a steady input, and the network swings.",
                                                      (("PLML, PLMR", 2000),), "VB*, DB*"))),
-    Published("worm-newborn", "The worm C. elegans, just hatched", "The brain (nerve ring) of a larva in the first hours of its life. Compare it with the adult to see what growing up adds.", "161 neurons and 17 muscle cells",
+    Published("worm-newborn", "The worm C. elegans, just hatched", "Only its brain, the nerve ring, in the first hours of life. Compare it with the adult to see what growing up adds.", "161 neurons and 17 muscle cells",
               "Witvliet et al. 2021, Nature 596:257-261, doi:10.1038/s41586-021-03778-8", "MIT, as collected by OpenWorm", "https://openworm.org", (CECT, C302),
-              _worm("worm-newborn", "WitvlietDataReader1", "The worm C. elegans, just hatched", "Witvliet et al. 2021, Nature 596:257-261, doi:10.1038/s41586-021-03778-8", "synapses")),
+              _worm("worm-newborn", "WitvlietDataReader1", "The worm C. elegans, just hatched", "Witvliet et al. 2021, Nature 596:257-261, doi:10.1038/s41586-021-03778-8", "synapses",
+                                               ("gap junctions were mapped only where they were clearly visible, and the authors left them out of their own analysis",))),
 )}
 
 

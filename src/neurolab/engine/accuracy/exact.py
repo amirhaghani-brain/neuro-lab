@@ -47,7 +47,7 @@ def _noise() -> List[Row]:
     sigma = 0.1 * noise / math.sqrt(10.0)
     # A simulation looks for the threshold once in every step, which acts like a slightly higher one (Broadie, Glasserman & Kou 1997).
     shift = 0.5826 * sigma * math.sqrt(dt / 10.0)
-    return [Row("Firing rate in noise", float((rec.spike_times > 200).sum()) / count / 2.0, lif_noisy_rate(-52.0, sigma, 10.0, -50.0 + shift, -65.0 + shift, 2.0), "Hz", 0.03)]
+    return [Row("Firing rate in noise", float((rec.spike_times > 200).sum()) / count / 2.0, lif_noisy_rate(-52.0, sigma, 10.0, -50.0 + shift, -65.0, 2.0), "Hz", 0.03)]
 
 
 def turns_of(model: str, preset: str, params: Dict[str, float], low: float, high: float) -> List[float]:

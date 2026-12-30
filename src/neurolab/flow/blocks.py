@@ -672,7 +672,7 @@ def series(s: Mapping[str, Any], got: Dict[str, List[Arrived]], world: World) ->
 @block("learn", "Learn", "Learn", "Find the rule from what goes in to what should come out",
        choice("way", "With", "line", (("line", "A straight-line map"), ("network", "A small neural network"))), number("hidden", "Cells in its hidden layer", 24, 2, 128, step=1, least=1, most=512, when={"way": ["network"]}),
        number("back", "Looks back", 100, 0, 1000, "ms", least=0), number("ahead", "Says it ahead by", 0, 0, 500, "ms", least=0), number("width", "In steps of (0 chooses)", 0, 0, 200, "ms", least=0),
-       number("part", "Learns from the first", 70, 30, 90, "%", least=20, most=95), {"type": "text", "key": "column", "label": "For a table: the column to learn", "value": ""},
+       number("part", "Learns from the first", 70, 30, 90, "%", least=20, most=95), {"type": "text", "key": "column", "label": "For a table: the column to learn (empty: NeuroLab guesses)", "value": ""},
        takes=[Port("from", "from", ANY, True, True), Port("to", "to learn", ("signal",))], gives=[("guess", "guess", ("signal",))],
        more="It learns from the first part and is tested on the rest, which it has never seen. Only that second number counts. A table needs no second wire: say which column to learn.")
 def learned(s: Mapping[str, Any], got: Dict[str, List[Arrived]], world: World) -> Outcome:
@@ -705,9 +705,7 @@ def learned(s: Mapping[str, Any], got: Dict[str, List[Arrived]], world: World) -
 
 
 def _learn_table(s: Mapping[str, Any], x: Table, world: World) -> Outcome:
-    column = s["column"].strip()
-    if not column:
-        raise FlowError(f"Say which column to learn. There are: {', '.join(list(x.columns)[:12])}")
+    column = s["column"].strip() or x.likely_answer()
     done = L.from_table(x, column, way=s["way"], hidden=int(s["hidden"]), seed=world.seed)
     listens = P.bars("What it listens to", list(done.weight), [v * 100 for v in done.weight.values()], "% of the weight")
     notes = ["Every row was guessed by a rule that had not seen it (five parts, each left out once)."]

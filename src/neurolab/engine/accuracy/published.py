@@ -79,7 +79,7 @@ def _crowd() -> List[Row]:
 
     nest = references()["nest"]["crowd"]
     steady = rate(5.0, 2.0)
-    # In the second state the whole network wanders, so four runs of NEST differ among themselves by a tenth.
+    # In the second state the whole network wanders, so four runs of NEST differ among themselves by 5%.
     return [Row("Steady state, against the equations of the paper", steady, mean_field(5.0, 2.0)[0], "Hz", 0.04), Row("Steady state, against NEST", steady, float(np.mean(nest["5, 2"])), "Hz", 0.04),
             Row("Slow, wandering state, against NEST", rate(4.5, 0.9), float(np.mean(nest["4.5, 0.9"])), "Hz", 0.15)]
 
@@ -131,6 +131,15 @@ def _worm_swing() -> List[Row]:
     return [Row("Share of the first pattern", float(share[0]), 61.86, "%", 0.05), Row("Share of the second pattern", float(share[1]), 37.36, "%", 0.05)]
 
 
+def _fly_wires() -> List[Row]:
+    from ..connectomes.sources import fetch
+
+    x = fetch("fly").chemical
+    strong = x.count >= 5
+    return [Row("Connections of five or more synapses", float(strong.sum()), 2_700_513, "", 1e-9),
+            Row("Neurons that they join", float(np.unique(np.concatenate([x.pre[strong], x.post[strong]])).size), 134_181, "", 1e-9)]
+
+
 def _fly_taste() -> List[Row]:
     from ..connectomes.run import let_run
     from ..connectomes.sources import fetch
@@ -148,7 +157,7 @@ def _fly_taste() -> List[Row]:
 
 
 CHECKS = [
-    Check("squid", "When a squid neuron fires for good", "The two inputs between which the equations of Hodgkin and Huxley keep firing.",
+    Check("squid", "When a squid neuron fires for good", "The two inputs between which the equations of Hodgkin and Huxley keep firing. The two papers print different values for the lower one, 9.78 and 9.737. NeuroLab agrees with the older paper.",
           "Guckenheimer and Oliva 2002, SIAM J. Appl. Dyn. Syst. 1:105 (first); Balti, Lanza and Aziz-Alaoui 2015, arXiv:1511.02156 (second)", _squid_turns, 1.0),
     Check("axon", "Speed of a spike in a squid axon", "An axon 0.48 mm thick at 18.5 degrees. The paper calculated 18.8 m/s by hand, and measured 21.2 in the living axon.",
           "Hodgkin and Huxley 1952, J. Physiol. 117:500, page 528", _axon, 3.0),
@@ -156,7 +165,9 @@ CHECKS = [
     Check("crowd", "12,500 neurons", "How often neurons fire in a sparse random network, in two of its states.", "Brunel 2000, J. Comput. Neurosci. 8:183, equations for the mean rate, solved here; NEST 3.11.0, four runs", _crowd, 16.0),
     Check("alpha", "The rhythm of a resting region", "One region of the brain model alone, with steady input.", "Jansen and Rit 1995, Biol. Cybern. 73:357: a rhythm in the alpha range", _alpha, 1.0),
     Check("worm-wires", "The wiring of a worm, counted", "How many connections there are, and how many neurons they join. The paper counts 890 gap junctions. Three of them join a cell to itself, carry no current, and are left out here.", "Varshney et al. 2011, PLoS Comput. Biol. 7:e1001066", _worm_wires, 1.0, "worm-1986"),
-    Check("worm-swing", "A worm that is touched", "Touch neurons are pushed, and the motor neurons begin to swing in two patterns.", "Kunert, Shlizerman and Kutz 2014, Phys. Rev. E 89:052805", _worm_swing, 28.0, "worm-1986"),
+    Check("worm-swing", "A worm that is touched", "Touch neurons are pushed, and the motor neurons begin to swing in two patterns. The paper does not say whether the steady part was taken out, which time it used, or exactly which motor neurons. "
+          "Here the steady part is out, the time is the last 7.5 seconds, and the neurons are VB and DB.", "Kunert, Shlizerman and Kutz 2014, Phys. Rev. E 89:052805", _worm_swing, 28.0, "worm-1986"),
+    Check("fly-wires", "The wiring of a fly, counted", "Connections with five or more synapses, and how many neurons they join.", "Dorkenwald et al. 2024, Nature 634:124", _fly_wires, 2.0, "fly"),
     Check("fly-taste", "Sugar on the tongue of a fly", "All 138,639 neurons run. How many answer, and is it the wiring that decides? The paper used an earlier version of the map.",
           "Shiu et al. 2024, Nature 634:210", _fly_taste, 25.0, "fly"),
 ]

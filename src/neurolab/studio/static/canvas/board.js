@@ -37,6 +37,12 @@
     scale(f, at = null) { const r = this.host.getBoundingClientRect(), [px, py] = at || [r.width / 2, r.height / 2], z = clamp(this.z * f, .15, 2.5), k = z / this.z; this.look(px - (px - this.x) * k, py - (py - this.y) * k, z, !at); }
     size(id) { const c = this.cards.get(id); return c ? [c.el.offsetWidth, c.el.offsetHeight] : [WIDE, 160]; }
     fit(soft = false, ids = null) { const list = this.flow.blocks.filter(b => !ids || ids.has(b.id)), w = this.host.clientWidth, h = this.host.clientHeight; if (!list.length || !w) { this.look(40, 40, 1, soft); return; } let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const q of list) { const [sw, sh] = this.size(q.id); a = Math.min(a, q.at[0]); b = Math.min(b, q.at[1]); c = Math.max(c, q.at[0] + sw); d = Math.max(d, q.at[1] + sh); } const z = clamp(Math.min((w - 70) / (c - a), (h - 100) / (d - b)), .2, 1.1); this.look((w - (c - a) * z) / 2 - a * z, (h - 34 - (d - b) * z) / 2 - b * z + 4, z, soft); }
+    // A new block must be in sight: everything moves over, and if that is not enough, it becomes smaller.
+    reveal(id) {
+      const b = this.flow.blocks.find(q => q.id === id), w = this.host.clientWidth, h = this.host.clientHeight; if (!b || !w) return; const [bw, bh] = this.size(id).map(v => v * this.z), x = this.x + b.at[0] * this.z, y = this.y + b.at[1] * this.z, edge = 30;
+      if (x >= edge / 2 && y >= edge / 2 && x + bw <= w - edge / 2 && y + bh <= h - edge / 2) return; if (this.flow.blocks.length < 9) { this.fit(true); return; }
+      this.look(this.x + Math.min(0, w - edge - x - bw) + Math.max(0, edge - x), this.y + Math.min(0, h - edge - y - bh) + Math.max(0, edge - y), this.z, true);
+    }
     at(e) { const r = this.host.getBoundingClientRect(); return [(e.clientX - r.left - this.x) / this.z, (e.clientY - r.top - this.y) / this.z]; }
     get middle() { return [(this.host.clientWidth / 2 - this.x) / this.z - WIDE / 2, (this.host.clientHeight / 2 - this.y) / this.z - 70]; }
 

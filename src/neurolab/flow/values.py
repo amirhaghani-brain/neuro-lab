@@ -178,6 +178,11 @@ class Table:
             raise FlowError(f"The table has no column '{name}'. It has: {', '.join(self.columns)}")
         return self.columns[name]
 
+    def likely_answer(self) -> str:
+        """Where most tables keep their answer: the last column with names that come back, or simply the last one."""
+        named = [c for c, v in self.columns.items() if v.dtype.kind not in "fiub" and 1 < len(set(v.tolist())) <= max(2, self.rows // 4)]
+        return (named or list(self.columns))[-1]
+
     def said(self) -> str:
         return f"{self.rows:,} rows, {len(self.columns)} columns"
 

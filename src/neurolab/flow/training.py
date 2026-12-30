@@ -38,8 +38,8 @@ a = 1 ?
 """
 
 
-@block("examples", "Examples from a table", "Turn into", "One row is one example. Say which column is the answer",
-       {"type": "text", "key": "answer", "label": "The answer is in column", "value": "", "hint": "columns"},
+@block("examples", "Examples from a table", "Turn into", "One row is one example, and one column is the answer",
+       {"type": "text", "key": "answer", "label": "The answer is in column (empty: NeuroLab guesses)", "value": "", "hint": "columns"},
        {"type": "text", "key": "use", "label": "Learn from the columns (empty: all with numbers)", "value": "", "hint": "columns"},
        number("part", "Set aside for the exam", 25, 10, 50, "%", least=5, most=80), choice("how", "Chosen", "chance", (("chance", "By chance"), ("last", "The last rows"))),
        takes=[("in", "table", ("table",), False, True)], gives=[("examples", "examples", ("examples",))],
@@ -47,9 +47,7 @@ a = 1 ?
 def from_table(s: Mapping[str, Any], got: Dict[str, List[Arrived]], world: World) -> Outcome:
     x = got["in"][0].value
     assert isinstance(x, Table)
-    answer = s["answer"].strip()
-    if not answer:
-        raise FlowError(f"Say which column holds the answer. There are: {', '.join(list(x.columns)[:12])}")
+    answer = s["answer"].strip() or x.likely_answer()
     y = x[answer]
     use = [c.strip() for c in s["use"].split(",") if c.strip()] or [c for c in x.numbers() if c != answer]
     for c in use:
@@ -76,7 +74,9 @@ def from_table(s: Mapping[str, Any], got: Dict[str, List[Arrived]], world: World
     aside = np.arange(n) >= n - max(1, int(round(n * s["part"] / 100))) if s["how"] == "last" else set_aside(y, s["part"] / 100, world.seed)
     out = Examples(grid, y, names, aside, None, use, answer)
     notes = [f"{int((~good).sum())} rows with gaps were left out."] if (~good).any() else []
-    return Outcome({"examples": out}, f"{out.said()}, {'answers: ' + ', '.join(names[:4]) + (' …' if len(names) > 4 else '') if names else 'the answer is a number'}", [show_examples(out, "Some of them", 30)], notes)
+    if not s["answer"].strip():
+        notes.append(f"No column was named, so {answer} was taken as the answer.")
+    return Outcome({"examples": out}, f"{out.said()}, {answer + ': ' + ', '.join(names[:4]) + (' …' if len(names) > 4 else '') if names else answer + ' is a number'}", [show_examples(out, "Some of them", 30)], notes)
 
 
 # -- a network that learns -----------------------------------------------------------------------------------------------------------

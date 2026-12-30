@@ -72,6 +72,17 @@ def test_two_rings_need_bends_and_the_exam_is_never_learned_from():
     assert all(np.array_equal(again.numbers[k], bent.numbers[k]) for k in bent.numbers)
 
 
+def test_a_table_of_your_own_needs_three_blocks(tmp_path):
+    rng = np.random.default_rng(1)
+    rows = [(f"{rng.normal([5, 6, 7][i % 3], 0.4):.2f}", f"{rng.normal([1.4, 4.2, 5.6][i % 3], 0.4):.2f}", ["small", "middle", "large"][i % 3], f"plant {i}") for i in range(180)]
+    (tmp_path / "flowers.csv").write_text("length,weight,kind,label\n" + "\n".join(",".join(r) for r in rows))
+    flow = nl.Flow(workspace=tmp_path)
+    table, cases, net = flow.add("table", file="flowers.csv"), flow.add("examples"), flow.add("train", goal="all")
+    done = flow.join(table, cases).join(cases, net).run()
+    assert "kind: large, middle, small" in done[cases].say and "kind was taken as the answer" in " ".join(done[cases].notes)
+    assert float(done[net].say.split("%")[0]) > 85
+
+
 def test_spiking_neurons_learn_too():
     rng = np.random.default_rng(1)
     x = rng.uniform(0, 1, (400, 3)).astype(np.float32)

@@ -21,7 +21,7 @@
 
 ## Get it
 
-**One file, nothing to install.** Download `NeuroLab-x86_64.AppImage` from the
+**One file, nothing to install.** Download `NeuroLab-0.5.0-x86_64.AppImage` from the
 [releases](https://github.com/amirhaghani-brain/neuro-lab/releases), allow it to
 run, and double-click it. It works on any 64-bit Linux since 2019 and brings its
 own Python.
@@ -211,7 +211,7 @@ Every score comes from data that the method has not seen, next to what luck give
 ### Know whether to trust it
 
 ```bash
-lab accuracy      # 72 known answers, calculated again on your computer
+lab accuracy      # 74 known answers, calculated again on your computer
 lab check last    # does this run survive a finer time step and other random seeds?
                   # for a fit: which values does the recording really pin down?
 ```

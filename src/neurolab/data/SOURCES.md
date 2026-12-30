@@ -90,10 +90,17 @@ package holds only their addresses, their checksums and the names of a few neuro
 
 * The worm: Cook SJ et al. (2019). Nature 571:63-71. Witvliet D et al. (2021).
   Nature 596:257-261. White JG et al. (1986). Phil. Trans. R. Soc. B 314:1-340.
+  Varshney LR et al. (2011). PLoS Comput. Biol. 7:e1001066. Transmitters: Wang C et
+  al. (2024). eLife 13:RP95402.
   Collected by OpenWorm (cect and c302, MIT licence); branches of the neurons from
   the VirtualWorm project.
 * The fly: Dorkenwald S et al. (2024). Nature 634:124-138. Schlegel P et al. (2024).
-  Nature 634:139-152. Connections and annotations of FlyWire, CC BY 4.0.
+  Nature 634:139-152. Matsliah A et al. (2024). Nature 634:166-180. Berg S et al.
+  (2026). Cell 189:5504-5526. Tastekin I et al. (2026). Cell 189:5527-5551. Synapses:
+  Buhmann J et al. (2021). Nat. Methods 18:771-774. Heinrich L et al. (2018). MICCAI
+  2018, LNCS 11071:317-325. Transmitters: Eckstein N et al. (2024). Cell 187:2574-2594.
+  Connections and annotations of FlyWire: CC BY 4.0 on Zenodo. FlyWire's own pages say
+  CC BY-NC 4.0. Ask FlyWire before any commercial use.
 * The taste neurons and the numbers of the fly model: Shiu PK et al. (2024). Nature
   634:210-219. Program under the MIT licence; NeuroLab's engine is written anew.
 

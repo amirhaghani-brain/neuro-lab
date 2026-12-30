@@ -15,10 +15,10 @@ lab connectome get fly    # 860 MB, 170 MB when done
 | Name | What it is | Size |
 | :-- | :-- | :-- |
 | `worm` | The worm *C. elegans*, adult hermaphrodite | 302 neurons and 135 muscle cells |
-| `fly` | The whole brain of a female fruit fly | 138,639 neurons, 15.1 million connections |
+| `fly` | The whole brain of a female fruit fly | 138,639 of its 139,255 neurons, 15.1 million connections |
 | `worm-male` | The worm, adult male | 381 neurons and 142 muscle cells |
-| `worm-1986` | The worm as it was first published | 280 neurons, all body muscles as one cell |
-| `worm-newborn` | The worm, just hatched | 161 neurons and 17 muscle cells |
+| `worm-1986` | The classic diagram of 1986, completed in 2011 | 280 neurons, all body muscles as one cell |
+| `worm-newborn` | The brain of the worm, just hatched | 161 neurons and 17 muscle cells |
 
 None of them comes with NeuroLab. They are fetched from the people who published them. `lab connectome about fly` says who they are, how to cite them and what their licence allows. **Cite them when you use them.**
 
@@ -49,7 +49,7 @@ Neurons can be named in five ways, and commas put them together:
 
 ## Let it run
 
-Drive some neurons, and see who answers. In the fly, `sugar-shiu` are neurons that taste sugar at the tip of its proboscis, the fly's tongue. MN9 are two motor neurons that lift the proboscis to feed.
+Drive some neurons, and see who answers. In the fly, `sugar-shiu` are 20 neurons at the tip of its proboscis, the fly's tongue. MN9 are two motor neurons that lift the proboscis to feed.
 
 ```sh
 lab connectome run fly -d sugar-shiu=100 --watch MN9
@@ -59,7 +59,9 @@ lab connectome needs fly -d sugar-shiu=100 --watch MN9
 
 [[figure fly-taste | Five runs of one second for each taste. The taste neurons fire about 100 times a second, for much bitter 200 times. Nobody told the model what sugar is.]]
 
-Every neuron is the same simple one. It adds up what arrives, forgets it within some 20 ms, and fires at a threshold. So everything that differs between neurons comes from the wiring. The numbers are those of [Shiu and others 2024](https://doi.org/10.1038/s41586-024-07763-9), who tested their predictions in living flies. NeuroLab gets the same firing rates as their program.
+Every neuron is the same simple one. It adds up what arrives, forgets it within some 20 ms, and fires at a threshold. So everything that differs between neurons comes from the wiring. The numbers are those of [Shiu and others 2024](https://doi.org/10.1038/s41586-024-07763-9), who tested their predictions in living flies. When the sugar neurons fire 200 times a second, the paper counts 455 neurons that answer, and NeuroLab 446.
+
+> `sugar-shiu` are the neurons that Shiu and others took for sugar neurons in 2024. A [newer map](https://doi.org/10.1016/j.cell.2026.08.016) counts 11 of the 20 as sugar neurons and 5 as neurons for strong salt. The 11 alone still make MN9 fire, the 5 hardly do. The group stays as it was, so that the published result can be repeated.
 
 `--silence NEURONS` lets some neurons send nothing and compares the answer. `needs` does it for one neuron after another and says who matters.
 
@@ -153,7 +155,7 @@ nl.show(small.look("AVAL"))
 
 - **It shows who is joined, not how strongly a synapse acts.** NeuroLab goes by the number of synapses, and in the worm by the number of thin slices in which a contact is seen. Both are good guesses, not measurements.
 - **The sign is a guess too.** Whether a neuron excites or holds back follows from its transmitter. For the fly a computer read it from the pictures. In the worm glutamate does both, and here it only excites.
-- **It is one animal, at one moment.** Another worm has other connections. The strong ones are mostly the same.
+- **It is one animal, or a few put together.** The fly and the newborn worm are one animal each. The adult worms are assembled from several, and gaps were filled from the other sex and from neighbouring neurons. Another worm has other connections. The strong ones are mostly the same.
 - **It says nothing about messengers that drift** between cells, such as dopamine or neuropeptides, or about how each neuron behaves by itself.
 
 So a run answers one question: how much of this can the wiring alone explain? What the model finds is an idea for an experiment, not its result.

@@ -56,13 +56,21 @@ There are three ways to make one.
 
 Give **Network that learns** examples from any data: pictures in folders, a table, or recordings that were cut into pieces. Choose what it should do:
 
-- **Find one thing:** yes or no. This is how each of the ten digit networks learns.
+- **Find one kind:** yes or no. This is how each of the ten digit networks learns.
 - **Tell all kinds apart:** one answer out of many.
-- **Guess a number.**
+- **Predict a number.**
 
 Its text is a network in Neuro. Start with the one that is there, and change it: more hidden cells, another bend, spiking neurons.
 
 Part of the examples is always set aside. The network never learns from them, and only the result on them is reported. When people or animals can be told apart, set aside whole persons, not single pictures: otherwise the exam contains handwriting the network has seen before.
+
+### Try it with your own table
+
+1. Drop a CSV file on the canvas. It becomes a **Table** block. The first line of the file names the columns, and one of them holds the answer.
+2. Press **Examples from a table** in the list on the left. It joins itself to the table and guesses which column is the answer. The block says which one it took, and you can name another.
+3. Press **Network that learns**. It trains at once and says how much it got right in the exam.
+
+A folder of pictures works the same way: put one folder inside for each kind, and use **Your pictures**.
 
 ## Neurons in a circle
 

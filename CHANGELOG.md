@@ -20,7 +20,7 @@ connect networks that learn, and look into a brain, with every tool beside it.
 - **One file for any Linux**: an AppImage with its own Python. A double click opens
   the Studio in a window of its own. `lab desktop` adds NeuroLab to the
   application menu.
-- **How right is NeuroLab?** `lab accuracy` calculates 72 known answers again on
+- **How right is NeuroLab?** `lab accuracy` calculates 74 known answers again on
   your computer: problems solved on paper, numbers printed in papers from 1952 to
   2026, and what NEURON and NEST say. Each comes with its source and its error.
 - **Extend it**: a small Python file becomes a tool of your own (`lab tool`), with

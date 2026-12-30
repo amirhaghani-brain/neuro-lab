@@ -1,8 +1,8 @@
 """What other simulators answer to the same question.
 
 Their answers were made with ``tools/references.py`` and are kept in ``data/references.json``, so nobody needs to
-install them. NEURON used its own ``hh`` and ``pas``, NEST its own neurons, both with steps of a thousandth of a millisecond
-or finer.
+install them. NEURON used its own ``hh`` and ``pas``, NEST its own neurons. ``tools/references.py`` says with which steps:
+a thousandth of a millisecond for single neurons and branches, 0.1 ms for the 12,500 neurons in NEST.
 """
 
 from __future__ import annotations

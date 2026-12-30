@@ -49,7 +49,7 @@ The other checks of this group are harder. One of them sends a current into one 
 
 ## Printed in papers
 
-Here somebody else asked the question first. The most beautiful case is seventy years old. In 1952 Hodgkin and Huxley measured the channels of one patch of a squid's nerve, wrote their four equations, and asked: if this patch is right, how fast must a spike run along the whole nerve? They worked it out on a mechanical desk calculator and got **18.8 metres per second**. The living nerve did 21.2.
+Here somebody else asked the question first. The most beautiful case is seventy years old. In 1952 Hodgkin and Huxley published what they had measured on the channels of one patch of a squid's nerve, wrote four equations for it, and asked: if this patch is right, how fast must a spike run along the whole nerve? They worked it out on a mechanical desk calculator and got **18.8 metres per second**. The living nerve did 21.2.
 
 NeuroLab builds the same axon out of 480 pieces, 0.48 mm thick and at 18.5 degrees, and lets a spike run.
 
@@ -65,7 +65,7 @@ Not all of these can agree to many digits. A paper prints two to four of them, a
 
 NEURON is what most people use for neurons with branches, NEST for large networks. They were written by other people in other languages. If two programs that share no line of code agree, a mistake would have to be in both.
 
-They used their own neurons and steps of a thousandth of a millisecond. Their answers are stored in NeuroLab, so you do not have to install them. The script that made them is `tools/references.py` in the source.
+They used their own neurons, and for single ones steps of a thousandth of a millisecond or steps that adapt to a very small error. Only the 12,500 neurons in NEST took steps of 0.1 ms. Their answers are stored in NeuroLab, so you do not have to install them. The script that made them is `tools/references.py` in the source.
 
 [[figure accuracy-simulators | Every number of this group. The last spike of a run is the hardest one, because every small error before it has added up.]]
 
@@ -74,7 +74,7 @@ They used their own neurons and steps of a thousandth of a millisecond. Their an
 ## What this does not show
 
 - **Whether the model is right.** An equation can be solved without any error and still describe your neuron badly. That is a question for [a recording](#fitting), not for arithmetic.
-- **Every corner.** These are 72 numbers. They cover the parts that everything else is built on, but your own model may go where none of them went. Try a finer step.
+- **Every corner.** These are 74 numbers. They cover the parts that everything else is built on, but your own model may go where none of them went. Try a finer step.
 - **Real brains.** The fly check repeats a published simulation. Whether a living fly does the same was tested by the authors of that paper, for some of its predictions.
 
 If a check fails on your computer, please report it with the page that `lab accuracy --report` makes. That is a mistake in NeuroLab, and we want to know.
