@@ -82,6 +82,21 @@ For research, give your own 76 x 76 matrix: `lab sim brain --wiring my.csv`.
   Machine Learning Repository. doi 10.24432/C50P49. Licence: Creative Commons
   Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
 
+## Wiring diagrams: fetched when you ask, never shipped
+
+`lab connectome get` downloads them from their authors and checks each file. The
+package holds only their addresses, their checksums and the names of a few neurons.
+`lab connectome about NAME` prints the full citation and the licence.
+
+* The worm: Cook SJ et al. (2019). Nature 571:63-71. Witvliet D et al. (2021).
+  Nature 596:257-261. White JG et al. (1986). Phil. Trans. R. Soc. B 314:1-340.
+  Collected by OpenWorm (cect and c302, MIT licence); branches of the neurons from
+  the VirtualWorm project.
+* The fly: Dorkenwald S et al. (2024). Nature 634:124-138. Schlegel P et al. (2024).
+  Nature 634:139-152. Connections and annotations of FlyWire, CC BY 4.0.
+* The taste neurons and the numbers of the fly model: Shiu PK et al. (2024). Nature
+  634:210-219. Program under the MIT licence; NeuroLab's engine is written anew.
+
 ## Letters: `views/fonts/`
 
 IBM Plex Sans and IBM Plex Mono (IBM Corp.) and STIX Two Math (The STIX Fonts

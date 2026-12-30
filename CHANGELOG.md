@@ -43,6 +43,14 @@ connect networks that learn, and look into a brain, with every tool beside it.
 - **Models from other tools**: `lab import` opens NeuroML 2 and XPPAUT files as
   programs in Neuro, ready to change. Or drop them on the Studio.
 - `nl.export` and `nl.open_model` do the same in Python.
+- **Connectomes**: `lab connectome` opens the wiring of a worm (every neuron with
+  its branches) and of the whole brain of a fly (138,639 neurons, 15.1 million
+  connections). Search them, drive some neurons and see who answers, silence
+  others, change them in plain sentences, open a table of your own, or grow one. The
+  Studio shows them in 3D under **Wiring**. In Python it is `nl.connectome("worm")`,
+  in Neuro `cell N from worm` and `N -> N wired`.
+- **Gap junctions** (`A -- B`), connections written one by one, stimuli for single
+  neurons, and neurons that lose their input while they rest (`pause 2 ms deaf`).
 - **"The maths you need"** in the guide: eleven ideas, each with a small program.
 
 ### Changed

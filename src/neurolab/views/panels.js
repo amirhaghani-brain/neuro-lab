@@ -5,7 +5,7 @@ const rangeOf=(P,ax)=>{const log=P['log_'+ax],given=P[ax+'_range'];if(given)retu
   for(const s of P.series){s[ax].forEach(see);if(ax==='y'&&s.low){s.low.forEach(see);s.high.forEach(see)}}
   for(const m of P.marks||[])see(m[ax]);if(lo>hi)return[0,1];
   if(ax==='y'&&!log){if(lo>0&&lo<.35*hi)lo=0;if(hi<0&&hi>.35*lo)hi=0}
-  if(hi-lo<1e-12){const p=Math.abs(hi)*.1||1;return[lo-p,hi+p]}
+  if(hi-lo<1e-12){if(ax==='y'&&!hi)return[0,1];const p=Math.abs(hi)*.1||1;return[lo-p,hi+p]}
   const pad=(hi-lo)*(ax==='y'?.05:P.series.some(s=>['line','area','steps'].includes(s.style))?0:.04);return[lo-(lo||log?pad:0),hi+pad]};
 const ticksOf=(lo,hi,n,log)=>{if(!log)return nice(lo,hi,n).map(v=>[v,num(v,5)]);const a=Math.ceil(lo-1e-9),z=Math.floor(hi+1e-9);
   if(z-a>=2){const st=Math.max(1,Math.floor((z-a+1)/Math.max(2,n))),o=[];for(let k=a;k<=z;k+=st)o.push([k,num(10**k)]);return o}
@@ -107,10 +107,10 @@ function tablePanel(s,P){const cell=v=>$('td',typeof v==='number'?{class:'n'}:{}
 // Who talks to whom: circles for groups, arrows that excite and arrows that hold back.
 function graphPanel(s,P){const n=P.nodes.length,top=Math.max(...P.edges.map(e=>e.size||1),1e-9);const where=(b,i)=>{const cx=b.x+b.w/2,cy=b.y+b.h/2,r=n===2?Math.min(b.w*.2,130):Math.min(b.w*.36,b.h*.36);if(n===1)return[cx,cy];const a=-Math.PI/2-Math.PI/n*(n%2?0:1)+i*2*Math.PI/n;return[cx+Math.cos(a)*r*(n===2?1.25:1.35),cy+Math.sin(a)*r]};
   plot(s,n>6?430:n>2?340:180,(g,b)=>{const R=n>6?26:34;g.textBaseline='middle';
-    for(const e of P.edges){const[x1,y1]=where(b,e.from),[x2,y2]=where(b,e.to),col=C[e.inhibits?'c':'a'];g.strokeStyle=g.fillStyle=col;g.lineWidth=1+3*Math.sqrt((e.size||1)/top);g.globalAlpha=.85;g.beginPath();let ax,ay,an;
-      if(e.from===e.to){const cx=b.x+b.w/2,cy=b.y+b.h/2,d=n===1?-Math.PI/2:Math.atan2(y1-cy,x1-cx)+(e.inhibits?.35:-.35),lx=x1+Math.cos(d)*(R+13),ly=y1+Math.sin(d)*(R+13);g.arc(lx,ly,17,d+Math.PI*.78,d+Math.PI*3.2);g.stroke();an=d+Math.PI*.95;ax=x1+Math.cos(d+.42)*(R+3);ay=y1+Math.sin(d+.42)*(R+3)}
-      else{const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy),mx=(x1+x2)/2-dy/L*34,my=(y1+y2)/2+dx/L*34;const a1=Math.atan2(my-y1,mx-x1),a2=Math.atan2(my-y2,mx-x2);const sx=x1+Math.cos(a1)*(R+4),sy=y1+Math.sin(a1)*(R+4);ax=x2+Math.cos(a2)*(R+7);ay=y2+Math.sin(a2)*(R+7);g.moveTo(sx,sy);g.quadraticCurveTo(mx,my,ax,ay);g.stroke();an=a2+Math.PI}
-      g.beginPath();if(e.inhibits)g.arc(ax,ay,5,0,7);else{g.moveTo(ax+Math.cos(an)*6,ay+Math.sin(an)*6);g.lineTo(ax+Math.cos(an+2.4)*8,ay+Math.sin(an+2.4)*8);g.lineTo(ax+Math.cos(an-2.4)*8,ay+Math.sin(an-2.4)*8)}g.fill();g.globalAlpha=1}
+    for(const e of P.edges){const[x1,y1]=where(b,e.from),[x2,y2]=where(b,e.to),col=C[e.touches?'soft':e.inhibits?'c':'a'];g.strokeStyle=g.fillStyle=col;g.lineWidth=1+3*Math.sqrt((e.size||1)/top);g.globalAlpha=.85;g.beginPath();let ax,ay,an;
+      if(e.from===e.to){const cx=b.x+b.w/2,cy=b.y+b.h/2,alone=P.edges.filter(q=>q.from===e.from&&q.to===e.from).length===1,d=n===1?-Math.PI/2+(alone?0:e.touches?2.2:e.inhibits?.55:-.55):Math.atan2(y1-cy,x1-cx)+(e.touches?1.3:e.inhibits?.35:-.35),lx=x1+Math.cos(d)*(R+13),ly=y1+Math.sin(d)*(R+13);g.arc(lx,ly,17,d+Math.PI*.78,d+Math.PI*3.2);g.stroke();an=d+Math.PI*.95;ax=x1+Math.cos(d+.42)*(R+3);ay=y1+Math.sin(d+.42)*(R+3)}
+      else{const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy),out=e.touches?0:34,mx=(x1+x2)/2-dy/L*out,my=(y1+y2)/2+dx/L*out;const a1=Math.atan2(my-y1,mx-x1),a2=Math.atan2(my-y2,mx-x2);const sx=x1+Math.cos(a1)*(R+4),sy=y1+Math.sin(a1)*(R+4);ax=x2+Math.cos(a2)*(R+7);ay=y2+Math.sin(a2)*(R+7);g.moveTo(sx,sy);g.quadraticCurveTo(mx,my,ax,ay);g.stroke();an=a2+Math.PI}
+      g.beginPath();if(e.touches){}else if(e.inhibits)g.arc(ax,ay,5,0,7);else{g.moveTo(ax+Math.cos(an)*6,ay+Math.sin(an)*6);g.lineTo(ax+Math.cos(an+2.4)*8,ay+Math.sin(an+2.4)*8);g.lineTo(ax+Math.cos(an-2.4)*8,ay+Math.sin(an-2.4)*8)}g.fill();g.globalAlpha=1}
     P.nodes.forEach((q,i)=>{const[x,y]=where(b,i),col=C[i<4&&!q.input?SERIES[i]:'soft'];g.beginPath();g.arc(x,y,R,0,7);g.fillStyle=C.card;g.fill();g.lineWidth=2.5;g.strokeStyle=col;g.stroke();g.fillStyle=C.ink;g.textAlign='center';const t=q.name.length>9?q.name.slice(0,8)+'…':q.name;g.font='600 13px Inter,"Segoe UI",system-ui,sans-serif';g.fillText(t,x,y-(q.sub?7:0));g.font='12px Inter,"Segoe UI",system-ui,sans-serif';g.fillStyle=C.soft;if(q.sub)g.fillText(q.sub,x,y+9)})},
   {pad:[16,10,16,10]});if(P.rows)tablePanel(s,{columns:P.columns,rows:P.rows})}
 

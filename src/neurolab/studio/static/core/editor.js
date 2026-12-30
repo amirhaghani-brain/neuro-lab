@@ -3,7 +3,7 @@
 (NL => {
   const el = NL.el;
   const KEYS = {
-    neuro: /(#.*$)|("[^"\n]*")|\b(neuron|cell|like|source|push|rain|run|seed|step|watch|title|fire|when|then|pause|start|noise|scatter|shape|with|from|to|at|for|every|part|on|as|strength|delay|chance|each|near|fade|rise|toward|saturates|learns|tires|slow|again|one|if|elif|else|and|or|not|in|look)\b|(<->|->|-\||'|\?)|(±|\b\d+\.?\d*(?:[eE][+-]?\d+)?\b)|\b(ms|mV|nA|pA|uA|nS|uS|mS|Hz|kHz|MOhm|um|pF|uF)\b/gm,
+    neuro: /(#.*$)|("[^"\n]*")|\b(neuron|cell|like|source|push|rain|run|seed|step|watch|title|fire|when|then|pause|start|noise|scatter|shape|with|from|to|at|for|every|part|on|as|strength|delay|chance|each|near|fade|rise|toward|saturates|learns|tires|slow|again|one|wired|exciting|deaf|if|elif|else|and|or|not|in|look)\b|(<->|->|-\||(?<=\s)--(?=\s)|'|\?)|(±|\b\d+\.?\d*(?:[eE][+-]?\d+)?\b)|\b(ms|mV|nA|pA|uA|nS|uS|mS|Hz|kHz|MOhm|um|pF|uF)\b/gm,
     python: /(#.*$)|("""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|f?r?"(?:\\.|[^"\\\n])*"?|f?r?'(?:\\.|[^'\\\n])*'?)|\b(and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield|None|True|False)\b|(@\w[\w.]*)|(\b\d[\d_]*\.?\d*(?:[eE][+-]?\d+)?\b)|\b(print|range|len|enumerate|zip|sum|min|max|abs|round|list|dict|set|tuple|float|int|str|sorted|np|nl|neurolab)\b/gm,
   };
   KEYS.toml = /(#.*$)|("""[\s\S]*?(?:"""|$)|"(?:\\.|[^"\\\n])*"?)|^(\s*\[+[^\]\n]*\]+)|(=)|(\b\d[\d_]*\.?\d*(?:[eE][+-]?\d+)?\b)|\b(true|false)\b/gm;

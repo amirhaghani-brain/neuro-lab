@@ -20,6 +20,7 @@ It runs on your computer and nowhere else. No other computer can reach it, and o
 | **Station** | **Write** [Neuro](#neuro) or Python and watch it come alive. Or **Connect** blocks on [the canvas](#canvas) |
 | **Models** | Every neuron and network that is ready to use, alive, with its knobs |
 | **Brain** | 76 regions with their activity. A script can change it while it runs |
+| **Wiring** | Every neuron of a worm or a fly in 3D, and who is joined to whom. Drive some and see who answers. [More](#connectomes) |
 | **Tools** | All tools of NeuroLab as forms, each under the question it answers |
 | **Results** | Everything you kept, with its report and the command that repeats it |
 | **Guide** | These pages |
@@ -40,7 +41,7 @@ Below the picture stand the equations as mathematicians write them, with the val
 
 ## Which details are real
 
-The activity, the numbers and the wiring are what the engine calculates. The shape of the brain comes from averaged scans of real people. The trees of the neurons are grown by a program with the statistics of real ones, so no single branch was ever measured.
+The activity, the numbers and the wiring are what the engine calculates. The shape of the brain comes from averaged scans of real people. The trees of the neurons are grown by a program with the statistics of real ones, so no single branch was ever measured. The branches on the page **Wiring** are the exception: those of the worm come from photographs of a real one.
 
 Some details are only there to help the eye: the glow of a spike along an axon is slower than in life, small vesicles are larger than they should be, and the colours are chosen. The picture says so where it matters.
 

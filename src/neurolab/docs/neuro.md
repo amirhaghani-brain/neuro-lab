@@ -33,7 +33,7 @@ A neuron is a name and the indented lines under it.
 | `m = 1 / (1 + exp(-v))` | A shorthand that is worked out at every moment |
 | `I` | The current that arrives from everything outside. An equation has to use it |
 | `fire when v > -50, then v = -65, u += 2` | When it counts as a spike, and what changes right after |
-| `pause 2 ms` | How long it rests after a spike |
+| `pause 2 ms` | How long it rests after a spike. With `pause 2 ms deaf`, what arrives in this time is lost |
 | `again when v < -30` | For equations that draw the spike themselves: ready again below this level |
 | `start v = -65, w = 0` | Where it begins |
 | `noise 0.5`, `scatter 5` | Restless voltage, and how different the starting voltages are |
@@ -65,6 +65,8 @@ You do not need equations of your own. `neuron mine like adex` starts from a mod
 | `A -> B strength 5 mV` | A excites B: each spike lifts B by 5 mV |
 | `I -| E strength 2 nS` | I holds E back |
 | `A <-> B` | Both ways |
+| `A -- B strength 0.5` | A gap junction: the two touch, and current flows between them all the time |
+| `A -> E[3, 7]`, `push E[1-10] with 2` | Only some neurons of a group, by their numbers |
 | `push A with 2 from 50 to 300 ms` | A current. Also `every 100 ms for 5 ms`, and `as a wave at 8 Hz`, `as a ramp`, `as noise` |
 | `rain on E at 800 Hz strength 0.5 mV` | Many small kicks at random times, as from thousands of cells that are not in the model |
 | `run 500 ms`, `seed 3`, `watch A.u` | How long, which chance, and what to draw |
@@ -84,6 +86,16 @@ rain on E at 2400 Hz strength 0.5 mV
 E -> I_cells  strength 2 mV  chance 40%
 I_cells -| E  strength 1.5  fade 8 ms
 run 600 ms
+```
+
+## The wiring of a real animal
+
+`from` takes the neurons of a [connectome](#connectomes), and `wired` takes their connections. The equation is yours.
+
+```neuro
+cell N from worm[class=motor]
+N -> N wired strength 1.5 fade 5 ms delay 1.8 ms
+push N[VB1, VB2] with 40
 ```
 
 ## Values, functions and choices

@@ -145,6 +145,36 @@ def small(p: Dict[str, Any], most: int = 700) -> Dict[str, Any]:
     return p
 
 
+def fly_taste() -> List[Any]:
+    """How strongly the fly's feeding neurons fire for each taste. Five runs of one second each."""
+    import neurolab as nl
+    from neurolab.engine.connectomes.run import let_run
+
+    fly = nl.connectome("fly")
+    tastes = [("Sugar", {"sugar-shiu": 100}), ("Something bitter", {"bitter-shiu": 100}), ("Sugar with water", {"sugar-shiu": 100, "water-shiu": 100}),
+              ("Sugar with a little bitter", {"sugar-shiu": 100, "bitter-shiu": 100}), ("Sugar with much bitter", {"sugar-shiu": 100, "bitter-shiu": 200})]
+    who = sorted(fly.find("MN9"), key=lambda i: str(fly.labels["side"][int(i)]))
+    values = [let_run(fly, drive, trials=5).rate[who] for _, drive in tastes]
+    return [pn.bars("The two feeding neurons of the fly", [name for name, _ in tastes], np.array(values).T.tolist(), "spikes per second", names=["left", "right"])]
+
+
+def worm_swing() -> List[Any]:
+    """How far the voltage of a motor neuron swings once the start is over, for each current into the touch neurons."""
+    import neurolab as nl
+    from neurolab.engine.connectomes.run import let_run
+
+    worm = nl.connectome("worm-1986")
+    currents = np.arange(0, 3001, 200)
+    most = []
+    for pA in currents:
+        most.append(float(let_run(worm, {"PLML, PLMR": float(pA)}, ms=8000).spread[worm.find("VB*, DB*")].max()))       # in the second half of the run
+    return [pn.xy("The swing begins at one strength", [pn.line("", currents, np.array(most), style="both")], "Current into the two touch neurons (pA)", "Largest swing (mV)")]
+
+
+#: Charts that take more than one run. The wiring diagrams have to be there: lab connectome get fly worm-1986
+COMPUTED: Dict[str, Callable[[], List[Any]]] = {"fly-taste": fly_taste, "worm-swing": worm_swing}
+
+
 def main() -> None:
     workspace, wanted = Path(sys.argv[1]).resolve(), sys.argv[2:]
     workspace.mkdir(parents=True, exist_ok=True)
@@ -157,6 +187,11 @@ def main() -> None:
         text = json.dumps([small(dict(p)) for p in shown], separators=(",", ":"), ensure_ascii=False)
         (OUT / f"{name}.json").write_text(text, encoding="utf-8")
         print(f"{name:18} {len(text) / 1000:6.1f} kB  {shown[0]['title']}")
+    for name, compute in COMPUTED.items():
+        if not wanted or name in wanted:
+            shown = [small(dict(p)) for p in compute()]
+            (OUT / f"{name}.json").write_text(json.dumps(shown, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+            print(f"{name:18} {shown[0]['title']}")
 
 
 if __name__ == "__main__":

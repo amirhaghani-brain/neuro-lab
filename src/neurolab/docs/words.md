@@ -12,7 +12,7 @@ Short explanations of the terms that appear in NeuroLab.
 <dt id="words-class-1">Class 1, class 2</dt><dd>Class 1 neurons can fire as slowly as you like. Class 2 neurons begin at a certain rate.</dd>
 <dt id="words-conductance">Conductance</dt><dd>How easily current passes, the opposite of resistance.</dd>
 <dt id="words-confusion">Confusion table</dt><dd>For each thing that happened, how often a decoder said what.</dd>
-<dt id="words-connectome">Connectome</dt><dd>A map of which parts of a brain are connected, and how strongly.</dd>
+<dt id="words-connectome">Connectome</dt><dd>A map of a nervous system: which neurons, or which regions, are joined, and how strongly. <a href="#connectomes">More</a>.</dd>
 <dt id="words-correlogram">Correlogram</dt><dd>How often one neuron fires at each moment before and after another.</dd>
 <dt id="words-cross-validation">Cross-validation</dt><dd>Learning from one part of the data and testing on another, in turns.</dd>
 <dt id="words-csp">Common spatial patterns</dt><dd>Mixes of electrodes that are strong for one kind of event and weak for the other.</dd>

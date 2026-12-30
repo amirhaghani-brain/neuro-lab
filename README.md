@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>Learn how neurons compute by building them. Then measure, model and connect your own.</b><br>
-  One window on your own computer, with 28 instruments behind it. Free, open, and offline.
+  One window on your own computer, with 29 instruments behind it. Free, open, and offline.
 </p>
 
 <p align="center">
@@ -100,6 +100,21 @@ it against their fMRI.
 average of scanned people). **What is drawn for the eye:** the branches of the
 neurons, which are grown by rule, and the light that travels along them. The
 picture says so itself, under "What is real here?".
+
+### Open the wiring of a whole brain
+
+```bash
+lab connectome get worm               # every neuron of a worm, with its branches
+lab connectome run fly -d sugar-shiu=100 --watch MN9
+```
+
+A connectome is a map of every neuron and who it is joined to. NeuroLab opens the
+published ones of a worm and of a fly (138,639 neurons, 15.1 million connections),
+draws them in 3D and lets them run. Give the fly sugar, and the neuron that lifts
+its proboscis to feed fires as strongly as in the
+[published model](https://doi.org/10.1038/s41586-024-07763-9). Add something bitter,
+and it falls silent. Take neurons out, change a connection, open a table of your
+own, or grow a new one from a rule.
 
 ## The instruments
 

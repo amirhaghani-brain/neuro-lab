@@ -29,6 +29,7 @@ dependencies = [
     "textual>=6.0.0",
     "markdown-it-py>=2.2",
     "tomli>=2; python_version < '3.11'",
+    "backports.zstd>=1.0; python_version < '3.14'",
 ]
 
 [project.optional-dependencies]

@@ -10,5 +10,7 @@ markdown-it-py
 neo
 h5py
 scipy
+# The wiring of the fly's brain is packed this way.
+backports.zstd
 # Scripts of your own.
 matplotlib

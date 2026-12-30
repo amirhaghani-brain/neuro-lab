@@ -9,7 +9,7 @@ from __future__ import annotations
 import base64
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -118,6 +118,18 @@ def report_data(rec: Recording, info: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+def _parts(row: Dict[str, Any], count: int) -> List[Tuple[str, int]]:
+    """What one line of connections does, and how many of them do it. A measured diagram can hold both kinds."""
+    if row["kind"] == "gap":
+        return [("gap junction", count)]
+    # Synapses count as inhibiting when they pull below the usual threshold, or push a negative current.
+    if row["kind"] == "conductance":
+        return [("inhibits" if row["reversal"] < -60 else "excites", count)]
+    times = (row.get("pairs") or [[], [], []])[2:]
+    down = sum(t * row["weight"] < 0 for t in times[0]) if times and times[0] else count if row["weight"] < 0 else 0
+    return [part for part in (("excites", count - down), ("inhibits", down)) if part[1]]
+
+
 def circuit_panels(rec: Recording) -> List[Dict[str, Any]]:
     """What the report adds for a network from a file: rates by group, learning, and who talks to whom."""
     from ..engine.analysis import panels
@@ -134,16 +146,17 @@ def circuit_panels(rec: Recording) -> List[Dict[str, Any]]:
     edges, rows = [], []
     for q in rec.meta.get("synapses") or []:
         row = spec["synapses"][q["name"].split(" ")[0]]
-        # Synapses count as inhibiting when they pull below the usual threshold, or push a negative current.
-        inhibits = row["reversal"] < -60 if row["kind"] == "conductance" else row["weight"] < 0
         listeners = spec["groups"][q["to"]]["count"]
-        edges.append({"from": names.index(q["from"]), "to": names.index(q["to"]), "inhibits": inhibits, "size": q["count"] / max(1, listeners)})
-        rows.append([q["from"], q["to"], "inhibits" if inhibits else "excites", q["count"], round(q["count"] / max(1, listeners), 1), row["weight"],
-                     row["decay"] if row["kind"] != "kick" else None, row["delay"]])
+        for does, count in _parts(row, int(q["count"])):
+            edges.append({"from": names.index(q["from"]), "to": names.index(q["to"]), "inhibits": does == "inhibits", "touches": does == "gap junction",
+                          "size": count / max(1, listeners)})
+            rows.append([q["from"], q["to"], does, count, round(count / max(1, listeners), 1),
+                         -abs(row["weight"]) if does == "inhibits" and row["kind"] != "conductance" else row["weight"],
+                         row["decay"] if row["kind"] not in ("kick", "gap") else None, row["delay"] if row["kind"] != "gap" else None])
     if edges:
         out.append({"type": "graph", "title": "Who talks to whom", "nodes": [
             {"name": n, "sub": f"{hi - lo:,}", "input": n in spec["inputs"]} for n, lo, hi in rec.groups], "edges": edges,
-            "note": "Arrows excite, round ends inhibit. Thicker lines bring each neuron more synapses.",
+            "note": "Arrows excite, round ends inhibit" + (", plain lines are gap junctions" if any(e["touches"] for e in edges) else "") + ". Thicker lines bring each neuron more synapses.",
             "columns": ["From", "To", "", "Synapses", "For each neuron", "Weight", "Decay (ms)", "Delay (ms)"], "rows": rows})
     return out
 

@@ -23,7 +23,7 @@ In the Studio, choose **Export** in the Station, on the Models page or in the me
 | `.js` | JavaScript | `node model.js` |
 | `.py --to python` | Python without any package | `python model.py` |
 
-The program is one file and needs no library. It is written to be read: the equations stand in it with their own names, and every number says what it is.
+The program is one file and needs no library. Measured wiring and gap junctions go along, up to 100,000 connections: the whole worm fits. It is written to be read: the equations stand in it with their own names, and every number says what it is.
 
 > The same model gives the same spikes in all eight. A network draws random numbers, so the program carries its own source of them (MRG32k3a, L'Ecuyer 1999). Started with the same seed, it wires the same network in every language.
 
