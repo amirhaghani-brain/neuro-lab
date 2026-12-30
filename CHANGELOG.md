@@ -36,6 +36,13 @@ connect networks that learn, and look into a brain, with every tool beside it.
   read and change any region while it runs.
 - `nl.show(...)` draws results in 3D and in charts, in the Studio or as one page
   that opens anywhere.
+- **Export to eight languages**: `lab export last model.rs`, and `.c .cs .jl .m .go
+  .js .py`. Each is one file that needs no library and gives the same spikes. It
+  compares itself with NeuroLab's run. Also for NEURON, NEST, Brian 2 and XPPAUT,
+  and with a page of its own in the Studio.
+- **Models from other tools**: `lab import` opens NeuroML 2 and XPPAUT files as
+  programs in Neuro, ready to change. Or drop them on the Studio.
+- `nl.export` and `nl.open_model` do the same in Python.
 - **"The maths you need"** in the guide: eleven ideas, each with a small program.
 
 ### Changed
@@ -46,6 +53,9 @@ connect networks that learn, and look into a brain, with every tool beside it.
 
 ### Fixed
 
+- The Izhikevich and the adaptive exponential neuron live through the rest of a
+  time step after a spike. Before, each spike cost them up to half a step, so they
+  fired slightly too slowly. Runs with these two can differ in the last digits.
 - Facts and sources in the guide and the tools were checked against the papers and
   the original data, and thirty of them were corrected or worded more carefully.
 

@@ -32,10 +32,10 @@ lab repeat last --seed 5              # the same with other random numbers
 ```sh
 lab export last figure.svg            # every chart, as vectors, for a paper
 lab export last numbers.csv           # every number behind them
-lab export last model.py              # the model as a Brian 2 script
+lab export last model.rs              # the model as a program, here in Rust
 ```
 
-SVG files open in Inkscape and Illustrator, and stay sharp at any size. The table has one row for each number, so it opens in any program.
+SVG files open in Inkscape and Illustrator, and stay sharp at any size. The table has one row for each number, so it opens in any program. For the model there are [eight languages and four simulators](#elsewhere).
 
 ## What is in a run
 

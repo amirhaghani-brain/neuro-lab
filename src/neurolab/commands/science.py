@@ -820,7 +820,7 @@ def import_cmd(ctx, file, output, only_show, force):
         if only_show:
             click.echo(made.text, nl=False)
             return
-        target = output or workspace.path / "models" / f"{re.sub(r'[^A-Za-z0-9_-]+', '_', file.stem).strip('_') or 'model'}.neuro"
+        target = output or workspace / "models" / f"{re.sub(r'[^A-Za-z0-9_-]+', '_', file.stem).strip('_') or 'model'}.neuro"
         if target.suffix != ".neuro":
             raise ValueError("The program should end in .neuro.")
         if target.exists() and not force:
@@ -830,7 +830,7 @@ def import_cmd(ctx, file, output, only_show, force):
         console.print(f"Wrote {short(target)}: the {made.source} model as a program in Neuro.", markup=False, soft_wrap=True)
         for note in made.notes:
             console.print(f"- {note}", markup=False, soft_wrap=True)
-        name = target.stem if target.parent == workspace.path / "models" else short(target)
+        name = target.stem if target.parent == workspace / "models" else short(target)
         console.print(f"Run it   lab sim {name}\nSee it   lab studio", markup=False, soft_wrap=True)
 
 

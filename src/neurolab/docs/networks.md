@@ -115,4 +115,4 @@ Points 2 and 3 are independent. In the gamma example the group keeps a beat alth
 
 ## How large can it be?
 
-A few thousand neurons with a million synapses run in seconds to a minute on a laptop. For more than about ten thousand neurons, or neurons with branches, export the network with `lab export last model.py` and continue in Brian 2.
+A few thousand neurons with a million synapses run in seconds to a minute on a laptop. For more than about ten thousand neurons, or neurons with branches, [take the network to another simulator](#elsewhere): `lab export last model.py --to nest`, `neuron` or `brian2`.

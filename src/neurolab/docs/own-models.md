@@ -91,6 +91,6 @@ Then three questions that no program can answer for you:
 ## Take it with you
 
 ```sh
-lab export last model.py              # the same model as a Brian 2 script
+lab export last model.rs              # the same model in Rust, or eleven others
 lab export last figure.svg            # the figures, ready for a paper
 ```

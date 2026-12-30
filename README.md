@@ -212,7 +212,8 @@ lab results
 lab repeat 3                  # the same, down to the last digit?
 lab repeat 3 -p I=350         # one thing changed
 lab compare 1 2               # two runs, or a run and a recording
-lab export last model.py      # the same neuron, written for Brian 2
+lab export last model.rs      # the same neuron in Rust, or for NEURON, NEST, Brian 2
+lab import cell.nml           # a model from NeuroML or XPPAUT, as a program to change
 ```
 
 Every run keeps its settings, its data and the command that made it, in a plain
