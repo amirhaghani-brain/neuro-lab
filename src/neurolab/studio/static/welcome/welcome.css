@@ -1,0 +1,38 @@
+/* The welcome: a layer over the whole window. The picture lies below, the words above it, and the light of a cell is the only colour. */
+.welcome{position:fixed;inset:0;z-index:80;overflow:hidden;outline:0;background:radial-gradient(90% 85% at 70% 46%,color-mix(in srgb,var(--panel) 75%,var(--raise)),var(--bg) 72%);color:var(--ink)}
+.welcome[dir=rtl]{background:radial-gradient(90% 85% at 30% 46%,color-mix(in srgb,var(--panel) 75%,var(--raise)),var(--bg) 72%)}
+.welcome .sight,.welcome .sight>*{position:absolute;inset:0}.welcome .sight.mirror{transform:scaleX(-1)}.welcome canvas{display:block}
+.welcome .deep,.welcome .mid{right:auto;height:100%;max-width:none;will-change:transform}.welcome .world{will-change:transform}.welcome .world canvas{position:absolute;top:0;height:100%}.welcome .lights{width:100%;height:100%}
+.welcome .veil{background:linear-gradient(to right,color-mix(in srgb,var(--bg) 88%,transparent),color-mix(in srgb,var(--bg) 62%,transparent) 26%,transparent 44%)}
+.welcome.near{cursor:grab}.welcome.pulling,.welcome.pulling *{cursor:grabbing!important}
+.welcome>header{position:absolute;inset:0 0 auto;display:flex;align-items:center;justify-content:space-between;height:62px;padding:0 clamp(12px,2vw,26px) 0 clamp(20px,3vw,40px)}.welcome[dir=rtl]>header{padding:0 clamp(20px,3vw,40px) 0 clamp(12px,2vw,26px)}
+.welcome .sign{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:500}.welcome .sign .icon{width:22px;height:22px}
+.welcome .hello{position:absolute;inset-inline-start:clamp(24px,8vw,128px);top:50%;translate:0 -50%;font-size:clamp(40px,5.2vw,76px);line-height:1.05;letter-spacing:-.035em;font-weight:500;max-width:9ch;opacity:0;pointer-events:none;transition:opacity .35s}.welcome .hello.on{opacity:1;animation:hello 1s cubic-bezier(.2,.7,.2,1) backwards}
+
+.welcome .query{position:absolute;inset-block:62px 66px;inset-inline-start:clamp(24px,8vw,128px);width:min(500px,42vw);display:flex;visibility:hidden;opacity:0}.welcome .query.on{visibility:visible;opacity:1}.welcome .query.gone{opacity:0;transition:opacity .18s ease-in}
+.welcome .inner{margin:auto 0;width:100%;position:relative}.welcome .query h1{font-size:clamp(28px,3.1vw,46px);line-height:1.1;font-weight:500;letter-spacing:-.026em;text-wrap:balance}.welcome .greet{color:var(--soft);font-size:16px;padding-bottom:14px}.welcome .greet b{color:var(--ink);font-weight:500}
+.welcome .picks{display:grid;margin-top:clamp(16px,3.2vh,30px)}
+.welcome .pick{position:relative;display:grid;gap:2px;align-content:center;min-height:clamp(64px,10.4vh,88px);padding:10px 4px 11px 0;border:0;border-top:1px solid var(--rule);background:none;text-align:start;touch-action:none;user-select:none;transition:padding .18s}.welcome .pick:last-child{border-bottom:1px solid var(--rule)}
+.welcome .pick b{font-size:19px;line-height:1.3;font-weight:500}.welcome .pick small{font-size:15px;line-height:1.4;color:var(--soft);text-wrap:pretty}.welcome .pick::before{content:"";position:absolute;inset:0 -4px 0 -16px;background:linear-gradient(to right,transparent,color-mix(in srgb,var(--ink) 7%,transparent) 12%,color-mix(in srgb,var(--ink) 3%,transparent));opacity:0;transition:opacity .16s;pointer-events:none}.welcome .pick:hover::before,.welcome .pick:focus-visible::before{opacity:1}.welcome .pick:hover{border-top-color:var(--edge)}
+/* The keyboard is here: both lines of the answer are drawn in ink, and its light is large. */
+.welcome .pick:focus-visible{outline:0;border-radius:0;z-index:1;border-top-color:var(--ink);box-shadow:0 1px var(--ink)}.welcome .query:focus{outline:0}
+.welcome .pick[aria-pressed=true] b::after{content:"";display:inline-block;width:8px;height:8px;margin-inline-start:9px;border-radius:50%;background:var(--a);vertical-align:.1em}
+.welcome .many .picks{grid-template-columns:1fr}.welcome .many .pick{min-height:46px;padding-block:6px}
+.welcome .nudge{padding-top:14px;font-size:14.5px;color:var(--soft)}.welcome .segment{margin-top:clamp(12px,2.4vh,22px)}
+.welcome .query.on .inner>*,.welcome .query.on .pick{animation:words .42s cubic-bezier(.2,.7,.2,1) backwards}.welcome .query.on .inner>.picks{animation:none}.welcome .query.on h1{animation-delay:.05s}.welcome .query.on .segment{animation-delay:.1s}.welcome .query.on .pick{animation-delay:.12s}.welcome .query.on .pick:nth-child(2){animation-delay:.17s}.welcome .query.on .pick:nth-child(n+3){animation-delay:.22s}.welcome .query.on .nudge{animation-delay:.34s}
+
+.welcome .volt{position:absolute;inset-inline-end:clamp(20px,3vw,40px);bottom:24px;width:270px;transition:opacity .25s}.welcome .volt canvas{width:100%;height:104px}.welcome .volt figcaption{display:flex;justify-content:space-between;font-size:13.5px;color:var(--soft);padding-top:4px}.welcome .volt output{color:var(--ink);font-variant-numeric:tabular-nums}
+.welcome .marks{position:absolute;inset-inline-start:clamp(24px,8vw,128px);bottom:18px;display:flex;align-items:center;gap:10px}.welcome .marks ol{display:flex;list-style:none;margin-inline-start:-10px}
+.welcome .marks li button{position:relative;display:grid;place-items:center;width:30px;height:32px;padding:0;border:0;background:none;cursor:default}.welcome .marks li button::before{content:"";width:8px;height:8px;border-radius:50%;border:1.5px solid var(--edge);transition:background .2s,border-color .2s}.welcome .marks li+li button::after{content:"";position:absolute;inset-inline:-9px 21px;top:50%;height:1.5px;background:var(--rule)}
+.welcome .marks .past{cursor:pointer}.welcome .marks .past::before{background:var(--soft);border-color:var(--soft)}.welcome .marks .past:hover::before{background:var(--ink);border-color:var(--ink)}.welcome .marks .here::before{width:11px;height:11px;background:var(--a);border-color:var(--a)}
+.welcome .final h1{font-size:clamp(34px,4.4vw,64px);letter-spacing:-.032em;line-height:1.06}.welcome .final .lead{font-size:18px;color:var(--soft);padding-top:14px}.welcome.ending .marks,.welcome.ending .volt,.welcome.ending>header .btn{opacity:0;pointer-events:none}
+.welcome .hub{position:absolute;translate:0 -50%;line-height:1.2;font-size:18px;font-weight:500;color:var(--soft);opacity:0;transition:opacity .3s,color .3s}.welcome .hub.on{opacity:1}.welcome .hub.chosen{color:var(--ink);font-size:24px}
+
+.welcome.up .query{inset-inline:22px;width:auto}.welcome.up .inner{margin:auto 0 0}.welcome.up .pick{min-height:62px;padding-inline-end:66px}.welcome.up .pick b{font-size:17px}.welcome.up .pick small{font-size:14px}.welcome.up .query h1{font-size:26px;max-width:17ch}.welcome.up .greet{font-size:15px;padding-bottom:8px}.welcome.up .nudge{padding-top:10px;font-size:14px}
+.welcome.up .marks{inset-inline-start:22px;bottom:12px}.welcome.up .volt{width:128px;bottom:12px;inset-inline-end:20px}.welcome.up .volt canvas{height:40px}.welcome.up .volt figcaption{display:none}.welcome.up .veil{background:linear-gradient(to top,color-mix(in srgb,var(--bg) 90%,transparent) 40%,transparent 66%)}.welcome.up .hello{top:62%;inset-inline-start:22px}.welcome.up .query.final .inner{margin:auto 0 22%}
+
+@keyframes words{from{opacity:0;transform:translateY(10px)}}
+@keyframes hello{from{opacity:0;transform:translateY(16px)}}
+/* The spike of the last question brings the new light or dark with it: a circle that opens from the cell. */
+:root.welcomes::view-transition-old(root){animation:none;mix-blend-mode:normal}:root.welcomes::view-transition-new(root){animation:open-up .62s cubic-bezier(.3,.1,.3,1);mix-blend-mode:normal}
+@keyframes open-up{from{clip-path:circle(0 at var(--x,50%) var(--y,50%))}to{clip-path:circle(150vmax at var(--x,50%) var(--y,50%))}}
