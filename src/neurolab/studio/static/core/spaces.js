@@ -26,6 +26,8 @@
   NL.level = () => (NL.desk.you || {}).level || "";
   // How many times a word is explained where it is met. After that it is explained when you touch it.
   NL.explains = () => ({ new: 3, some: 1, expert: 0 })[NL.level()] ?? 2;
+  // The program that the Station and the start of Build begin with.
+  NL.firstProgram = () => ({ some: "pair", expert: "hh" })[NL.level()] || "leaky";
   NL.about = changes => { NL.keep({ you: { ...(NL.desk.you || {}), ...changes } }); document.documentElement.dataset.level = NL.level(); NL.tell("you"); };
 
   // -- how it looks ---------------------------------------------------------------------------------------------------
