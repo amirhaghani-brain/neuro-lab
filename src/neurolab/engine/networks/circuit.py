@@ -15,7 +15,14 @@ The file is TOML, and reads like the methods section of a paper::
 
 Any neuron works in a group: a built-in one, one from the library, or your own
 file of equations. Synapses can pass conductances, currents or plain kicks,
-tire and recover, saturate, and learn from the timing of spikes.
+tire and recover, saturate, and learn from the timing of spikes. Gap junctions
+(``kind = "gap"``) let current flow between two neurons all the time.
+
+A wiring diagram enters as a list: ``pattern = "list"`` with ``pairs``, three
+rows with the number of the sender, the number of the listener and how many
+synapses join them (below zero for synapses that hold back). Neurons are counted from 1, as in the labels of a run.
+``only = {E = [1, 2]}`` lets a stimulus or a background reach some neurons of a
+group, and ``only_from`` and ``only_to`` do it for synapses.
 """
 
 from __future__ import annotations
@@ -37,15 +44,15 @@ from ..recording import Recording, Trace
 from ..neurons.simulate import SHAPES, Stimulus, broadcast
 
 TOP = ("name", "about", "reference", "time", "dt", "groups", "inputs", "background", "synapses", "stimuli", "record", "neurons")
-GROUP = ("neuron", "preset", "count", "params", "spread", "each", "measured", "noise", "scatter")
+GROUP = ("neuron", "preset", "count", "params", "spread", "each", "measured", "noise", "scatter", "deaf", "names", "places")
 INPUT = ("count", "rate", "start", "stop", "wave", "profile", "every", "file", "times")
-BACKGROUND = ("to", "rate", "weight", "receptor", "kind", "decay", "rise", "reversal", "magnesium", "start", "stop", "profile", "every")
+BACKGROUND = ("to", "rate", "weight", "receptor", "kind", "decay", "rise", "reversal", "magnesium", "start", "stop", "profile", "every", "only")
 SYNAPSE = ("from", "to", "receptor", "kind", "chance", "each", "pattern", "near", "weight", "spread", "delay", "delay_spread",
-           "decay", "rise", "reversal", "magnesium", "saturates", "fatigue", "learn")
-STIMULUS = ("to", "current", "start", "stop", "shape", "frequency", "width", "part")
+           "decay", "rise", "reversal", "magnesium", "saturates", "fatigue", "learn", "pairs", "only_from", "only_to")
+STIMULUS = ("to", "current", "start", "stop", "shape", "frequency", "width", "part", "only")
 RECORD = ("voltage", "field", "weights")
-KINDS = ("conductance", "current", "kick")
-PATTERNS = ("random", "all", "one-to-one")
+KINDS = ("conductance", "current", "kick", "gap")
+PATTERNS = ("random", "all", "one-to-one", "list")
 #: Usual numbers for the receptors of cortex. Everything can be changed in the file.
 RECEPTORS: Dict[str, Dict[str, Any]] = {
     "ampa": {"kind": "conductance", "decay": 2.0, "rise": 0.0, "reversal": 0.0},
@@ -59,6 +66,7 @@ LEARN = {
     "balance": {"target": 5.0, "speed": 0.01, "tau": 20.0, "max": None},
 }
 MOST_SYNAPSES = 30_000_000
+MOST_LISTED = 200_000            # connections written out one by one inside a description
 
 
 # -- reading the file ----------------------------------------------------------------
@@ -107,8 +115,11 @@ def complete(data: Mapping[str, Any], name: str, folder: Optional[Path] = None) 
         where = f"{name}, background {key}"
         check_keys(row, BACKGROUND, where)
         out = _receptor(row, where)
-        out.update(to=_names(row.get("to"), listeners, f"{where}: to"), rate=_positive(row.get("rate"), f"{where}: rate", zero=True),
-                   weight=a_number(row.get("weight"), f"{where}: weight"), **_window(row, where), **_profile(row, where))
+        if out["kind"] == "gap":
+            raise ValueError(f"{where}: spikes cannot arrive through a gap junction")
+        out["to"] = _names(row.get("to"), listeners, f"{where}: to")
+        out.update(rate=_positive(row.get("rate"), f"{where}: rate", zero=True),
+                   weight=a_number(row.get("weight"), f"{where}: weight"), **_window(row, where), **_profile(row, where), **_only(row, "only", out["to"], spec, where))
         spec["background"][key] = out
     for key, row in (data.get("synapses") or {}).items():
         spec["synapses"][key] = _synapse(key, row, spec, name)
@@ -121,8 +132,9 @@ def complete(data: Mapping[str, Any], name: str, folder: Optional[Path] = None) 
         part = row.get("part", [0.0, 1.0])
         if not isinstance(part, list) or len(part) != 2 or not 0 <= a_number(part[0], where) < a_number(part[1], where) <= 1:
             raise ValueError(f"{where}: part says which share of the group, such as [0, 0.25]")
+        to = _names(row.get("to"), listeners, f"{where}: to")
         spec["stimuli"][key] = {
-            "to": _names(row.get("to"), listeners, f"{where}: to"), "current": a_number(row.get("current"), f"{where}: current"),
+            "to": to, **_only(row, "only", to, spec, where), "current": a_number(row.get("current"), f"{where}: current"),
             "shape": shape, "frequency": _positive(row.get("frequency", 8), f"{where}: frequency"),
             "width": _positive(row.get("width", 5), f"{where}: width"), "part": [float(part[0]), float(part[1])], **_window(row, where)}
     record = dict(data.get("record") or {})
@@ -166,6 +178,51 @@ def _names(value: Any, known: Sequence[str], where: str) -> List[str]:
     return [str(n) for n in names]
 
 
+def _only(row: Mapping[str, Any], key: str, groups: Sequence[str], spec: Mapping[str, Any], where: str) -> Dict[str, Any]:
+    """Some neurons of a group, by their numbers from 1 on. In order, and each once."""
+    if not row.get(key):
+        return {}
+    if not isinstance(row[key], Mapping):
+        raise ValueError(f"{where}: {key} should say which neurons of a group, such as {key} = {{ E = [1, 2, 3] }}")
+    out: Dict[str, List[int]] = {}
+    for name, who in row[key].items():
+        if name not in groups:
+            raise ValueError(f"{where}, {key}: '{name}' is not among {', '.join(groups)}")
+        most = (spec["groups"].get(name) or spec["inputs"].get(name))["count"]
+        numbers = sorted({_whole_number(n, f"{where}, {key}") for n in (who if isinstance(who, list) else [who])})
+        if not numbers or numbers[-1] > most:
+            raise ValueError(f"{where}, {key}: {name} has the neurons 1 to {most}" + (f", so there is no {numbers[-1]}" if numbers else ""))
+        out[str(name)] = numbers
+    return {key: out}
+
+
+def _listed(row: Mapping[str, Any], out: Mapping[str, Any], spec: Mapping[str, Any], where: str) -> List[List[float]]:
+    """The connections of a wiring diagram, checked."""
+    pairs = row.get("pairs")
+    if not isinstance(pairs, list) or len(pairs) not in (2, 3) or not all(isinstance(r, list) for r in pairs) or len({len(r) for r in pairs}) != 1:
+        raise ValueError(f"{where}: pairs should be rows of the same length: the senders, the listeners and how many synapses join them")
+    if len(out["from"]) != 1 or len(out["to"]) != 1:
+        raise ValueError(f"{where}: a list of connections leads from one group to one group")
+    if len(pairs[0]) > MOST_LISTED:
+        raise ValueError(f"{where}: that is over {MOST_LISTED:,} connections in a list")
+    sizes = [(spec["groups"].get(out["from"][0]) or spec["inputs"].get(out["from"][0]))["count"], spec["groups"][out["to"][0]]["count"]]
+    try:
+        rows = [np.asarray(r, dtype=float) for r in pairs]
+    except (TypeError, ValueError):
+        raise ValueError(f"{where}: pairs holds something that is not a number") from None
+    if len(rows) == 2:
+        rows.append(np.ones(rows[0].size))
+    if not all(np.isfinite(r).all() for r in rows):
+        raise ValueError(f"{where}: every connection needs a number of synapses")
+    if (rows[2] < 0).any() and (out["kind"] not in ("kick", "current") or row.get("learn")):
+        raise ValueError(f"{where}: only kicks and currents can hold back with a number below zero. Conductances do it with their reversal")
+    for r, most, who in zip(rows, sizes, ("sender", "listener")):
+        if r.size and (r.min() < 1 or r.max() > most or (r != np.rint(r)).any()):
+            raise ValueError(f"{where}: a {who} has a number from 1 to {most}")
+    order = np.lexsort((rows[1], rows[0]))
+    return [rows[0][order].astype(int).tolist(), rows[1][order].astype(int).tolist(), [int(x) if x == int(x) else float(x) for x in rows[2][order].tolist()]]
+
+
 def _group(key: str, row: Mapping[str, Any], spec: Dict[str, Any], name: str, folder: Optional[Path]) -> Dict[str, Any]:
     where = f"{name}, group {key}"
     check_keys(row, GROUP, where)
@@ -205,7 +262,18 @@ def _group(key: str, row: Mapping[str, Any], spec: Dict[str, Any], name: str, fo
         count = count or len(column)
         if len(column) != count:
             raise ValueError(f"{where}, each: {k} has {len(column)} values for {count} neurons")
-    return {"neuron": model, "preset": preset, "count": _whole_number(count or 100, f"{where}: count"), "params": values, "each": each,
+    count = _whole_number(count or len(row.get("names") or ()) or 100, f"{where}: count")
+    extra: Dict[str, Any] = {"deaf": True} if row.get("deaf") else {}
+    if row.get("names") is not None:
+        if not isinstance(row["names"], list) or len(row["names"]) != count or not all(isinstance(n, str) for n in row["names"]):
+            raise ValueError(f"{where}: names should be a list with a name for every one of the {count} neurons")
+        extra["names"] = [n[:60] for n in row["names"]]
+    if row.get("places") is not None:
+        places = row["places"]
+        if not isinstance(places, list) or len(places) != count or not all(isinstance(q, list) and len(q) == 3 for q in places):
+            raise ValueError(f"{where}: places should be a list with three numbers for every one of the {count} neurons")
+        extra["places"] = [[a_number(x, f"{where}: places") for x in q] for q in places]
+    return {**extra, "neuron": model, "preset": preset, "count": count, "params": values, "each": each,
             "spread": {k: _positive(v, f"{where}: the spread of {k}", zero=True) for k, v in spread.items()},
             "noise": _positive(row.get("noise", 0), f"{where}: noise", zero=True),
             "scatter": _positive(row.get("scatter", 5), f"{where}: scatter", zero=True)}
@@ -300,6 +368,8 @@ def _receptor(row: Mapping[str, Any], where: str) -> Dict[str, Any]:
             base[key] = row[key]
     if base["kind"] not in KINDS:
         raise ValueError(f"{where}: the kind should be one of {', '.join(KINDS)}")
+    if base["kind"] == "gap":
+        return {"kind": "gap", "decay": 5.0, "rise": 0.0, "reversal": 0.0, "magnesium": 0.0}      # none of these mean anything here
     base["decay"] = _positive(base["decay"], f"{where}: decay")
     base["rise"] = _positive(base["rise"], f"{where}: rise", zero=True)
     base["reversal"] = a_number(base["reversal"], f"{where}: reversal")
@@ -316,7 +386,7 @@ def _synapse(key: str, row: Mapping[str, Any], spec: Mapping[str, Any], name: st
     out = _receptor(row, where)
     out["from"] = _names(row.get("from"), [*groups, *spec["inputs"]], f"{where}: from")
     out["to"] = _names(row.get("to"), groups, f"{where}: to")
-    pattern = str(row.get("pattern", "random" if "chance" in row or "each" in row else "all"))
+    pattern = str(row.get("pattern", "list" if "pairs" in row else "random" if "chance" in row or "each" in row else "all"))
     if pattern not in PATTERNS:
         raise ValueError(f"{where}: the pattern should be one of {', '.join(PATTERNS)}")
     out["pattern"] = pattern
@@ -329,9 +399,17 @@ def _synapse(key: str, row: Mapping[str, Any], spec: Mapping[str, Any], name: st
                 raise ValueError(f"{where}: chance goes from 0 to 1")
         else:
             out["each"] = _whole_number(row["each"], f"{where}: each")
+    if pattern == "list":
+        out["pairs"] = _listed(row, out, spec, where)
+    elif "pairs" in row:
+        raise ValueError(f'{where}: pairs belongs to pattern = "list"')
+    out.update(_only(row, "only_from", out["from"], spec, where))
+    out.update(_only(row, "only_to", out["to"], spec, where))
+    if pattern == "list" and ("only_from" in out or "only_to" in out):
+        raise ValueError(f"{where}: a list of connections already says which neurons")
     if row.get("near") is not None:
         out["near"] = _positive(row["near"], f"{where}: near")
-        if pattern == "one-to-one" or "each" in out:
+        if pattern in ("one-to-one", "list") or "each" in out:
             raise ValueError(f"{where}: near works with chance, or with pattern = \"all\"")
     out["weight"] = a_number(row.get("weight"), f"{where}: weight")
     out["spread"] = _positive(row.get("spread", 0), f"{where}: spread", zero=True)
@@ -340,6 +418,13 @@ def _synapse(key: str, row: Mapping[str, Any], spec: Mapping[str, Any], name: st
     out["saturates"] = _positive(row.get("saturates", 0), f"{where}: saturates", zero=True)
     if out["saturates"] > 1:
         raise ValueError(f"{where}: saturates goes from 0 to 1")
+    if out["kind"] == "gap":
+        odd = [k for k in ("each", "near", "fatigue", "learn", "delay_spread") if row.get(k)]
+        if odd or out["saturates"]:
+            raise ValueError(f"{where}: a gap junction has no {odd[0] if odd else 'saturates'}. It joins two neurons all the time")
+        if out["weight"] < 0 or any(n in spec["inputs"] for n in out["from"]):
+            raise ValueError(f"{where}: a gap junction joins two neurons with a voltage, and its strength is zero or more")
+        return out
     if row.get("fatigue"):
         check_keys(row["fatigue"], FATIGUE, f"{where}, fatigue")
         use = _positive(row["fatigue"].get("use", 0.5), f"{where}, fatigue: use")
@@ -507,8 +592,33 @@ class _Path:
     marks: Dict[str, Any] = field(default_factory=dict)
 
 
+def _some_of(row: Mapping[str, Any], key: str, group: str) -> Optional[np.ndarray]:
+    """The chosen neurons of a group, counted from 0. Nothing when all are meant."""
+    chosen = (row.get(key) or {}).get(group)
+    return None if chosen is None else np.asarray(chosen, dtype=int) - 1
+
+
+def _wired(rng: np.random.Generator, row: Mapping[str, Any], source: str, target: str, senders: int, listeners: int, where: str) -> Tuple[np.ndarray, np.ndarray, Optional[np.ndarray]]:
+    """:func:`_wire`, between some neurons of the two groups if the description says so."""
+    a, b = _some_of(row, "only_from", source), _some_of(row, "only_to", target)
+    same = source == target
+    if a is None and b is None:
+        return _wire(rng, row, senders, listeners, same, where)
+    a, b = np.arange(senders) if a is None else a, np.arange(listeners) if b is None else b
+    alike = same and np.array_equal(a, b)
+    pre, post, factor = _wire(rng, row, a.size, b.size, alike, where)
+    pre, post = a[pre], b[post]
+    if same and not alike:                                  # a neuron never sends to itself
+        apart = pre != post
+        pre, post, factor = pre[apart], post[apart], None if factor is None else factor[apart]
+    return pre, post, factor
+
+
 def _wire(rng: np.random.Generator, row: Mapping[str, Any], senders: int, listeners: int, same: bool, where: str) -> Tuple[np.ndarray, np.ndarray, Optional[np.ndarray]]:
     """Pairs of (sender, listener), sorted by sender, with a factor for the weight when distance matters."""
+    if row["pattern"] == "list":
+        pre, post, many = row["pairs"]
+        return np.asarray(pre, dtype=int) - 1, np.asarray(post, dtype=int) - 1, np.asarray(many, dtype=float)
     if row["pattern"] == "one-to-one":
         if senders != listeners:
             raise ValueError(f"{where}: one-to-one needs two groups of the same size, not {senders} and {listeners}")
@@ -616,10 +726,11 @@ def simulate_circuit(spec: Mapping[str, Any], *, params: Optional[Mapping[str, f
         return channels[tag]
 
     paths = _paths(spec, channel, lots["wiring"], dt)
+    gaps = _gaps(spec, np.random.default_rng([seed, 4]))
     drips = []
     for key, row in spec["background"].items():
         for to in row["to"]:
-            drips.append((row, channel(to, row), spec["groups"][to]["count"], row["rate"] * dt / 1000.0 * _along(row, np.arange(steps) * dt)))
+            drips.append((row, channel(to, row), spec["groups"][to]["count"], _some_of(row, "only", to), row["rate"] * dt / 1000.0 * _along(row, np.arange(steps) * dt)))
     for c in channels.values():
         c.prepare(dt)
     mine = {key: [c for tag, c in channels.items() if tag[0] == key] for key in cells}
@@ -633,8 +744,9 @@ def simulate_circuit(spec: Mapping[str, Any], *, params: Optional[Mapping[str, f
         shape = Stimulus(row["shape"], row["start"], row["stop"], row["frequency"], row["width"]).envelope(clock, duration) * row["current"]
         for to in row["to"]:
             n = spec["groups"][to]["count"]
-            part = slice(int(round(row["part"][0] * n)), max(int(round(row["part"][0] * n)) + 1, int(round(row["part"][1] * n))))
-            pushes[to].append((shape, None if part == slice(0, n) else part))
+            part: Any = slice(int(round(row["part"][0] * n)), max(int(round(row["part"][0] * n)) + 1, int(round(row["part"][1] * n))))
+            chosen = _some_of(row, "only", to)
+            pushes[to].append((shape, chosen if chosen is not None else None if part == slice(0, n) else part))
     fed: Dict[str, List[np.ndarray]] = {key: [] for key in cells}
     for to, sources in (feeds or {}).items():
         for source in sources:
@@ -652,7 +764,7 @@ def simulate_circuit(spec: Mapping[str, Any], *, params: Optional[Mapping[str, f
     watch = {k: min(int(spec["record"]["voltage"]), spec["groups"][k]["count"]) for k in cells}
     volts = {k: np.empty((w, samples)) for k, w in watch.items() if w}
     marked = {k: np.zeros(w, dtype=bool) for k, w in watch.items()}
-    want_field = spec["record"]["field"] and any(c.kind != "kick" for c in channels.values())
+    want_field = spec["record"]["field"] and (bool(gaps) or any(c.kind != "kick" for c in channels.values()))
     fields = np.zeros((len(cells), samples)) if want_field else None
     slow_every = max(1, int(round(max(10.0, duration / 1000) / dt)))
     drift = np.empty((len(learners), (steps + slow_every - 1) // slow_every)) if learners else None
@@ -664,6 +776,9 @@ def simulate_circuit(spec: Mapping[str, Any], *, params: Optional[Mapping[str, f
     if stimulator is not None:
         stimulator.begin(dt, steps)
     shock = 0.0
+    before_: Dict[str, np.ndarray] = {}
+    joined: Dict[str, np.ndarray] = {}
+    deaf = {key: bool(g.get("deaf")) for key, g in spec["groups"].items()}
 
     def note(key: str, who: np.ndarray, when: np.ndarray) -> None:
         out_t.append(when)
@@ -671,13 +786,18 @@ def simulate_circuit(spec: Mapping[str, Any], *, params: Optional[Mapping[str, f
 
     for k in range(steps):
         listened = 0.0
-        for row, c, n, expected in drips:
+        for row, c, n, chosen, expected in drips:
             if row["start"] <= clock[k] < (duration if row["stop"] is None else row["stop"]) and expected[k]:
                 slot = k % c.depth
-                c.ring[slot] += row["weight"] * lots["inputs"].poisson(expected[k], n)
+                if chosen is None:
+                    c.ring[slot] += row["weight"] * lots["inputs"].poisson(expected[k], n)
+                else:
+                    c.ring[slot, chosen] += row["weight"] * lots["inputs"].poisson(expected[k], chosen.size)
                 c.used[slot] = True
         for q in learners:
             _learn_arrivals(q, k)
+        if gaps:
+            joined = _through_gaps(gaps, {key: cells[key].voltage(states[key]) for key in names}, before_)
         for at, key in enumerate(names):
             cell, state, p = cells[key], states[key], values[key]
             v = cell.voltage(state)
@@ -690,8 +810,19 @@ def simulate_circuit(spec: Mapping[str, Any], *, params: Optional[Mapping[str, f
                 volts[key][:, k // every] = shown
             current: Any = p["I"]
             heard = 0.0
+            if key in joined:
+                current = current + joined[key]
+                heard += float(np.abs(joined[key]).mean())
+            resting = None
+            if deaf[key]:                                   # what arrives while these neurons rest is lost, and so is what was still fading
+                hold = state.get("hold", state.get("_hold"))
+                resting = None if hold is None else np.flatnonzero(hold > 0)
             for c in mine[key]:
                 kick = c.arrive(k % c.depth)
+                if resting is not None and resting.size and c.kind != "kick":
+                    c.slow[resting] = 0.0
+                    if c.fast is not None:
+                        c.fast[resting] = 0.0
                 if c.kind == "kick":
                     if kick is not None:
                         hold = state.get("hold", state.get("_hold"))
@@ -727,6 +858,8 @@ def simulate_circuit(spec: Mapping[str, Any], *, params: Optional[Mapping[str, f
                 current = current + jitter[key] * lots["noise"].standard_normal(v.size)
             when = cell.advance(state, p, np.asarray(current), dt)
             fired = np.flatnonzero(~np.isnan(when))
+            if key in before_ and cell.resets and fired.size:
+                before_[key][fired] = cell.voltage(state)[fired]      # no trend across the jump of a reset
             if fired.size:
                 note(key, fired, (k + when[fired]) * dt)
                 marked[key][fired[fired < watch[key]]] = True
@@ -752,7 +885,7 @@ def simulate_circuit(spec: Mapping[str, Any], *, params: Optional[Mapping[str, f
 
     traces: List[Trace] = []
     if volts:
-        traces.append(Trace("voltage", np.vstack(list(volts.values())), every * dt, "mV", [f"{key} {i + 1}" for key, row in volts.items() for i in range(len(row))]))
+        traces.append(Trace("voltage", np.vstack(list(volts.values())), every * dt, "mV", [_name_of(spec, key, i) for key, row in volts.items() for i in range(len(row))]))
     if fields is not None:
         units = {cells[key].current_unit for key in cells}
         traces.append(Trace("synaptic current", fields, every * dt, units.pop() if len(units) == 1 else "", names))
@@ -763,12 +896,74 @@ def simulate_circuit(spec: Mapping[str, Any], *, params: Optional[Mapping[str, f
         spec["name"], duration, np.concatenate(out_t) if out_t else np.empty(0),
         np.concatenate(out_i) if out_i else np.empty(0, dtype=int), count, traces,
         [(key, offset[key], offset[key] + size) for key, size in zip(order, sizes)],
-        [f"{key} {i + 1}" for key, size in zip(order, sizes) for i in range(size)] if count <= 200 else [],
+        [_name_of(spec, key, i) for key, size in zip(order, sizes) for i in range(size)] if count <= 200 or any(g.get("names") for g in spec["groups"].values()) else [],
         meta={**({"driven": True} if stimulator is not None or feeds else {}), "kind": "circuit", "model": spec["name"], "seed": seed, "dt": dt, "circuit": spec, "params": numbers_of(spec),
-              "reference": spec["reference"], "synapses": [{"name": q.name, "from": q.source, "to": q.target, "count": q.count} for q in paths],
+              "reference": spec["reference"], "synapses": [{"name": q.name, "from": q.source, "to": q.target, "count": q.count} for q in [*paths, *gaps]],
               "learned": [{"name": q.name, "max": q.row["learn"]["max"], "before": b, "after": np.histogram(
                   q.weight, bins=40, range=(0, q.row["learn"]["max"]))[0].tolist()} for q, b in zip(learners, before)]},
     )
+
+
+def _name_of(spec: Mapping[str, Any], key: str, i: int) -> str:
+    names = (spec["groups"].get(key) or {}).get("names")
+    return str(names[i]) if names else f"{key} {i + 1}"
+
+
+@dataclass
+class _Gap:
+    """Gap junctions between two groups, or inside one. Every pair is here once."""
+
+    name: str
+    source: str
+    target: str
+    a: np.ndarray
+    b: np.ndarray
+    strength: np.ndarray
+
+    @property
+    def count(self) -> int:
+        return int(self.a.size)
+
+
+def _gaps(spec: Mapping[str, Any], rng: np.random.Generator) -> List[_Gap]:
+    out = []
+    for name, row in spec["synapses"].items():
+        if row["kind"] != "gap":
+            continue
+        for source in row["from"]:
+            for target in row["to"]:
+                sizes = [spec["groups"][g]["count"] for g in (source, target)]
+                a, b, factor = _wired(rng, row, source, target, sizes[0], sizes[1], name)
+                factor = np.ones(a.size) if factor is None else factor
+                if source == target:                        # one junction for a pair, and none from a neuron to itself
+                    if row["pattern"] == "list":
+                        low, high = np.minimum(a, b), np.maximum(a, b)
+                        _, first = np.unique(low * sizes[1] + high, return_index=True)
+                        first = first[low[first] != high[first]]
+                        a, b, factor = low[first], high[first], factor[first]
+                    else:
+                        once = a < b
+                        a, b, factor = a[once], b[once], factor[once]
+                strength = row["weight"] * factor
+                if row["spread"]:
+                    strength = np.maximum(strength + row["spread"] * rng.standard_normal(a.size), 0.0)
+                out.append(_Gap(f"{name} {source}>{target}" if len(row["from"]) * len(row["to"]) > 1 else name, source, target, a, b, strength))
+    return out
+
+
+def _through_gaps(gaps: Sequence[_Gap], volts: Mapping[str, np.ndarray], before: Dict[str, np.ndarray]) -> Dict[str, np.ndarray]:
+    """The current through all junctions in the middle of the coming step, with the voltages carried on as they were moving."""
+    ahead, out = {}, {}
+    for key in {k for g in gaps for k in (g.source, g.target)}:
+        v = volts[key]
+        ahead[key] = v + 0.5 * (v - before.get(key, v))
+        before[key] = v.copy()
+        out[key] = np.zeros(v.size)
+    for g in gaps:
+        flow = g.strength * (ahead[g.target][g.b] - ahead[g.source][g.a])
+        out[g.source] += np.bincount(g.a, flow, minlength=out[g.source].size)
+        out[g.target] -= np.bincount(g.b, flow, minlength=out[g.target].size)
+    return out
 
 
 class _Sender:
@@ -804,6 +999,8 @@ def _paths(spec: Mapping[str, Any], channel: Callable[..., _Channel], rng: np.ra
     paths = []
     amount = 0
     for name, row in spec["synapses"].items():
+        if row["kind"] == "gap":
+            continue
         for source in row["from"]:
             for target in row["to"]:
                 many = len(row["from"]) * len(row["to"]) > 1
@@ -812,13 +1009,14 @@ def _paths(spec: Mapping[str, Any], channel: Callable[..., _Channel], rng: np.ra
                 q = _Path(f"{name} {source}>{target}" if many else name, row, source, target, senders, listeners, channel(target, row),
                           max(1, int(round(row["delay"] / dt))))
                 same = source == target
-                q.uniform = row["pattern"] == "all" and not row.get("near") and not row["spread"] and not row["delay_spread"] and not row.get("learn")
+                q.uniform = row["pattern"] == "all" and not row.get("near") and not row["spread"] and not row["delay_spread"] and not row.get("learn") \
+                    and source not in row.get("only_from", ()) and target not in row.get("only_to", ())
                 if q.uniform:
                     q.count = senders * listeners - (senders if same else 0)
                     q.marks["same"] = same
                     longest = q.steps
                 else:
-                    src, q.target_of, factor = _wire(rng, row, senders, listeners, same, name)
+                    src, q.target_of, factor = _wired(rng, row, source, target, senders, listeners, name)
                     q.first = np.searchsorted(src, np.arange(senders + 1))
                     q.count = int(src.size)
                     weight = np.full(src.size, float(row["weight"]))

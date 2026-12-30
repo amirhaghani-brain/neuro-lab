@@ -12,6 +12,11 @@
     push A with 2 from 50 to 300 ms
     run 500 ms
 
+    cell leaky N from feeding            # a neuron for every one in a wiring diagram
+    N -> N wired  strength 0.3 mV        # joined as in the diagram, for each synapse
+    A -- B  strength 0.5                 # a gap junction: current flows both ways
+    push N[MN9] with 2                   # some neurons of a group, by name or number
+
 A program says what there is, not what to do step by step, so the order of the
 lines does not matter. It is turned into the same description as a network file
 (see :mod:`circuit`), so everything that works on networks works on it, and the
@@ -111,7 +116,7 @@ class _Neuron:
         self.steps: List[Tuple[str, int]] = []
         self.pause: Optional[Tuple[str, int]] = None
         self.begin: List[Tuple[str, str, int]] = []
-        self.group: Dict[str, float] = {}
+        self.group: Dict[str, Any] = {}
         self.shape = ""
 
 
@@ -128,6 +133,7 @@ class _Reader:
         self.numbers: List[Dict[str, Any]] = []
         self.seed = 1
         self.grammar = Grammar()
+        self.origin: Dict[str, Tuple[str, Any, np.ndarray]] = {}   # group -> the wiring diagram it comes from, and which of its neurons
         self.rows: List[str] = text.replace("\r\n", "\n").replace("\t", "    ").split("\n")
 
     # -- lines and blocks --------------------------------------------------------------------------------
@@ -221,11 +227,19 @@ class _Reader:
     def _step(self, n: _Neuron, step: str, line: int) -> None:
         m = re.fullmatch(r"pause\s+(?:for\s+)?(.+)", step)
         if m:
-            n.pause = (m.group(1), line)
+            n.pause = (self._deaf(n, m.group(1)), line)
             return
         if not re.fullmatch(rf"{NAME}\s*(?:[+\-*/]?=)\s*.+", step):
             raise NeuroError(line, f"after 'then' comes a change, such as v = -65 or w += 2, not '{step}'", step)
         n.steps.append((_bare(step), line))
+
+    @staticmethod
+    def _deaf(n: _Neuron, said: str) -> str:
+        """``pause 2 ms deaf``: what arrives in the pause is lost."""
+        plain = re.sub(r"\s+deaf$", "", said)
+        if plain != said:
+            n.group["deaf"] = True
+        return plain
 
     def _part(self, n: _Neuron, part: str, line: int) -> None:
         m = re.fullmatch(rf"({NAME})\s*'\s*=\s*(.+)", part) or re.fullmatch(rf"d({NAME})\s*/\s*dt\s*=\s*(.+)", part)
@@ -242,7 +256,7 @@ class _Reader:
         if m:
             word, rest = m.groups()
             if word == "pause":
-                n.pause = (rest, line)
+                n.pause = (self._deaf(n, rest), line)
             elif word == "shape":
                 n.shape = self._shape(rest, line)
             else:
@@ -451,9 +465,13 @@ class _Reader:
                 self.lines[name] = line
                 self._number(line, m.group(2), f"{name}.rate")
             return True
+        origin = None
+        m = re.match(rf"(cells?\s+(?:[\w:-]+\s+)?{NAME})\s+from\s+([\w.-]+)\s*(\[[^\]]*\])?(.*)$", said)
+        if m and not re.search(r"->|-\||<->|--", said):
+            origin, said = (m.group(2), (m.group(3) or "")[1:-1].strip()), m.group(1) + m.group(4)
         # "cell A, B" makes neurons of the kind that was described last, "cell quick A" names the kind.
         m = re.fullmatch(r"cells?\s+(.+)", said)
-        if m and not re.match(r"cells?\b", next(iter([k for k in self.neurons if k in ("cell", "cells")]), "")) and not re.search(r"->|-\||<->", said):
+        if m and not re.match(r"cells?\b", next(iter([k for k in self.neurons if k in ("cell", "cells")]), "")) and not re.search(r"->|-\||<->|--", said):
             first = re.match(rf"([\w-]+(?::[\w-]+)?)\s+(?!with\b|shape\b|x\b){NAME}", m.group(1))
             if first and (first.group(1) in self.neurons or is_known(first.group(1).partition(":")[0])):
                 said = m.group(1)
@@ -463,7 +481,9 @@ class _Reader:
                     raise NeuroError(line, "say first what kind of neuron it is, with: neuron leaky. Or take a known one: cell adex A", said)
                 said = f"{above[-1]} {m.group(1)}"
         m = re.fullmatch(rf"([\w-]+(?::[\w-]+)?)\s+({NAME}\s*(?:\[|,|$|\bx\b|\bwith\b|\bshape\b).*)", said)
-        if not m or m.group(1) in WORDS or re.search(r"->|-\||<->", said):
+        if not m or m.group(1) in WORDS or re.search(r"->|-\||<->|--", said):
+            if origin:
+                raise NeuroError(line, "write it as: cell leaky N from worm. The kind of neuron comes first, then a name", said)
             return False
         kind, rest = m.groups()
         if kind not in self.neurons and not is_known(kind.partition(":")[0]):
@@ -485,10 +505,44 @@ class _Reader:
             values[q.group(1)] = (quantity(q.group(2), line, q.group(1)), q.group(2))
         for name, count in self._crowd(who, line):
             self._fresh(name, line)
+            if origin:
+                count = self._from_diagram(name, *origin, line)
             self._make(kind, name, count, values, line)
+            if origin:
+                _, c, those = self.origin[name]
+                row = self.data["groups"][name]
+                row["names"], row["scatter"] = _different(c.names(those)), 0.0
+                if c.place is not None and np.isfinite(c.place[those]).all():
+                    row["places"] = np.round(c.place[those].astype(float), 2).tolist()
             if shape:
                 self.shapes[name] = self._shape(shape.group(1), line)
         return True
+
+    def _from_diagram(self, name: str, diagram: str, which: str, line: int) -> int:
+        """Open a wiring diagram and take its neurons, or some of them."""
+        from ..connectomes.shelf import open_connectome
+
+        places = [p for p in (self.folder, self.folder.parent if self.folder else None) if p]
+        c, trouble = None, ""
+        for place in [*places, None]:
+            try:
+                c = open_connectome(diagram, place)
+                break
+            except LookupError as error:
+                trouble = trouble or str(error.args[0])
+            except (ValueError, OSError) as error:
+                raise NeuroError(line, _lower(str(error)), diagram) from None
+        if c is None:
+            raise NeuroError(line, _lower(trouble), diagram)
+        try:
+            those = c.find(which) if which else np.arange(len(c))
+        except KeyError as error:
+            raise NeuroError(line, _lower(str(error.args[0])), which) from None
+        if those.size > 20_000:
+            raise NeuroError(line, f"that is {those.size:,} neurons, and a program can have 20,000. Cut out a circuit first, such as: "
+                                   f'lab connectome edit {diagram} "around {next(iter(c.sets), "NAME")}, 2 steps, at least 5" --to circuit', diagram)
+        self.origin[name] = (diagram, c, those)
+        return int(those.size)
 
     def _crowd(self, text: str, line: int) -> List[Tuple[str, int]]:
         out = []
@@ -540,7 +594,7 @@ class _Reader:
                     number.setdefault("paths", []).append(f"{name}.{key}")
 
     def _statement(self, said: str, line: int) -> None:
-        m = re.fullmatch(r"(.+?)\s*(<->|->|-\||→|⊣)\s*(.+)", said)
+        m = re.fullmatch(r"(.+?)\s*(<->|->|--|-\||→|⊣)\s*(.+)", said)
         if m:
             self._join(*m.groups(), line)
             return
@@ -582,6 +636,78 @@ class _Reader:
                 raise NeuroError(line, f"there is no neuron called '{name}'.{hint}", name)
         return names
 
+    def _some(self, text: str, line: int, senders: bool = False) -> Tuple[List[str], Dict[str, List[int]]]:
+        """Groups, and which of their neurons: ``N[MN9], E[1-10]``. Neurons are counted from 1."""
+        only: Dict[str, List[int]] = {}
+        for name, which in re.findall(rf"({NAME})\s*\[([^\]]*)\]", text):
+            self._those(name, line, senders)
+            only[name] = sorted({*only.get(name, []), *self._which(name, which.strip(), line)})
+        return self._those(re.sub(r"\s*\[[^\]]*\]", "", text), line, senders), only
+
+    def _which(self, name: str, which: str, line: int) -> List[int]:
+        count = (self.data["groups"].get(name) or self.data["inputs"][name])["count"]
+        parts = [p.strip() for p in which.split(",") if p.strip()]
+        if parts and all(re.fullmatch(r"\d{1,5}(\s*-\s*\d{1,5})?", p) for p in parts):
+            out: List[int] = []
+            for p in parts:
+                a, _, b = p.partition("-")
+                low, high = int(a), int(b or a)
+                if not 1 <= low <= high <= count:
+                    raise NeuroError(line, f"{name} has the neurons 1 to {count}", p)
+                out += range(low, high + 1)
+            return out
+        if name not in self.origin:
+            raise NeuroError(line, f"say which neurons of {name} by their number, such as {name}[1] or {name}[1-10]", which)
+        _, c, those = self.origin[name]
+        try:
+            found = np.intersect1d(c.find(which), those)
+        except KeyError as error:
+            raise NeuroError(line, _lower(str(error.args[0])), which) from None
+        if not found.size:
+            raise NeuroError(line, f"none of these neurons is in {name}", which)
+        return (np.searchsorted(those, found) + 1).tolist()  # type: ignore[no-any-return]
+
+    def _wired(self, x: str, y: str, arrow: str, exciting: bool, row: Dict[str, Any], line: int) -> List[Dict[str, Any]]:
+        """The connections of a diagram between two groups that were taken from it."""
+        for g in (x, y):
+            if g not in self.origin:
+                raise NeuroError(line, f"'{g}' does not come from a wiring diagram, so I do not know how it is wired. Take its neurons from one: cell {g} from worm", g)
+        if self.origin[x][0] != self.origin[y][0]:
+            raise NeuroError(line, f"{x} comes from {self.origin[x][0]} and {y} from {self.origin[y][0]}, so no diagram says how they are joined", y)
+        c = self.origin[x][1]
+        ends = []
+        for g in (x, y):
+            at = np.zeros(len(c), dtype=np.int64)
+            at[self.origin[g][2]] = np.arange(1, self.origin[g][2].size + 1)
+            ends.append(at)
+        links = c.electrical if arrow == "--" else c.chemical
+        pre, post, many = links.pre, links.post, links.count.astype(float)
+        if arrow == "--" and x != y:                         # a junction is listed once, from either end
+            pre, post, many = np.r_[pre, post], np.r_[post, pre], np.r_[many, many]
+        here = (ends[0][pre] > 0) & (ends[1][post] > 0) & (pre != post)
+        pre, post, many = pre[here], post[here], many[here]
+        calm = c.sign[pre] < 0
+        if arrow == "--":
+            parts = [(np.ones(pre.size, dtype=bool), 1.0, {})]
+        elif arrow in ("-|", "⊣"):
+            parts = [(calm, 1.0, {})]
+        elif exciting:
+            parts = [(~calm, 1.0, {})]
+        elif row["kind"] == "conductance":
+            parts = [(~calm, 1.0, {}), (calm, 1.0, {"reversal": -75.0, "decay": 8.0})]
+        else:
+            many = np.where(calm, -many, many)
+            parts = [(np.ones(pre.size, dtype=bool), 1.0, {})]
+        out = []
+        for those, _, change in parts:
+            if those.any():
+                if int(those.sum()) > C.MOST_LISTED:
+                    raise NeuroError(line, f"that is {int(those.sum()):,} connections, and a program can have {C.MOST_LISTED:,}. Cut out a smaller circuit, or leave out weak connections", x)
+                out.append({**row, **change, "from": [x], "to": [y], "pattern": "list", "pairs": [(ends[0][pre[those]]).tolist(), (ends[1][post[those]]).tolist(), [float(v) for v in many[those]]]})
+        if not out:
+            raise NeuroError(line, f"in {self.origin[x][0]} nothing joins {x} to {y} this way", y)
+        return out
+
     def _options(self, text: str, line: int, known: Mapping[str, str]) -> Dict[str, Any]:
         """Words and values in any order: ``strength 2 mV delay 3 ms chance 10%``."""
         out: Dict[str, Any] = {}
@@ -604,21 +730,35 @@ class _Reader:
         return out
 
     def _join(self, left: str, arrow: str, right: str, line: int) -> None:
-        both = arrow == "<->"
+        both, gap = arrow == "<->", arrow == "--"
         holds = arrow in ("-|", "⊣")
-        found = re.match(rf"(all|{NAME}(?:\s*,\s*{NAME})*)\s*(.*)", right)
+        one = rf"{NAME}(?:\s*\[[^\]]*\])?"
+        found = re.match(rf"(all|{one}(?:\s*,\s*{one})*)\s*(.*)", right)
         if not found:
             raise NeuroError(line, f"after {arrow} comes the neuron it reaches", right)
-        a, b = self._those(left, line, True), self._those(found.group(1), line)
+        (a, a_only), (b, b_only) = self._some(left, line, not gap), self._some(found.group(1), line)
         known = {**{k: "value" for k in ("strength", "delay", "chance", "each", "near", "fade", "rise", "toward", "saturates")},
-                 **{k: "flag" for k in ("learns", "tires", "slow", "one to one")}}
+                 **{k: "flag" for k in ("learns", "tires", "slow", "one to one", "wired", "exciting")}}
+        if gap:
+            known = {k: v for k, v in known.items() if k in ("strength", "chance", "one to one", "wired")}
         given = self._options(found.group(2), line, known)
+        wired = bool(given.get("wired"))
+        if wired:
+            odd = next((k for k in ("chance", "each", "near", "one to one") if k in given), "")
+            if odd or both or a_only or b_only:
+                raise NeuroError(line, f"the diagram says who is joined, so leave '{odd}' out" if odd else "write wired connections with -> or -|, between whole groups: N -> N wired", odd or right)
+        elif given.get("exciting"):
+            raise NeuroError(line, "'exciting' takes the exciting connections of a wiring diagram, so it goes with 'wired'", "exciting")
         pairs = [(a, b)] + ([(b, a)] if both else [])
         for x, y in pairs:
             row: Dict[str, Any] = {"from": x, "to": y}
-            q, said = given.get("strength", (Quantity(5.0, "mV"), ""))
+            q, said = given.get("strength", (Quantity(0.275 if wired else 5.0, "mV") if not gap else Quantity(0.1), ""))
             size = abs(q.value) * (-1 if holds or q.value < 0 else 1)
-            if q.unit in CONDUCTANCE:
+            if gap:
+                if q.unit and q.unit not in CONDUCTANCE:
+                    raise NeuroError(line, f"a gap junction has a conductance, so its strength is not in {q.unit}. Write nS, mS/cm2 or no unit", said)
+                row.update(kind="gap", weight=abs(q.value))
+            elif q.unit in CONDUCTANCE:
                 row.update(kind="conductance", weight=abs(q.value), reversal=-75.0 if holds else 0.0, decay=8.0 if holds else 4.0)
             elif q.unit == "mV":
                 row.update(kind="kick", weight=size)
@@ -656,19 +796,26 @@ class _Reader:
                 row["learn"] = {"rule": "stdp"}
             if given.get("tires"):
                 row["fatigue"] = {"use": 0.5, "recover": 800.0}
+            first, second = (a_only, b_only) if x is a else (b_only, a_only)
+            if first:
+                row["only_from"] = first
+            if second:
+                row["only_to"] = second
             if x == y and len(x) == 1 and self.data["groups"].get(x[0], {}).get("count") == 1:
                 raise NeuroError(line, f"{x[0]} is one neuron, and a neuron does not send to itself here", x[0])
-            name = f"{'_'.join(x)}_to_{'_'.join(y)}"
-            key, k = name, 2
-            while key in self.data["synapses"]:
-                key, k = f"{name}_{k}", k + 1
-            self.data["synapses"][key] = row
-            self.lines[key] = line
-            if said:
-                self._number(line, said, f"{key}.weight", "", -1.0 if size < 0 else 1.0)
-            for word, path in (("delay", "delay"), ("fade", "decay")):
-                if word in given:
-                    self._number(line, given[word][1], f"{key}.{path}")
+            rows = [(x, y, row)] if not wired else [([g], [h], r) for g in x for h in y for r in self._wired(g, h, arrow, bool(given.get("exciting")), row, line)]
+            for senders, listeners, one_row in rows:
+                name = f"{'_'.join(senders)}_{'with' if gap else 'to'}_{'_'.join(listeners)}"
+                key, k = name, 2
+                while key in self.data["synapses"]:
+                    key, k = f"{name}_{k}", k + 1
+                self.data["synapses"][key] = one_row
+                self.lines[key] = line
+                if said:
+                    self._number(line, said, f"{key}.weight", "", -1.0 if size < 0 else 1.0)
+                for word, path in (("delay", "delay"), ("fade", "decay")):
+                    if word in given:
+                        self._number(line, given[word][1], f"{key}.{path}")
 
     def _moments(self, text: str, line: int) -> Tuple[str, Dict[str, float]]:
         """Take ``from 50 to 300 ms``, ``at 50 ms for 10 ms`` or ``every 100 ms for 5 ms`` out of a line."""
@@ -703,7 +850,8 @@ class _Reader:
         if not m:
             raise NeuroError(line, "say whom to push and how strongly, such as: push A with 2 from 50 to 300 ms", text)
         q = quantity(m.group(2), line, "the push")
-        row: Dict[str, Any] = {"to": self._those(m.group(1), line), "current": q.value, "start": when.get("start", 0.0)}
+        to, only = self._some(m.group(1), line)
+        row: Dict[str, Any] = {"to": to, **({"only": only} if only else {}), "current": q.value, "start": when.get("start", 0.0)}
         if "stop" in when:
             row["stop"] = when["stop"]
         if "every" in when:
@@ -726,7 +874,8 @@ class _Reader:
             raise NeuroError(line, "write it as: rain on E at 800 Hz strength 0.5 mV", text)
         given = self._options(m.group(3), line, {"strength": "value", "fade": "value"})
         q, said = given.get("strength", (Quantity(1.0, "mV"), ""))
-        row: Dict[str, Any] = {"to": self._those(m.group(1), line), "rate": quantity(m.group(2), line).value, "weight": q.value, **when}
+        to, only = self._some(m.group(1), line)
+        row: Dict[str, Any] = {"to": to, **({"only": only} if only else {}), "rate": quantity(m.group(2), line).value, "weight": q.value, **when}
         row.update({"kind": "conductance", "reversal": 0.0 if q.value > 0 else -75.0, "decay": 5.0, "weight": abs(q.value)} if q.unit in CONDUCTANCE
                    else {"kind": "kick"} if q.unit == "mV" else {"kind": "current", "decay": 5.0})
         if "fade" in given:
@@ -793,6 +942,16 @@ class _Reader:
         return out
 
 
+def _different(names: Sequence[str]) -> List[str]:
+    """Every neuron needs a name of its own. The second VA1 becomes VA1 (2)."""
+    seen: Dict[str, int] = {}
+    out = []
+    for name in names:
+        seen[name] = seen.get(name, 0) + 1
+        out.append(name if seen[name] == 1 else f"{name} ({seen[name]})")
+    return out
+
+
 def _one(text: str) -> str:
     return " ".join(text.split())
 
@@ -846,8 +1005,24 @@ def _toml(data: Mapping[str, Any]) -> str:
     return "\n".join(out) + "\n"
 
 
+def _diagrams(text: str, folder: Optional[Path]) -> Tuple[Any, ...]:
+    """When the wiring diagrams that a program names were last changed."""
+    out = []
+    for name in set(re.findall(r"^\s*cells?\s[^\n#]*?\sfrom\s+([\w.-]+)", text, re.M)):
+        from ..connectomes.shelf import whereis
+
+        for place in (folder, folder.parent if folder else None, None):
+            try:
+                stamp = whereis(name, place).stat()
+                out.append((name, str(place), stamp.st_mtime_ns, stamp.st_size))
+                break
+            except (LookupError, OSError):
+                continue
+    return tuple(sorted(out))
+
+
 @lru_cache(maxsize=32)
-def _compiled(text: str, name: str, folder: str) -> Program:
+def _compiled(text: str, name: str, folder: str, diagrams: Tuple[Any, ...] = ()) -> Program:
     return _Reader(text, name, Path(folder) if folder else None).read()
 
 
@@ -855,7 +1030,7 @@ def compile_text(text: str, name: str = "program", folder: Optional[Path] = None
     """Read a program. A mistake raises :class:`NeuroError` with the line it is on."""
     import copy
 
-    return copy.deepcopy(_compiled(text, name, str(folder or "")))
+    return copy.deepcopy(_compiled(text, name, str(folder or ""), _diagrams(text, folder)))
 
 
 def compile_file(path: Path) -> Program:
