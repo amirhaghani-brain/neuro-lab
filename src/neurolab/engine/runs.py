@@ -47,7 +47,10 @@ class Run:
         return self.info.get("kind") != "analysis" or bool((self.info.get("numbers") or {}).get("units"))
 
     def load(self) -> Recording:
-        return Recording.load(self.folder / "recording.npz")
+        rec = Recording.load(self.folder / "recording.npz")
+        if rec.meta.get("kind") == "connectome":
+            rec.home = self.folder.parent.parent           # the diagram is a file of the same project
+        return rec
 
     def keep_checks(self, checks: List[Any]) -> None:
         """The answer belongs to the run, so keep it there and in its report."""
@@ -95,6 +98,13 @@ def rerun(rec: Recording, **changes: Any) -> Recording:
                              pokes=[Poke(**x) for x in m.get("pokes") or []], lesions=m.get("lesions") or (),
                              overexcited=m.get("overexcited") or (), split=bool(m.get("split")),
                              connectome=unpack(m["matrix"]) if m.get("matrix") else None, wiring_name=m.get("wiring", ""))
+    elif kind == "connectome":
+        from .connectomes.findings import again
+
+        out = again(rec, rec.home, **{k: v for k, v in changes.items() if k != "params"})
+        out.home = rec.home
+        out.name = rec.name
+        return out
     else:
         raise ValueError(f"'{rec.name}' was not simulated by NeuroLab, so it cannot be repeated from here.")
     sweep = m.get("sweep")

@@ -179,6 +179,11 @@ def measure(rec: Recording) -> Dict[str, Any]:
     if kind == "analysis":
         out["key"] = rec.meta.get("key") or []
         return out
+    if kind == "connectome":
+        out["key"] = rec.meta.get("key") or []
+        if rec.units:
+            out["population"] = population(rec)
+        return out
     if rec.units == 0:
         return out
     if kind == "circuit":
@@ -234,7 +239,7 @@ PATTERN_WORDS = {
 
 def describe(rec: Recording, numbers: Optional[Dict[str, Any]] = None) -> List[str]:
     """A few sentences a newcomer can follow."""
-    if rec.meta.get("kind") == "analysis":
+    if rec.meta.get("kind") in ("analysis", "connectome"):
         return list(rec.meta.get("summary") or [])
     m = numbers or measure(rec)
     if "regions" in m:

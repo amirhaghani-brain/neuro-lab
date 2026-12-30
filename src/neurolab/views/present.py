@@ -79,6 +79,11 @@ def picture(rec: Recording, width: int, height: int = 9, part: Optional[Tuple[fl
             out += [Text(), plot_raster(rec, width, rec.units)]
         return out
     volts = rec.trace("voltage")
+    if kind == "connectome":
+        out = [plot_raster(rec, width, height + 2)] if rec.spike_times.size else [plot_trace(rec.traces[0], width, height + 2)] if rec.traces else []
+        for panel in (rec.meta.get("extra_panels") or [])[:1]:
+            out += [Text(), *draw_panel(panel, width, height + 2)]
+        return out
     if kind in ("network", "circuit") or (rec.units > 4 and rec.spike_times.size):
         out = [plot_raster(rec, width, height + 2)]
         for panel in rec.meta.get("extra_panels") or []:
@@ -177,7 +182,7 @@ def show_recording(console: Console, rec: Recording, *, title: str = "", numbers
         rows = neurons_table(numbers)
         if rows is not None:
             parts += [Text(), rows]
-    if rec.meta.get("kind") == "circuit" and rec.meta.get("notes"):
+    if rec.meta.get("kind") in ("circuit", "connectome") and rec.meta.get("notes"):
         parts += [Text(), Text("\n").join(Text(n, style=MUTED) for n in rec.meta["notes"])]
     if notes:
         parts += [Text(), Text("How the file was read: " + "; ".join(n.rstrip(".") for n in notes) + ".", style=MUTED)]

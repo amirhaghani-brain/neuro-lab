@@ -172,7 +172,7 @@ def check_run(rec: Recording, rerun: Callable[..., Recording]) -> List[Check]:
     out: List[Check] = []
     dt = float(rec.meta.get("dt", 0.1))
     stim = rec.meta.get("stimulus") or {}
-    random = kind in ("network", "brain", "circuit") or bool(stim.get("noise"))
+    random = kind in ("network", "brain", "circuit") or bool(stim.get("noise")) or (kind == "connectome" and rec.meta["how"] == "spikes")
 
     same = identical(rerun(rec), rec)
     out.append(Check("Repeats exactly", same,
@@ -213,6 +213,9 @@ def _same_cells(rec: Recording, finer: Recording, dt: float) -> Check:
 
 def _headline(rec: Recording) -> Dict[str, float]:
     m = measure(rec)
+    if rec.meta.get("kind") == "connectome":
+        best = [abs(r["rate"]) for r in rec.meta["answers"][:20]]
+        return {"neurons that answer": float(m["key"][0][1]), "the strongest 20": float(np.mean(best)) if best else 0.0}
     if "regions" in m:
         return {"rhythm": m["rhythm_hz"] or 0.0, "wave size": m["amplitude_mv"]}
     if "population" in m:

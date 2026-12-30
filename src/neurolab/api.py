@@ -140,6 +140,26 @@ def open_model(file: Any) -> Any:
     return compile_file(path) if path.suffix.lower() == ".neuro" else compile_text(arrive(path).text, path.stem)
 
 
+def connectome(name: str, workspace: Optional[Path] = None, get: bool = False) -> Any:
+    """Open the wiring of a brain: a published one, one of your own, or a file.
+
+    ::
+
+        fly = nl.connectome("fly")
+        nl.show(fly.run({"sugar-shiu": 100}, watch="MN9"))
+        small = fly.edit("around MN9, 2 steps, from, at least 5")
+        small.keep_as("feeding")
+
+    Published ones are fetched once, with ``get=True`` or ``lab connectome get fly``.
+    """
+    from .engine.connectomes.shelf import open_connectome
+    from .engine.connectomes.sources import PUBLISHED, fetch
+
+    if get and name.lower() in PUBLISHED:
+        return fetch(name)
+    return open_connectome(name, workspace or find_workspace().path)
+
+
 def practice(name: str = "tetrode") -> Recording:
     """A recording made by NeuroLab, whose true answer is known: ``tetrode``, ``links`` or ``arm``."""
     from .engine.files.practice import practice as make

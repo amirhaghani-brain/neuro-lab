@@ -17,7 +17,7 @@ from .diagram import Connectome
 RULES = ("space", "chance", "layers", "ring")
 
 
-def grow(name: str, rule: str = "space", neurons: int = 200, *, partners: float = 12, calming: float = 0.2, synapses: float = 5, reach: float = 40.0, layers: int = 4,
+def grow(name: str, rule: str = "space", neurons: int = 200, *, partners: float = 12, calming: float = 0.2, synapses: float = 20, reach: float = 40.0, layers: int = 4,
          seed: int = 1) -> Connectome:
     """``partners`` is how many neurons each one sends to on average, ``calming`` the share that holds others back.
 

@@ -87,6 +87,8 @@ class Answer:
     spikes: List[Tuple[np.ndarray, np.ndarray]] = field(default_factory=list)      # for each trial: when, and which neuron
     volts: Optional[np.ndarray] = None
     seed: int = 1
+    silenced: str = ""                             # the silent neurons as somebody named them
+    until: Optional[float] = None
 
     @property
     def unit(self) -> str:
@@ -117,7 +119,7 @@ class Answer:
         c = self.connectome
         told = {"kind": "connectome", "how": self.how, "connectome": c.name, "neurons": len(c), "connections": int(c.chemical.size + c.electrical.size), "source": c.source,
                 "drive": [{"who": name, "neurons": int(w.size), "at": float(x), "unit": self.unit if self.how == SPIKES else "pA"} for name, w, x in self.drive],
-                "silent": _some(c, self.silent) if self.silent.size else "", "trials": self.trials, "seed": self.seed, "numbers": dict(vars(self.numbers)), "changes": list(c.notes),
+                "silent": self.silenced, "until": self.until, "dt": self.numbers.step, "trials": self.trials, "seed": self.seed, "numbers": dict(vars(self.numbers)), "changes": list(c.notes),
                 "answers": [{k: r[k] for k in ("id", "name", "type", "class", "rate", "spread") if k in r} for r in self.table(most=100)], "active": int(self.responders(driven=True).size)}
         if self.how == SPIKES:
             when, which = self.spikes[0]
@@ -132,8 +134,21 @@ class Answer:
 
     @property
     def title(self) -> str:
-        said = " and ".join(name for name, _, _ in self.drive[:3]) or "nothing driven"
+        said = " and ".join(called(self.connectome, name, w) for name, w, _ in self.drive[:3]) or "nothing driven"
         return said + (f", without {_some(self.connectome, self.silent)}" if self.silent.size else "")
+
+
+def _words(c: Connectome, given: Any, who: np.ndarray) -> str:
+    """A selection as a text that finds the same neurons again."""
+    if isinstance(given, str):
+        return given
+    short = _some(c, who)
+    return short if short in c.sets or who.size == len(c) else ", ".join(str(i) for i in c.ids[who]) if who.size <= 3000 else short
+
+
+def called(c: Connectome, text: str, who: np.ndarray) -> str:
+    """The same for people: short."""
+    return text if len(text) <= 40 and not text.replace(",", "").replace(" ", "").isdigit() else _some(c, who)
 
 
 def _lined(c: Connectome, took: np.ndarray) -> Tuple[List[str], List[Tuple[str, int, int]]]:
@@ -167,15 +182,16 @@ def let_run(c: Connectome, drive: Drive, *, silent: Who = "", ms: float = 1000.0
         raise ValueError("a wiring diagram runs with spikes or graded")
     if not (np.isfinite(ms) and 0 < ms <= 60_000):
         raise ValueError("the time has to be between 0 and 60 seconds")
-    rows = [(k if isinstance(k, str) else _some(c, c.find(k)), c.find(k), float(x)) for k, x in (drive.items() if isinstance(drive, Mapping) else drive)]
+    rows = [(_words(c, k, c.find(k)), c.find(k), float(x)) for k, x in (drive.items() if isinstance(drive, Mapping) else drive)]
     if any(not np.isfinite(x) or (how == SPIKES and not 0 <= x <= 10_000) for _, _, x in rows):
         raise ValueError("a rate goes from 0 to 10,000 Hz" if how == SPIKES else "the current has to be a number")
     quiet = np.zeros(0, dtype=np.int64) if isinstance(silent, str) and not silent.strip() else c.find(silent)
+    silenced = _words(c, silent, quiet) if quiet.size else ""
     if how == GRADED:
         if numbers is None:
             numbers = Graded(synapse=100.0 * SECTIONS, junction=100.0 * SECTIONS) if c.counted == "sections" else Graded()
         volts, top, swing = _graded(c, rows, quiet, float(ms), numbers, until, progress)
-        return Answer(c, how, float(ms), rows, quiet, top, swing, 1, numbers, volts=volts, seed=seed)
+        return Answer(c, how, float(ms), rows, quiet, top, swing, 1, numbers, volts=volts, seed=seed, silenced=silenced, until=until)
     if not 1 <= trials <= 200:
         raise ValueError("choose 1 to 200 trials")
     numbers = numbers or Spiking()
@@ -187,7 +203,7 @@ def let_run(c: Connectome, drive: Drive, *, silent: Who = "", ms: float = 1000.0
         counts[k] = np.bincount(which, minlength=len(c))
         spikes.append((when, which) if k < 3 else (np.zeros(0), np.zeros(0, dtype=int)))
     rate = counts * 1000.0 / ms
-    return Answer(c, how, float(ms), rows, quiet, rate.mean(0), rate.std(0, ddof=1) if trials > 1 else np.zeros(len(c)), trials, numbers, spikes, seed=seed)
+    return Answer(c, how, float(ms), rows, quiet, rate.mean(0), rate.std(0, ddof=1) if trials > 1 else np.zeros(len(c)), trials, numbers, spikes, seed=seed, silenced=silenced, until=until)
 
 
 def best_way(c: Connectome) -> str:

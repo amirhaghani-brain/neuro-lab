@@ -58,6 +58,7 @@ class Recording:
     groups: List[Tuple[str, int, int]] = field(default_factory=list)
     unit_labels: List[str] = field(default_factory=list)
     meta: Dict[str, Any] = field(default_factory=dict)
+    home: Any = field(default=None, repr=False, compare=False)    # the project it was read from; not saved with it
 
     def __post_init__(self) -> None:
         times = np.asarray(self.spike_times, dtype=float).ravel()

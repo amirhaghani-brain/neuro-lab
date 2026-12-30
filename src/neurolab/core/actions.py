@@ -426,7 +426,7 @@ def checks_for(rec: Recording, progress: Optional[Callable[..., None]] = None) -
         return check_fit(rec, progress)
     if rec.meta.get("kind") == "analysis" and not rec.units:
         raise ValueError("This is an analysis, not a simulation. Check the run or the recording that it was made from.")
-    if rec.meta.get("kind") in ("cell", "network", "brain", "circuit"):
+    if rec.meta.get("kind") in ("cell", "network", "brain", "circuit", "connectome"):
         try:
             return check_run(rec, rerun)
         except ValueError as error:

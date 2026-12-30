@@ -475,6 +475,42 @@ class Connectome:
         return self._with(f"joined at random, with the same number of connections for every neuron (seed {seed})", name=f"{self.name}-scrambled",
                           chemical=Links.of(x.pre, post, x.count, n), electrical=gaps)
 
+    # -- for scripts: everything the commands do ---------------------------------------------------------------
+
+    def edit(self, *sentences: str) -> "Connectome":
+        """Change it with sentences, such as ``edit("around MN9, 2 steps, from", "remove AVAL")``."""
+        from .edits import change
+
+        return change(self, *sentences)
+
+    def look(self, who: Who = "", chance: int = 0) -> Any:
+        """The whole diagram, or some neurons and their partners, as a report you can :func:`neurolab.show`."""
+        from .findings import card, overview
+
+        return overview(self, chance) if isinstance(who, str) and not who else card(self, who)
+
+    def run(self, drive: Any, *, silent: Who = "", watch: str = "", ms: float = 1000.0, **more: Any) -> Any:
+        """Drive neurons and see who answers: ``run({"sugar-shiu": 100}, watch="MN9")``. Gives a recording."""
+        from .findings import outcome
+        from .run import let_run
+
+        answer = let_run(self, drive, silent=silent, ms=ms, **more)
+        return outcome(answer, let_run(self, drive, ms=ms, **more) if answer.silent.size else None, watch)
+
+    def needs(self, drive: Any, watch: str, **more: Any) -> Any:
+        """Silence one neuron after another: whom does the answer of ``watch`` need?"""
+        from .findings import needed
+
+        return needed(self, drive, watch, **more)
+
+    def keep_as(self, name: str, workspace: Optional[Path] = None, force: bool = False) -> Path:
+        """Keep it as a diagram of your project, for every tool."""
+        from .shelf import keep_own
+
+        from ...core.workspace import find_workspace
+
+        return keep_own(self, name, workspace or find_workspace().path, force)
+
     # -- on disk ---------------------------------------------------------------------------------------------
 
     def save(self, path: Path) -> Path:

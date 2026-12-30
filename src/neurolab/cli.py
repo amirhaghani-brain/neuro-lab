@@ -12,7 +12,7 @@ from rich.table import Table
 from rich.text import Text
 
 from . import __version__
-from .commands import analyses, brainlab, connect, engineering, expert, science
+from .commands import analyses, brainlab, connect, engineering, expert, science, wiring
 from .core.calm import one_thread
 from .core.doctor import DiagnosticCheck, run_diagnostics
 from .core.launcher import run_script_interactive
@@ -30,7 +30,7 @@ one_thread()
 console = Console(highlight=False)
 
 SECTIONS = (
-    ("Simulate", ("sim", "flow", "models", "brain")),
+    ("Simulate", ("sim", "flow", "models", "brain", "connectome")),
     ("Understand a model", ("phase", "bifurcation", "map", "sensitivity")),
     ("Your data", ("open", "analyze", "fit", "check", "example", "data")),
     ("Neuroengineering", ("stim", "sort", "decode")),
@@ -88,7 +88,7 @@ def main(ctx: click.Context, workspace: Optional[Path]) -> None:
         click.echo(click.style(f"Workspace: {path} ({REASONS[found.reason]})", dim=True), err=True)
 
 
-for command in (*science.COMMANDS, *brainlab.COMMANDS, *expert.COMMANDS, *analyses.COMMANDS, *engineering.COMMANDS, *connect.COMMANDS):
+for command in (*science.COMMANDS, *brainlab.COMMANDS, *expert.COMMANDS, *analyses.COMMANDS, *engineering.COMMANDS, *connect.COMMANDS, *wiring.COMMANDS):
     main.add_command(command)
 
 

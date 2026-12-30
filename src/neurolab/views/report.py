@@ -106,7 +106,9 @@ def report_data(rec: Recording, info: Dict[str, Any]) -> Dict[str, Any]:
     out["panels"] = list(rec.meta.get("panels") or [])
     if kind == "circuit":
         out["panels"] = [*(rec.meta.get("extra_panels") or []), *circuit_panels(rec)]
-    elif kind == "network" or rec.units > 24:
+    elif kind == "connectome":
+        out["panels"] = list(rec.meta.get("extra_panels") or [])
+    if kind == "network" or (rec.units > 24 and kind != "circuit"):
         width = max(1.0, rec.duration / 600)
         counts, edges = np.histogram(rec.spike_times, bins=max(1, int(rec.duration / width)), range=(0, rec.duration))
         out["rate"] = {"dt": float(edges[1] - edges[0]),
