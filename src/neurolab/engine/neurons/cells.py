@@ -12,7 +12,7 @@ over hundreds of candidate neurons is therefore a single vectorised run.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
 import numpy as np
 
@@ -121,15 +121,24 @@ def _crossing(before: np.ndarray, after: np.ndarray, level) -> np.ndarray:
     return np.clip(np.nan_to_num(fraction, nan=1.0), 1e-9, 1.0)
 
 
-def _reset(s: State, before: np.ndarray, after: np.ndarray, level: float, back, slow: str, jump) -> np.ndarray:
-    """Finish a step: neurons above ``level`` fire, jump back, and gain fatigue."""
-    fired = after >= level
-    s["v"] = after
-    if not fired.any():
-        return np.full(after.shape, np.nan)
-    s["v"] = np.where(fired, back, after)
-    s[slow] = np.where(fired, s[slow] + jump, s[slow])
-    return np.where(fired, _crossing(before, after, level), np.nan)
+def _finish(s: State, slow: str, x: Tuple[np.ndarray, np.ndarray], new: Tuple[np.ndarray, np.ndarray], level: float, back, jump, p: Params, current,
+            dt: float, step: Callable[..., Tuple[np.ndarray, np.ndarray]]) -> np.ndarray:
+    """Finish a step. Neurons above ``level`` fire where they crossed it, jump back, gain fatigue, and live the rest of the step.
+
+    Without that rest every spike would cost half a step on average, and a rhythm would run slow.
+    """
+    (v, w), (after, w_after) = x, new
+    fired = np.flatnonzero(after >= level)
+    when = np.full(after.shape, np.nan)
+    if fired.size:
+        part = _crossing(v[fired], after[fired], level)
+        few = {k: np.broadcast_to(q, after.shape)[fired] for k, q in p.items()}
+        tired = w[fired] + part * (w_after[fired] - w[fired]) + few[jump]
+        after[fired], w_after[fired] = step(few[back].astype(float), tired, few, np.broadcast_to(current, after.shape)[fired], (1.0 - part) * dt)
+        after[fired] = np.minimum(after[fired], level - 1e-9)  # one spike in a step at most
+        when[fired] = part
+    s["v"], s[slow] = after, w_after
+    return when
 
 
 class LIF(CellModel):
@@ -220,14 +229,24 @@ class Izhikevich(CellModel):
         v = np.full(n, -65.0)
         return {"v": v, "u": np.broadcast_to(p["b"], (n,)) * v}
 
+    @staticmethod
+    def _step(v: np.ndarray, u: np.ndarray, p: Params, current: np.ndarray, dt: Any) -> Tuple[np.ndarray, np.ndarray]:
+        """Runge-Kutta, order 4. Past the peak the voltage counts as if it stood there."""
+
+        def slope(x, y):
+            x = np.minimum(x, 30.0)
+            return (0.04 * x + 5.0) * x + 140.0 - y + current, p["a"] * (p["b"] * x - y)
+
+        half = 0.5 * dt
+        k1, l1 = slope(v, u)
+        k2, l2 = slope(v + half * k1, u + half * l1)
+        k3, l3 = slope(v + half * k2, u + half * l2)
+        k4, l4 = slope(v + dt * k3, u + dt * l3)
+        return v + dt / 6.0 * (k1 + 2.0 * (k2 + k3) + k4), u + dt / 6.0 * (l1 + 2.0 * (l2 + l3) + l4)
+
     def advance(self, s: State, p: Params, current: np.ndarray, dt: float) -> np.ndarray:
-        v, u = s["v"], s["u"]
-        k1 = 0.04 * v * v + 5.0 * v + 140.0 - u + current
-        mid = np.minimum(v + 0.5 * dt * k1, 60.0)
-        after = v + dt * (0.04 * mid * mid + 5.0 * mid + 140.0 - u + current)
-        u = u + dt * p["a"] * (p["b"] * 0.5 * (v + np.minimum(after, 30.0)) - u)
-        s["u"] = u
-        return _reset(s, v, after, 30.0, p["c"], "u", p["d"])
+        now = s["v"], s["u"]
+        return _finish(s, "u", now, self._step(*now, p, current, dt), 30.0, "c", "d", p, current, dt, self._step)
 
 
 class AdEx(CellModel):
@@ -275,27 +294,33 @@ class AdEx(CellModel):
     def init(self, p: Params, n: int) -> State:
         return {"v": np.broadcast_to(p["E_L"], (n,)).astype(float).copy(), "w": np.zeros(n), "hold": np.zeros(n)}
 
-    def advance(self, s: State, p: Params, current: np.ndarray, dt: float) -> np.ndarray:
-        v, w = s["v"], s["w"]
+    def _step(self, v: np.ndarray, w: np.ndarray, p: Params, current: np.ndarray, dt: Any, share: Any = 1.0) -> Tuple[np.ndarray, np.ndarray]:
+        """Runge-Kutta, order 2. ``share`` is the part of the step in which the voltage is free to move."""
 
         def slope(x, y):
+            x = np.minimum(x, self.cutoff)
             push = p["g_L"] * p["D_T"] * np.exp(np.minimum((x - p["V_T"]) / p["D_T"], 25.0))
-            return (-p["g_L"] * (x - p["E_L"]) + push - y + current) / p["C"]
+            return (-p["g_L"] * (x - p["E_L"]) + push - y + current) / p["C"] * share, (p["a"] * (x - p["E_L"]) - y) / p["tau_w"]
 
-        k1 = slope(v, w)
-        l1 = (p["a"] * (v - p["E_L"]) - w) / p["tau_w"]
-        mid_v = np.minimum(v + 0.5 * dt * k1, self.cutoff)
-        mid_w = w + 0.5 * dt * l1
-        after = v + dt * slope(mid_v, mid_w)
-        w = w + dt * (p["a"] * (mid_v - p["E_L"]) - mid_w) / p["tau_w"]
-        s["w"] = w
-        hold = s["hold"]
+        k1, l1 = slope(v, w)
+        k2, l2 = slope(v + 0.5 * dt * k1, w + 0.5 * dt * l1)
+        return v + dt * k2, w + dt * l2
+
+    def advance(self, s: State, p: Params, current: np.ndarray, dt: float) -> np.ndarray:
+        now, hold = (s["v"], s["w"]), s["hold"]
+        share: Any = 1.0
         if hold.any():
-            after = np.where(hold > 0, p["V_r"], after)
+            share = np.clip(1.0 - hold / dt, 0.0, 1.0)
             s["hold"] = np.maximum(hold - dt, 0.0)
-        when = _reset(s, v, after, self.cutoff, p["V_r"], "w", p["b"])
-        if p["t_ref"].any():
-            s["hold"] = np.where(np.isnan(when), s["hold"], p["t_ref"])
+        pausing = p["t_ref"].any()
+
+        def rest(v, w, few, drive, left):
+            free = np.clip(1.0 - few["t_ref"] / np.maximum(left, 1e-12), 0.0, 1.0) if pausing else 1.0
+            return self._step(v, w, few, drive, left, free)
+
+        when = _finish(s, "w", now, self._step(*now, p, current, dt, share), self.cutoff, "V_r", "b", p, current, dt, rest)
+        if pausing:
+            s["hold"] = np.where(np.isnan(when), s["hold"], np.maximum(p["t_ref"] - (1.0 - np.nan_to_num(when)) * dt, 0.0))
         return when
 
 

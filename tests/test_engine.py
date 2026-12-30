@@ -104,7 +104,7 @@ def test_silence_and_a_single_spike_have_words_too() -> None:
 
 
 def test_a_coarse_time_step_is_caught() -> None:
-    rough = simulate("izhikevich", 400, preset="chattering", dt=1.0)
+    rough = simulate("adex", 400, preset="irregular", dt=0.5)
     assert any(c.mark != "pass" for c in check_run(rough, rerun))
 
 
