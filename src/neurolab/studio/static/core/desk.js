@@ -38,10 +38,13 @@
   // The row of tabs is there in a space that works with tabs, and wherever several pages stand beside each other.
   const rowOf = (l, r) => NL.SPACES[r.id].tabs || panes(r).length > 1 && !r.grown ? ROW : 0;
   const boxes = (n, x, y, w, h, out, cuts) => { if (n.tabs) { out.set(n, [x, y, w, h]); return; } const row = n.split === "row", all = row ? w : h; let at = 0; n.kids.forEach((k, i) => { const s = i === n.kids.length - 1 ? all - at : Math.round(all * n.size[i]); if (row) boxes(k, x + at, y, s - (i < n.kids.length - 1 ? 1 : 0), h, out, cuts); else boxes(k, x, y + at, w, s - (i < n.kids.length - 1 ? 1 : 0), out, cuts); at += s; if (i < n.kids.length - 1) cuts.push([n, i, row ? x + at : x, row ? y : y + at, row ? h : w, all]); }); };
+  const turned = () => document.documentElement.dir === "rtl";
   const plan = () => {
     const W = desk.clientWidth, H = desk.clientHeight, ids = inSight(), lands = new Map(), out = new Map(), cuts = []; let at = 0;
     ids.forEach((id, i) => { const last = i === ids.length - 1, w = last ? W - at : Math.round(W * view.size[i]) - GAP; lands.set(id, [at, 0, w, H]); at += w + GAP; if (!last) cuts.push([view, i, at - GAP / 2, 0, H, W]); });
     for (const [id, [x, y, w, h]] of lands) { const r = rooms[id], left = railed(r) ? Math.round(38 + 40 * (NL.desk.text || 1)) : sided(r, w) ? Math.round((NL.SPACES[id].wide || 272) * (.6 + .4 * (NL.desk.text || 1))) : 0, up = railed(r) || narrow() ? 0 : LINE, box = [x + left, y + up, w - left, h - up - (narrow() ? 58 : 0)]; r.edge = [left, up]; if (narrow() || r.grown) out.set(narrow() ? r.front : r.grown, box); else boxes(r.tree, ...box, out, cuts); }
+    // From right to left everything stands mirrored.
+    if (turned()) { const flip = b => { b[0] = W - b[0] - b[2]; }; lands.forEach(flip); out.forEach(flip); for (const c of cuts) c[2] = c[0].split === "row" ? W - c[2] : W - c[2] - c[4]; }
     return { lands, out, cuts };
   };
   const place = (e, [x, y, w, h]) => Object.assign(e.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" }), under = (l, b) => { const row = rowOf(l, roomOf(l)); return [b[0], b[1] + row, b[2], Math.max(0, b[3] - row)]; };
@@ -53,7 +56,7 @@
     for (const q of S.tabs ? l.tabs : l.tabs.filter(x => x.id === l.at)) {
       const P = NL.pages[q.page] || {}, on = q.id === l.at, name = q.title || t(P.name || q.page), shut = () => S.tabs ? NL.close(q.id) : [...l.tabs].forEach(x => NL.close(x.id));
       const tab = el("div", { class: `tab${on ? " on" : ""}`, role: "tab", tabindex: on ? 0 : -1, "aria-selected": String(on), title: name, css: { "--n": Math.min(name.length, 9) } }, icon(P.icon || "more"), el("span", {}, name), el("button", { type: "button", tabindex: -1, "aria-label": t("Close {0}", name), onclick: e => { e.stopPropagation(); shut(); } }, icon("close")));
-      tab.addEventListener("keydown", e => { const i = l.tabs.indexOf(q); if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickTab(l, q); } if (e.key === "Delete") shut(); const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d && S.tabs) { pickTab(l, l.tabs[(i + d + l.tabs.length) % l.tabs.length]); const f = desk.querySelector(".pane.front .tab.on"); if (f) f.focus(); } });
+      tab.addEventListener("keydown", e => { const i = l.tabs.indexOf(q); if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickTab(l, q); } if (e.key === "Delete") shut(); const d = ({ ArrowRight: 1, ArrowLeft: -1 }[e.key] || 0) * (turned() ? -1 : 1); if (d && S.tabs) { pickTab(l, l.tabs[(i + d + l.tabs.length) % l.tabs.length]); const f = desk.querySelector(".pane.front .tab.on"); if (f) f.focus(); } });
       tab.addEventListener("auxclick", e => { if (e.button === 1) shut(); }); grab(tab, l, q); list.append(tab);
     }
     return pane;
@@ -70,8 +73,8 @@
     for (const [n, i, x, y, len, all] of cuts) {
       const row = n.split === "row", d = el("div", { class: `divide ${n.split}${n === view ? " wall" : ""}`, role: "separator", tabindex: 0, "aria-orientation": row ? "vertical" : "horizontal", "aria-label": t("Move the border") }); Object.assign(d.style, row ? { left: x + "px", top: y + "px", height: len + "px" } : { left: x + "px", top: y + "px", width: len + "px" });
       const shift = f => { const s = n.size[i] + n.size[i + 1], least = Math.min(s * .45, (n === view ? 340 : 180) / all); n.size[i] = NL.clamp(f, least, s - least); n.size[i + 1] = s - n.size[i]; };
-      let from = null; NL.drag(d, { start: e => { from = [row ? e.clientX : e.clientY, n.size[i]]; d.classList.add("on"); }, move: e => { shift(from[1] + ((row ? e.clientX : e.clientY) - from[0]) / all); slide(d, n, i, row); }, end: () => { frames(); remember(); } });
-      d.addEventListener("keydown", e => { const s = { ArrowLeft: -.03, ArrowUp: -.03, ArrowRight: .03, ArrowDown: .03 }[e.key]; if (s) { e.preventDefault(); shift(n.size[i] + s); frames(); remember(); } }); d.addEventListener("dblclick", () => { n.size = n.size.map(() => 1 / n.size.length); frames(); remember(); }); desk.append(d);
+      let from = null; NL.drag(d, { start: e => { from = [row ? e.clientX : e.clientY, n.size[i]]; d.classList.add("on"); }, move: e => { shift(from[1] + (row ? (e.clientX - from[0]) * (turned() ? -1 : 1) : e.clientY - from[0]) / all); slide(d, n, i, row); }, end: () => { frames(); remember(); } });
+      d.addEventListener("keydown", e => { const s = { ArrowLeft: -.03, ArrowUp: -.03, ArrowRight: .03, ArrowDown: .03 }[e.key]; if (s) { e.preventDefault(); shift(n.size[i] + (row && turned() ? -s : s)); frames(); remember(); } }); d.addEventListener("dblclick", () => { n.size = n.size.map(() => 1 / n.size.length); frames(); remember(); }); desk.append(d);
     }
     top(); foot();
   };
@@ -92,7 +95,7 @@
     tab.addEventListener("pointerup", () => {
       const g = goal, moved = ghost; end(); if (!moved) { if (l.at !== q.id || here().front !== l) pickTab(l, q); return; } if (!g) return; const [p, side] = g; if (side === "in" && p === l) return; if (p === l && l.tabs.length === 1) return;
       l.tabs.splice(l.tabs.indexOf(q), 1); if (l.at === q.id) l.at = l.tabs.length ? l.tabs[l.tabs.length - 1].id : null; if (side === "in") { p.tabs.push(q); pickTab(p, q); return; }
-      const split = side === "left" || side === "right" ? "row" : "col", fresh = cut(p, split, [q]); if (side === "left" || side === "above") { const o = parentOf(fresh, roomOf(fresh).tree), i = o.kids.indexOf(fresh); [o.kids[i - 1], o.kids[i]] = [o.kids[i], o.kids[i - 1]]; } frames(); remember();
+      const split = side === "left" || side === "right" ? "row" : "col", fresh = cut(p, split, [q]); if (side === "above" || side === (turned() ? "right" : "left")) { const o = parentOf(fresh, roomOf(fresh).tree), i = o.kids.indexOf(fresh); [o.kids[i - 1], o.kids[i]] = [o.kids[i], o.kids[i - 1]]; } frames(); remember();
     }); tab.addEventListener("pointercancel", end);
   };
 

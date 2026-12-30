@@ -35,7 +35,7 @@
   NL.look = (changes = {}, keep = true) => {
     if (keep) NL.keep(changes); else Object.assign(NL.desk, changes); const r = document.documentElement, d = NL.desk;
     if (d.theme) r.dataset.theme = d.theme; else delete r.dataset.theme;
-    r.style.setProperty("--t", size()); NL.FONT = NL.FONT.replace(/^[\d.]+px/, `${+(12.5 * (1 + (size() - 1) * .6)).toFixed(2)}px`);
+    r.style.setProperty("--t", size()); if (size() === 1) delete r.dataset.text; else r.dataset.text = size(); NL.FONT = NL.FONT.replace(/^[\d.]+px/, `${+(12.5 * (1 + (size() - 1) * .6)).toFixed(2)}px`);
     const L = spoken(); r.lang = L.id; r.dir = L.dir; r.dataset.level = NL.level(); NL.colours();
   };
   NL.isDark = () => NL.desk.theme ? NL.desk.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;

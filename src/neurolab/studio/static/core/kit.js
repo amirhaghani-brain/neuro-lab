@@ -51,7 +51,7 @@ window.NL = Object.assign(window.NL || {}, { pages: {}, lessons: [], data: {} })
   };
   NL.icon = name => {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("class", "icon"); svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("class", "icon"); svg.setAttribute("aria-hidden", "true"); if (["back", "go", "send"].includes(name)) svg.dataset.way = "";   // turns round from right to left
     path.setAttribute("d", STROKES[name] || STROKES.more); svg.append(path);
     return svg;
   };
