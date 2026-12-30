@@ -207,6 +207,7 @@ class Plan:
     neurons: int = 0
     cells: int = 0
     watch: int = 2
+    spec: Optional[Mapping[str, Any]] = None                       # the description it came from
 
     @property
     def is_random(self) -> bool:
@@ -265,7 +266,7 @@ def plan_network(spec: Mapping[str, Any], *, duration: Optional[float] = None, d
         pushes.append((name, row, _joined(spans)))
     step = float(dt or spec.get("dt") or min([0.1, *[find_dt(g["neuron"], spec) for g in spec["groups"].values()]]))
     return Plan(spec["name"], spec["about"], spec["reference"], float(duration or spec["time"]), step, int(seed), groups, list(kinds.values()), inputs,
-                receptors, ways, rain, pushes, None, neurons, at, int(spec["record"]["voltage"]))
+                receptors, ways, rain, pushes, None, neurons, at, int(spec["record"]["voltage"]), spec)
 
 
 def find_dt(model: str, spec: Mapping[str, Any]) -> float:
@@ -1338,7 +1339,7 @@ class _Writer:
                 h(*f"ANSWER_CELL = {_list([int(i) for i in cells]) if len(cells) else '[0]'}".split("\n"))
             with b.under("if CHECK == 1:"):
                 with b.under(f"if seen == {total} and wrong == 0 and worst < {number(answer['tolerance'])}:"):
-                    b(f'print(f"The same as in NeuroLab: {{seen}} spikes, at most {{worst:.6f}} ms apart")')
+                    b('print(f"The same as in NeuroLab: {seen} spikes, at most {worst:.6f} ms apart")')
                 with b.under("else:"):
                     b(f'print(f"Not the same as in NeuroLab: {{seen}} spikes instead of {total}, {{wrong}} by other neurons, up to {{worst:.4f}} ms apart")', "exit(1)")
         elif answer.get("rates") is not None:

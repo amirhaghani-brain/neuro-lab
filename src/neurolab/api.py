@@ -107,6 +107,39 @@ def neuro(program: Any, duration: Optional[float] = None, seed: int = 1, **numbe
     return rec
 
 
+def export(source: Any, file: Any, to: str = "", check: bool = True) -> Path:
+    """Write a model as a program in another language, or for another simulator::
+
+        nl.export(result, "model.rs")                # Rust; also .c .cs .jl .m .go .js .ode
+        nl.export(result, "model.py", to="neuron")   # or brian2, nest, python
+
+    ``source`` is a simulation, or a program from :func:`open_model`. The program carries NeuroLab's spikes and
+    compares itself with them, unless ``check`` is False.
+    """
+    from .engine.translate import anywhere
+
+    target = Path(file)
+    made = anywhere.write(source, to or target.suffix.lower(), check=check, stem=target.stem)
+    if target.suffix != made.target.ending:
+        raise ValueError(f"A file for {made.target.name} ends in {made.target.ending}.")
+    target.write_text(made.text, encoding="utf-8")
+    return target
+
+
+def open_model(file: Any) -> Any:
+    """A model from a file: NeuroML (``.nml``), XPPAUT (``.ode``) or Neuro (``.neuro``)::
+
+        model = nl.open_model("cell.nml")
+        print(model.text)                            # the same model as a program in Neuro
+        result = model.run(300)
+    """
+    from .engine.language.neuro import compile_file, compile_text
+    from .engine.translate.incoming import arrive
+
+    path = Path(file)
+    return compile_file(path) if path.suffix.lower() == ".neuro" else compile_text(arrive(path).text, path.stem)
+
+
 def practice(name: str = "tetrode") -> Recording:
     """A recording made by NeuroLab, whose true answer is known: ``tetrode``, ``links`` or ``arm``."""
     from .engine.files.practice import practice as make

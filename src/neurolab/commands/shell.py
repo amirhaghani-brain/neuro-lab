@@ -42,7 +42,7 @@ console = Console(highlight=False)
 
 TEAL, INDIGO, SOFT = ink.ACCENT, ink.SECOND, ink.MUTED
 TOOL_KEYS = {str(k): tool_id for k, tool_id in enumerate(TOOLS, 1)}
-SCIENCE = ("sim", "open", "fit", "check", "results", "show", "repeat", "compare", "export", "models", "brain", "analyze",
+SCIENCE = ("sim", "open", "fit", "check", "results", "show", "repeat", "compare", "export", "import", "models", "brain", "analyze",
            "phase", "bifurcation", "map", "sensitivity", "stim", "sort", "decode", "data", "docs", "example")
 
 
@@ -147,7 +147,7 @@ def print_help() -> None:
         ("Science", [
             ("sim MODEL [PRESET]", "simulate a neuron, a network or a brain"), ("open FILE", "look inside a recording"),
             ("fit FILE", "fit a model neuron to a recording"), ("check [RUN or FILE]", "can it be trusted?"),
-            ("results, show, repeat, compare", "work with saved runs"), ("export RUN FILE", "to CSV, or to Brian 2"),
+            ("results, show, repeat, compare", "work with saved runs"), ("export RUN FILE", "to CSV, a figure, or a program such as model.rs"), ("import FILE", "a model from NeuroML or XPPAUT"),
             ("models [NAME]", "models, presets and parameters"), ("brain [build, zoom]", "the living 3D brain, or one built from measurements"),
             ("phase, bifurcation, map, sensitivity", "understand a model"), ("analyze cell, pairs, rhythm...", "look deeper into a recording"),
             ("stim, sort, decode", "neuroengineering"), ("data", "open measurements of real brains"), ("docs", "the documentation, in your browser"),

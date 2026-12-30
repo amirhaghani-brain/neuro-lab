@@ -685,7 +685,7 @@ def simulate_circuit(spec: Mapping[str, Any], *, params: Optional[Mapping[str, f
                 w = watch[key]
                 shown = v[:w].copy()
                 if cell.resets:
-                    shown[marked[key]] = cell.v_range[1] - 5.0
+                    shown[marked[key]] = cell.peak
                     marked[key][:] = False
                 volts[key][:, k // every] = shown
             current: Any = p["I"]
@@ -764,7 +764,7 @@ def simulate_circuit(spec: Mapping[str, Any], *, params: Optional[Mapping[str, f
         np.concatenate(out_i) if out_i else np.empty(0, dtype=int), count, traces,
         [(key, offset[key], offset[key] + size) for key, size in zip(order, sizes)],
         [f"{key} {i + 1}" for key, size in zip(order, sizes) for i in range(size)] if count <= 200 else [],
-        meta={"kind": "circuit", "model": spec["name"], "seed": seed, "dt": dt, "circuit": spec, "params": numbers_of(spec),
+        meta={**({"driven": True} if stimulator is not None or feeds else {}), "kind": "circuit", "model": spec["name"], "seed": seed, "dt": dt, "circuit": spec, "params": numbers_of(spec),
               "reference": spec["reference"], "synapses": [{"name": q.name, "from": q.source, "to": q.target, "count": q.count} for q in paths],
               "learned": [{"name": q.name, "max": q.row["learn"]["max"], "before": b, "after": np.histogram(
                   q.weight, bins=40, range=(0, q.row["learn"]["max"]))[0].tolist()} for q, b in zip(learners, before)]},

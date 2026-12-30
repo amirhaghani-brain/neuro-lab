@@ -139,6 +139,8 @@ def write_xpp(plan: Plan) -> str:
         if d.refractory is not None:
             steps.append(f"hold=t+{say(d.refractory)}")
         out += ["", "# The spike and its reset", f"global 1 v-({line}) {{{';'.join(steps)}}}"]
+    elif line:
+        out += ["", f"# NeuroLab counts a spike when v rises through {line}"]
     out += ["", *[f"init {names[s]}={number(float(start[s][0]))}" for s in cell.states]]
     if d.refractory is not None:
         out.append("init hold=-1")

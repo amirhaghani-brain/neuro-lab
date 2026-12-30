@@ -125,7 +125,7 @@ def simulate(
     amps = np.empty_like(volts) if traces else None
     times: List[np.ndarray] = []
     ids: List[np.ndarray] = []
-    peak = cell.v_range[1] - 5.0
+    peak = cell.peak
     just_fired = np.zeros(n, dtype=bool)
     resets = cell.resets
 
@@ -219,7 +219,7 @@ class LiveCell:
         dt = self.cell.dt
         steps = max(1, int(round(ms / dt)))
         every = max(1, int(round(sample / dt)))
-        out, spikes, peak = [], [], self.cell.v_range[1] - 5.0
+        out, spikes, peak = [], [], self.cell.peak
         orbit: List[tuple[float, float]] = []
         highest = -np.inf
         for k in range(steps):

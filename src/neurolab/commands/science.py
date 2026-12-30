@@ -211,6 +211,16 @@ def load_result(ctx: click.Context, text: str, data: bool = True, **reading: Any
     return rec
 
 
+def program_or_result(ctx: click.Context, text: str) -> Any:
+    """What to translate: a program in Neuro, a network file, or a run."""
+    path = Path(text).expanduser()
+    if path.suffix == ".neuro" and path.is_file():
+        from ..engine.language.neuro import compile_file
+
+        return compile_file(path)
+    return load_result(ctx, text)
+
+
 def the_model(rec: Any) -> Any:
     """In a fit, the neuron to compare with others is the fitted one, not the recording beside it."""
     if rec.meta.get("kind") != "fit":
@@ -724,33 +734,48 @@ def compare(ctx, first, second, kind, time_unit, rate, threshold, variable, swee
 @click.argument("result")
 @click.argument("output", type=click.Path(dir_okay=False, path_type=Path))
 @click.option("--signals", is_flag=True, help="Write the voltage and current instead of the spikes.")
+@click.option("--to", "goal", default="", help="A language or simulator, where the ending does not say it: python, brian2, neuron, nest.")
+@click.option("--check/--no-check", default=True, help="Put NeuroLab's own spikes into the program, so that it compares itself.")
 @click.option("--force", is_flag=True, help="Replace the file if it exists.")
 @reading_options
 @click.pass_context
-def export(ctx, result, output, signals, force, kind, time_unit, rate, threshold, variable, sweep):
-    """Take a result elsewhere: a table, a figure for a paper, or a Brian 2 script.
+def export(ctx, result, output, signals, goal, check, force, kind, time_unit, rate, threshold, variable, sweep):
+    """Take a result elsewhere: a table, a figure, or the model as a program.
 
     \b
     lab export last spikes.csv
     lab export cell1.abf trace.csv --signals
     lab export last figure.svg        every chart, as vectors
     lab export last model.py          the same neuron or network, for Brian 2
+    lab export last model.rs          as one program: .rs .c .cs .jl .m .go .js
+    lab export last model.py --to nest    or neuron, brian2, python
+    lab export last model.ode         one neuron, for XPPAUT
+    lab export mine.neuro model.rs    a program in Neuro, without a run
     """
     from ..engine.files import export as exporter
+    from ..engine.translate import anywhere
 
     console = screen()
     with explained():
         if output.exists() and not force:
             raise ValueError(f"{output} already exists. Choose another name, or add --force to replace it.")
         ending = output.suffix.lower()
-        if ending not in (".csv", ".py", ".npz", ".svg"):
-            raise ValueError("The new file should end in .csv (a table), .svg (a figure), .py (a Brian 2 script) or .npz (NumPy).")
-        rec = load_result(ctx, result, data=signals or ending == ".py", kind=kind, time_unit=time_unit or "", rate=rate, threshold=threshold,
+        if goal or ending in anywhere.ENDINGS:
+            written = anywhere.write(program_or_result(ctx, result), goal or ending, name=output.stem if result.endswith(".neuro") else "", check=check, stem=output.stem)
+            if output.suffix != written.target.ending:
+                raise ValueError(f"A file for {written.target.name} ends in {written.target.ending}.")
+            output.write_text(written.text, encoding="utf-8")
+            console.print(f"Wrote {short(output)}: the model for {written.target.name}.", markup=False, soft_wrap=True)
+            console.print(f"Needs    {written.needs}", markup=False, soft_wrap=True)
+            console.print("Run it   " + "\n         ".join(line.replace(written.file, output.name) for line in written.run), markup=False, soft_wrap=True)
+            console.print(f"Checks   {written.check}", markup=False, soft_wrap=True)
+            return
+        if ending not in (".csv", ".npz", ".svg"):
+            raise ValueError("The new file should end in .csv (a table), .svg (a figure), .npz (NumPy), or in the ending of a language: "
+                             + " ".join(anywhere.ENDINGS) + ".")
+        rec = load_result(ctx, result, data=signals, kind=kind, time_unit=time_unit or "", rate=rate, threshold=threshold,
                           variable=variable, sweep=sweep)
-        if ending == ".py":
-            output.write_text(exporter.brian2_script(rec), encoding="utf-8")
-            said = "a Brian 2 script. Run it with: lab run " + short(output)
-        elif ending == ".svg":
+        if ending == ".svg":
             from ..engine.analysis.panels import of_recording
             from ..views.figure import write_svg
 
@@ -768,6 +793,45 @@ def export(ctx, result, output, signals, force, kind, time_unit, rate, threshold
                 raise ValueError("There are no spikes in it. Add --signals to export the voltage instead.")
             said = f"{exporter.write_spikes(rec, output):,} spikes"
         console.print(f"Wrote {short(output)}: {said}", markup=False, soft_wrap=True)
+
+
+@click.command("import")
+@click.argument("file", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.argument("output", required=False, type=click.Path(dir_okay=False, path_type=Path))
+@click.option("--print", "only_show", is_flag=True, help="Print the program instead of writing it.")
+@click.option("--force", is_flag=True, help="Replace the program if it exists.")
+@click.pass_context
+def import_cmd(ctx, file, output, only_show, force):
+    """Open a model from another tool: it becomes a program in Neuro.
+
+    \b
+    lab import channel_cell.nml       NeuroML 2, also with files that it includes
+    lab import LEMS_net.xml           the LEMS file that runs one
+    lab import fhn.ode                XPPAUT
+    lab import fhn.ode --print        only look
+
+    The program goes to models/ of your workspace. Run it with lab sim NAME, or open it in the Station.
+    """
+    from ..engine.translate.incoming import arrive
+
+    console, workspace = screen(), ctx.obj["workspace"]
+    with explained():
+        made = arrive(file)
+        if only_show:
+            click.echo(made.text, nl=False)
+            return
+        target = output or workspace.path / "models" / f"{re.sub(r'[^A-Za-z0-9_-]+', '_', file.stem).strip('_') or 'model'}.neuro"
+        if target.suffix != ".neuro":
+            raise ValueError("The program should end in .neuro.")
+        if target.exists() and not force:
+            raise ValueError(f"{short(target)} already exists. Choose another name, or add --force to replace it.")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(made.text, encoding="utf-8")
+        console.print(f"Wrote {short(target)}: the {made.source} model as a program in Neuro.", markup=False, soft_wrap=True)
+        for note in made.notes:
+            console.print(f"- {note}", markup=False, soft_wrap=True)
+        name = target.stem if target.parent == workspace.path / "models" else short(target)
+        console.print(f"Run it   lab sim {name}\nSee it   lab studio", markup=False, soft_wrap=True)
 
 
 @click.command()
@@ -845,4 +909,4 @@ def models(ctx, name, equations, as_json):
         console.print(f"\n{kind.reference}", style="grey58", markup=False)
 
 
-COMMANDS = (sim, open_cmd, fit, check, results, show, repeat, compare, export, models, example_cmd)
+COMMANDS = (sim, open_cmd, fit, check, results, show, repeat, compare, export, import_cmd, models, example_cmd)

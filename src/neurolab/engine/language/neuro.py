@@ -367,7 +367,7 @@ class _Reader:
         volts = [float(begin["v"])] if not isinstance(begin["v"], str) else []
         volts += [q.value for k, (q, _) in params.items() if q.unit == "mV" and abs(q.value) <= 200] + ([level] if level is not None else [])
         low, high = min([-80.0, *[v - 5 for v in volts]]) if volts and min(volts) < -20 else min([-1.0, *volts]), max([*volts, -40.0 if volts and min(volts) < -20 else 1.0])
-        data["range"] = [low, high + max(10.0, 0.25 * (high - low))]
+        data["range"] = [low, high + max(10.0 if low < -20 else 0.5, 0.25 * (high - low))]
         data["parameters"] = {k: {"value": q.value, "unit": q.unit, **_range(q.value)} for k, (q, _) in params.items()}
         unit = params["I"][0].unit
         if unit:

@@ -8,6 +8,12 @@
   };
   KEYS.toml = /(#.*$)|("""[\s\S]*?(?:"""|$)|"(?:\\.|[^"\\\n])*"?)|^(\s*\[+[^\]\n]*\]+)|(=)|(\b\d[\d_]*\.?\d*(?:[eE][+-]?\d+)?\b)|\b(true|false)\b/gm;
   KEYS.learn = KEYS.neuro;
+  // Exported programs, which are only read here.
+  const NUMBER = String.raw`(\b\d[\d_]*\.?\d*(?:[eE][+-]?\d+)?\b)`, kin = (note, text, words) => new RegExp(`(${note})|(${text})|\\b(${words})\\b|([=+*/<>!&|-]+)|${NUMBER}`, "gm");
+  KEYS.code = kin(String.raw`\/\/.*$|\/\*[\s\S]*?\*\/|^#\w+.*$`, String.raw`"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'`, "as|bool|break|const|continue|class|double|else|false|float64|fn|for|func|function|if|import|in|int|let|long|loop|mut|new|package|pub|public|private|return|static|struct|true|use|using|var|void|while");
+  KEYS.julia = kin("#.*$", String.raw`"(?:\\.|[^"\\\n])*"`, "function|end|for|while|if|elseif|else|return|const|global|local|true|false|in|break|begin|let");
+  KEYS.matlab = kin("%.*$", String.raw`"[^"\n]*"|'[^'\n]*'`, "function|end|for|while|if|elseif|else|return|global|true|false|break");
+  KEYS.ode = kin("#.*$", String.raw`"[^"\n]*"`, "par|init|global|if|then|else|done|aux|heav|exp|min|max|mod");
   const CLASS = ["", "note", "text", "word", "mark", "number", "unit"];
 
   NL.Editor = class {
@@ -53,7 +59,7 @@
     draw(text, hot) {
       const re = KEYS[this.lang] || KEYS.python, out = []; let k = 0; re.lastIndex = 0;
       const put = (t, c, from) => { if (hot && from < hot[1] && from + t.length > hot[0]) { const a = Math.max(0, hot[0] - from), b = Math.min(t.length, hot[1] - from); if (a) out.push(el("span", { class: c }, t.slice(0, a))); out.push(el("span", { class: `${c} pull` }, t.slice(a, b))); if (b < t.length) out.push(el("span", { class: c }, t.slice(b))); } else out.push(c ? el("span", { class: c }, t) : t); };
-      for (const q of text.matchAll(re)) { if (!q[0]) continue; if (q.index > k) put(text.slice(k, q.index), "", k); const n = q.slice(1).findIndex(x => x !== undefined) + 1, own = n === 3 && this.lang !== "python" && this.lang !== "toml" && new RegExp(`\\b${q[0]}\\s*=`).test(text); put(q[0], own ? "" : CLASS[n], q.index); k = q.index + q[0].length; }
+      for (const q of text.matchAll(re)) { if (!q[0]) continue; if (q.index > k) put(text.slice(k, q.index), "", k); const n = q.slice(1).findIndex(x => x !== undefined) + 1, own = n === 3 && ["neuro", "learn"].includes(this.lang) && new RegExp(`\\b${q[0]}\\s*=`).test(text); put(q[0], own ? "" : CLASS[n], q.index); k = q.index + q[0].length; }
       if (k < text.length) put(text.slice(k), "", k); this.back.replaceChildren(...out, "\n\n");
     }
     paintLines() { const n = this.text.split("\n").length; if (this.gutter.childElementCount !== n) this.gutter.replaceChildren(...Array.from({ length: n }, (_, i) => el("i", {}, String(i + 1)))); [...this.gutter.children].forEach((e, i) => e.className = i + 1 === this.bad ? "bad" : this.marked.has(i + 1) ? "marked" : i + 1 === this.line ? "here" : ""); }

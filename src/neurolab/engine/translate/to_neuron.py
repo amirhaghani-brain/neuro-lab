@@ -7,10 +7,10 @@ are. NEURON's variable time step (CVODE) finds the moment of a spike by itself.
 from __future__ import annotations
 
 import ast
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, Mapping, Optional
 
 from ..language.formula import Formula, needed
-from .plain import BUSY, Plan, _Kind, _Plain, label, number, slug, words
+from .plain import BUSY, Plan, _Kind, _Plain, number, slug, words
 from .scripts import closing, describe, refuse, title, tools
 from .tongues import ATOM, POWER, SIGN, Tongue
 

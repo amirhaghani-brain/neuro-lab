@@ -31,6 +31,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from .. import __version__
 from ..core.workspace import _settings_file, ensure_workspace_dirs
+from .exports import Exports, imported
 from .flows import Canvases
 from .jobs import Jobs
 
@@ -62,6 +63,7 @@ class Studio:
         self.tickets: Dict[str, float] = {}
         self.jobs = Jobs(self.workspace)
         self.canvases = Canvases(self.workspace, self.jobs.scratch)
+        self.exports = Exports(self.workspace, self.run)
         self.live: Dict[str, str] = {}
         self.lock = threading.RLock()
         self.seen = monotonic()                            # when a page last asked for something
@@ -644,6 +646,12 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"stopped": studio.jobs.stop(str(given.get("id", "")))})
         elif path == "/api/file":
             self._json(studio.save_file(str(given.get("path", "")), str(given.get("text", "")), str(given.get("stamp", ""))))
+        elif path == "/api/export":
+            self._json(studio.exports(given))
+        elif path == "/api/import":
+            self._json(imported(given))
+        elif path == "/api/export/save":
+            self._json(studio.exports.save(str(given.get("file", "")), str(given.get("text", ""))))
         elif path == "/api/desk":
             self._json(studio.keep_desk(given))
         elif path == "/api/remove-run":

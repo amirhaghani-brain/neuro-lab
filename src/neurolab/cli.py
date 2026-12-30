@@ -34,7 +34,8 @@ SECTIONS = (
     ("Understand a model", ("phase", "bifurcation", "map", "sensitivity")),
     ("Your data", ("open", "analyze", "fit", "check", "example", "data")),
     ("Neuroengineering", ("stim", "sort", "decode")),
-    ("Saved runs", ("results", "show", "repeat", "compare", "export")),
+    ("Saved runs", ("results", "show", "repeat", "compare")),
+    ("Other tools and languages", ("import", "export")),
     ("Workspace", ("new", "run", "list", "find", "editor", "projects", "doctor")),
     ("Other ways in", ("studio", "desktop", "tui", "shell", "mcp", "docs")),
 )

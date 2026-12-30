@@ -67,6 +67,12 @@ class CellModel:
     #: Does the voltage jump back after a spike, instead of coming down by itself?
     resets: bool = True
 
+    @property
+    def peak(self) -> float:
+        """How high a spike is drawn when the equations of the model do not draw it."""
+        low, high = self.v_range
+        return high - min(5.0, 0.1 * (high - low))
+
     def param(self, name: str) -> Param:
         for p in self.params:
             if p.name == name:

@@ -98,8 +98,9 @@ TOOLS: Tuple[Tool, ...] = (
          ("lab decode eeg-imagine", "lab decode practice/arm", "lab decode practice/arm --between left,right"), "expert", "eeg-imagine", "engineering"),
     Tool("compare", "Compare two results", "Keep and share", "What changed?", "Puts two runs, or a run and a recording, side by side.", ("lab compare 1 2",), guide="keeping"),
     Tool("repeat", "Repeat a run", "Keep and share", "Do I still get the same?", "Runs a saved simulation again and compares every number.", ("lab repeat last",), guide="keeping"),
-    Tool("export", "A figure for a paper", "Keep and share", "How do I get this out?",
-         "Writes a vector figure, a table with every number, or the same model as a Brian 2 script.", ("lab export last figure.svg", "lab export last numbers.csv", "lab export last model.py"), guide="keeping"),
+    Tool("export", "Take it elsewhere", "Keep and share", "How do I get this out?",
+         "Writes a vector figure, a table with every number, or the model as a program in Rust, C#, C, Julia, MATLAB and more, or for NEURON, NEST and Brian 2.",
+         ("lab export last figure.svg", "lab export last numbers.csv", "lab export last model.rs", "lab export last model.py --to neuron"), guide="elsewhere"),
 )
 
 BY_ID: Dict[str, Tool] = {t.id: t for t in TOOLS}
