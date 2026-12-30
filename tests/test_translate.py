@@ -14,6 +14,7 @@ import neurolab as nl
 from neurolab.cli import main
 from neurolab.engine.language.library import names
 from neurolab.engine.language.neuro import compile_text
+from neurolab.engine.networks.circuit import complete
 from neurolab.engine.neurons.simulate import Stimulus, simulate
 from neurolab.engine.translate import anywhere
 from neurolab.engine.translate.incoming import arrive
@@ -42,6 +43,19 @@ E -> H  strength 2 mV  chance 40%
 H -| E  strength 1.5  fade 8 ms
 run 120 ms
 """
+
+
+#: What a wiring diagram brings along: connections one by one, gap junctions, some neurons only, and input that is lost in the pause.
+WIRED = {
+    "name": "wired", "time": 200, "dt": 0.1,
+    "groups": {"A": {"neuron": "lif", "count": 5, "scatter": 0, "deaf": True, "params": {"t_ref": 1.5}, "names": ["AVAL", "AVAR", "B,x", "D", "E"]}, "B": {"neuron": "adex", "count": 4, "scatter": 0}},
+    "synapses": {"m": {"from": "A", "to": "B", "pairs": [[1, 1, 2, 5, 3], [1, 3, 2, 4, 4], [3, 1, 2, 5, 1]], "weight": 3.0, "decay": 5, "delay": 1.5},
+                 "n": {"from": "B", "to": "A", "pairs": [[1, 2, 4], [5, 5, 1], [1, 2, 3]], "weight": -1.0, "kind": "kick"},
+                 "c": {"from": "B", "to": "A", "pattern": "one-to-one", "weight": 30.0, "kind": "current", "decay": 4, "rise": 1, "only_from": {"B": [2, 4]}, "only_to": {"A": [1, 2]}},
+                 "o": {"from": "A", "to": "A", "pattern": "all", "weight": 0.5, "kind": "kick", "only_from": {"A": [1, 2]}, "only_to": {"A": [2, 3, 4]}},
+                 "g": {"from": "A", "to": "A", "kind": "gap", "pairs": [[1, 2, 3], [2, 3, 5], [1, 2, 1]], "weight": 0.05},
+                 "h": {"from": "A", "to": "B", "kind": "gap", "pattern": "all", "weight": 0.5}},
+    "stimuli": {"s": {"to": "A", "current": 400.0, "only": {"A": [1, 3, 5]}}, "t": {"to": "B", "current": 600, "start": 50, "stop": 150, "only": {"B": [2]}}}}
 
 
 @pytest.fixture
@@ -107,6 +121,63 @@ def test_other_languages_give_the_same_network(language: str, tmp_path: Path) ->
         assert ours.returncode == theirs.returncode == 0, theirs.stdout + theirs.stderr
         if text == DUEL:
             assert "same" in theirs.stdout.lower()
+
+
+def in_python(source, folder: Path) -> str:
+    return ran(anywhere.write(source, "python"), folder).stdout
+
+
+def test_measured_wiring_and_gap_junctions_go_out_too(tmp_path: Path) -> None:
+    for leave in ("", "g h", "m n c o", "o g h"):
+        spec = complete({**WIRED, "synapses": {k: v for k, v in WIRED["synapses"].items() if k not in leave.split()}}, "wired")
+        said = in_python(spec, tmp_path)
+        assert "The same as in NeuroLab" in said and "at most 0.000000 ms apart" in said, (leave, said)
+    head = (tmp_path / "wired-voltage.csv").read_text().split("\n")[0]
+    assert head.startswith("time_ms,AVAL,AVAR,") and "PAIR_SEAT" in anywhere.write(spec, "rust").text
+
+
+@pytest.mark.parametrize("language", list(HOW))
+def test_other_languages_wire_the_same_neurons(language: str, tmp_path: Path) -> None:
+    program, build, run = HOW[language]
+    if not shutil.which(program):
+        pytest.skip(f"{program} is not here")
+    told = ran(anywhere.write(complete(WIRED, "wired"), language), tmp_path, build, run)
+    assert "The same as in NeuroLab" in told.stdout, told.stdout + told.stderr
+
+
+def test_chance_among_some_neurons_and_input_for_some(tmp_path: Path) -> None:
+    some = {"name": "some", "time": 300, "dt": 0.1, "groups": {"A": {"neuron": "lif", "count": 40, "deaf": True, "params": {"t_ref": 4}}, "B": {"neuron": "lif", "count": 10}},
+            "background": {"r": {"to": "A", "rate": 2000, "weight": 110, "kind": "current", "decay": 5, "only": {"A": list(range(1, 21))}}},
+            "synapses": {"m": {"from": "A", "to": "B", "chance": 0.5, "weight": 300.0, "kind": "current", "decay": 5, "only_from": {"A": [1, 2, 3, 30]}, "only_to": {"B": [1, 2, 3]}}}}
+    assert "The rates agree with NeuroLab" in in_python(complete(some, "some"), tmp_path)
+    who = {int(line.split(",")[1]) for line in (tmp_path / "some-spikes.csv").read_text().split("\n")[1:] if line}
+    assert who and who <= {*range(20), 40, 41, 42} and who & {40, 41, 42}
+    with pytest.raises(ValueError, match="by chance alone"):
+        anywhere.write(complete({**some, "synapses": {"m": {**some["synapses"]["m"], "near": 0.2}}}, "some"), "c")
+
+
+def test_the_simulators_take_measured_wiring_and_say_what_they_cannot() -> None:
+    plan = anywhere.plan_of(complete(WIRED, "wired"))
+    assert "gap junctions" in anywhere.refusal(plan, "nest") and "gap junctions" in anywhere.refusal(plan, "neuron")
+    brian = anywhere.write(plan, "brian2").text
+    compile(brian, "x", "exec")
+    assert "(summed)" in brian and "n_syn" in brian and "t_x = TimedArray" in brian      # a stimulus called t would hide Brian's own t
+    plan = anywhere.plan_of(complete({**WIRED, "synapses": {k: v for k, v in WIRED["synapses"].items() if k not in "gh"}}, "wired"))
+    for target in ("nest", "neuron"):
+        text = anywhere.write(plan, target).text
+        compile(text, "x", "exec")
+        assert "'pairs': [[0, 0, 1, 2, 4], [0, 2, 1, 3, 3], [3, 1, 2, 1, 5]]" in text
+    assert "INITIAL { receptor = receptor }" in text                                     # NEURON sets it to 0 otherwise, and every spike goes to the first receptor
+    mixed = complete({**WIRED, "groups": {**WIRED["groups"], "C": {"neuron": "lif", "count": 2}}, "synapses": {}}, "wired")
+    assert "two names" in anywhere.refusal(anywhere.plan_of(mixed), "nest")
+
+
+def test_a_diagram_that_is_too_large_for_a_program_says_so() -> None:
+    n = 400
+    rows = [[i + 1 for i in range(n) for _ in range(n)], [j + 1 for _ in range(n) for j in range(n)]]
+    spec = complete({"name": "big", "groups": {"A": {"neuron": "lif", "count": n}}, "synapses": {"m": {"from": "A", "to": "A", "pairs": rows, "weight": 1, "kind": "kick"}}}, "big")
+    with pytest.raises(ValueError, match="160,000 connections one by one"):
+        anywhere.plan_of(spec)
 
 
 def test_names_from_a_model_file_cannot_become_code(tmp_path: Path) -> None:

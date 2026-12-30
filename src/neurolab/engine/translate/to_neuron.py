@@ -11,7 +11,7 @@ from typing import Any, Dict, Mapping, Optional
 
 from ..language.formula import Formula, needed
 from .plain import BUSY, Plan, _Kind, _Plain, number, slug, words
-from .scripts import closing, describe, refuse, title, tools
+from .scripts import closing, describe, is_deaf, refuse, title, tools
 from .tongues import ATOM, POWER, SIGN, Tongue
 
 OWN = BUSY | set("v t dt area diam L Ra cm nseg i e_ on w r flag push free vm celsius secondorder usetable exprelr".split())
@@ -78,6 +78,7 @@ def _mechanism(kind: _Kind, name: str, names: Mapping[str, str], plan: Plan) -> 
     states = [names[s] for s in cell.states]
     held, terms, flows, more = [], ["I", "push"], [], []
     capped = cell.resets and d.level is not None and ("exp" in texts or "**" in texts or "^" in texts)
+    deaf = d.refractory is not None and is_deaf(kind, plan)
     v = "vcap" if capped else "vm"
     for n, r in enumerate(receptors):
         if r["kind"] == "kick":
@@ -112,15 +113,14 @@ def _mechanism(kind: _Kind, name: str, names: Mapping[str, str], plan: Plan) -> 
     out += [f"    {names[s]}' = " + (f"free*({_say(f, using)})" if s == "v" and d.refractory is not None else _say(f, using)) for s, f in d.equations.rates]
     out += [*more, "}", ""]
     # Events
-    body = ["NET_RECEIVE(weight, receptor) {", "    if (flag == 0) {  : a spike arrives"]
+    body = ["NET_RECEIVE(weight, receptor) {", "    INITIAL { receptor = receptor }  : without this line NEURON sets it to 0", "    if (flag == 0) {  : a spike arrives"]
     for n, r in enumerate(receptors):
         body.append(f"        if (receptor == {n}) {{")
         if r["kind"] == "kick":
             body.append(f"            {'if (free == 1) { vm = vm + weight }' if d.refractory is not None else 'vm = vm + weight'}")
         else:
-            body.append(f"            s{n} = s{n} + weight")
-            if r["rise"]:
-                body.append(f"            f{n} = f{n} + weight")
+            lines = [f"            s{n} = s{n} + weight", *([f"            f{n} = f{n} + weight"] if r["rise"] else [])]
+            body += ["            if (free == 1) {  : what arrives in the pause is lost", *["    " + x for x in lines], "            }"] if deaf else lines
         body.append("        }")
     body.append("    }")
     if d.level is not None:
@@ -133,7 +133,7 @@ def _mechanism(kind: _Kind, name: str, names: Mapping[str, str], plan: Plan) -> 
                 raise ValueError(f"The reset of {cell.name} uses a quantity that is worked out from others, which a NEURON event cannot do.")
             body.append(f"        {names[n_]} = {_say(f, names)}")
         if d.refractory is not None:
-            body += [f"        if ({_say(d.refractory, names)} > 0) {{", "            free = 0", f"            net_send({_say(d.refractory, names)}, 3)", "        }"]
+            body += [f"        if ({_say(d.refractory, names)} > 0) {{", "            free = 0", *([f"            {x} = 0" for x in held] if deaf else []), f"            net_send({_say(d.refractory, names)}, 3)", "        }"]
         body.append("    }")
         if d.refractory is not None:
             body += ["    if (flag == 3) {", "        free = 1", "    }"]
@@ -190,7 +190,9 @@ def write_neuron(plan: Plan, answer: Optional[Mapping[str, Any]] = None) -> str:
             out += ["        else:", "            wire_ = h.NetCon(None, listeners[j], 0, 0, weight)", '            wire_.weight[1] = row["receptor"]', '            queue += [(wire_, float(t + delay)) for t in trains[row["from"]][i]]']
         out += ["        kept.append(wire_)", ""]
     if plan.rain:
-        out += ["for row in rain:", '    for cell, train in zip(cells[row["to"]], moments(row, len(cells[row["to"]]))):', '        wire_ = h.NetCon(None, cell, 0, 0, row["weight"])', '        wire_.weight[1] = row["receptor"]',
+        some = any(row.get("only") for row, _, _ in plan.rain)
+        out += ["for row in rain:", '    group = [cells[row["to"]][n] for n in row["only"]] if "only" in row else cells[row["to"]]' if some else '    group = cells[row["to"]]',
+                "    for cell, train in zip(group, moments(row, len(group))):", '        wire_ = h.NetCon(None, cell, 0, 0, row["weight"])', '        wire_.weight[1] = row["receptor"]',
                 "        kept.append(wire_)", "        queue += [(wire_, float(t)) for t in train]", ""]
     if plan.inputs or plan.rain:
         out += ["def fill_queue():", "    for wire_, t in queue:", "        wire_.event(t)", "", "", "kept.append(h.FInitializeHandler(1, fill_queue))", ""]

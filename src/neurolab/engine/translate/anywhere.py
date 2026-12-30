@@ -101,6 +101,8 @@ def plan_of(source: Any) -> Plan:
         if meta.get("kind") == "cell":
             count = max([1, *[np.size(v) for v in meta["params"].values()]])
             return plan_cell(meta, source.name, source.duration, count, _cell(meta))
+        if meta.get("kind") == "connectome":
+            raise ValueError("A run of a whole connectome is too large for a program of its own. Name the diagram in a Neuro program (cell N from worm, then N -> N wired) and export that.")
         raise ValueError("Only a simulated neuron or network can become a program. This result holds measurements, which you can export as a table.")
     if hasattr(source, "spec") and hasattr(source, "seed"):
         return plan_network(source.spec, seed=source.seed)
@@ -171,7 +173,7 @@ def answer_of(plan: Plan, patience: float = 6.0, limit: float = float("inf")) ->
     except TooLong:
         return {"late": True}
     if not plan.is_random:
-        order = np.lexsort((ids, times))
+        order = np.lexsort((ids, np.ceil(times / plan.dt - 4e-10)))              # as the program meets them: step by step, and within a step neuron by neuron
         return {"spikes": (times[order][:300], ids[order][:300]), "total": int(times.size), "tolerance": 0.01, "version": __version__}
     took = max(time.perf_counter() - begun, 1e-3)
     runs = [ids, *[_spikes(plan, plan.seed + n)[1] for n in range(1, min(6, 1 + int(patience / took)))]]

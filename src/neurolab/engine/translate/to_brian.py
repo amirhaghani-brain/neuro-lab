@@ -6,6 +6,7 @@ and GOhm fit together, and so do uA/cm2, uF/cm2 and mS/cm2.
 
 from __future__ import annotations
 
+import keyword
 import re
 from typing import Any, Dict, List, Mapping, Tuple
 
@@ -16,10 +17,15 @@ from ..language.custom import CustomModel, from_text
 from ..language.formula import BRIAN, Formula, Language, needed
 from ..language.library import as_equations, is_known
 from ..recording import Recording
+from ..networks.circuit import _gaps, _wired
 from ..neurons.simulate import Stimulus
 
 #: Names that Brian 2 uses for itself.
 BUSY = {"i", "j", "N", "t", "dt", "xi", "ms", "mV", "I_syn", "lastspike", "not_refractory", "e", "e_", "inf"}
+
+#: And what the script around the network uses, so a group or a stimulus cannot be called so.
+RESERVED = BUSY | {"v", "I", "np", "net", "seed", "groups", "monitors", "name", "group", "spikes", "when", "pairs", "saved", "neurolab", "second", "Hz", "run", "collect", "print", "zip",
+                   "range", "exp", "sin", "cos", "tan", "log", "sqrt", "clip", "abs", "int", "sign", "pi", "rand", "randn", "poisson", "duration", "defaultclock", "refractory", "lasttime"}
 
 
 def _language(rename: Mapping[str, str]) -> Language:
@@ -197,7 +203,14 @@ def circuit_script(rec: Recording) -> str:
             by_group[to].append((channels[tag], row))
         return channels[tag]
 
-    ways = [(name, row, s, t) for name, row in spec["synapses"].items() for s in row["from"] for t in row["to"]]
+    ways = [(name, row, s, t) for name, row in spec["synapses"].items() if row["kind"] != "gap" for s in row["from"] for t in row["to"]]
+    gaps = [g for g in _gaps(spec, np.random.default_rng([int(rec.meta.get("seed", 1)), 4])) if g.count]
+    joined: Dict[str, List[str]] = {k: [] for k in spec["groups"]}
+    halves = []                                       # Brian 2 sums a current for the listeners of a path, so every junction is written once for each side
+    for g in gaps:
+        for s, t, i, j in ((g.source, g.target, g.a, g.b), (g.target, g.source, g.b, g.a)):
+            joined[t].append(f"I_gap{len(joined[t]) + 1}")
+            halves.append((g.name, s, t, i, j, g.strength, joined[t][-1]))
     for _, row, _, to in ways:
         channel(to, row)
     for row in spec["background"].values():
@@ -205,7 +218,8 @@ def circuit_script(rec: Recording) -> str:
             channel(to, row)
 
     def safe(name: str) -> str:
-        return re.sub(r"\W", "_", name)
+        plain = re.sub(r"\W", "_", name, flags=re.ASCII).lstrip("_") or "x"
+        return f"{plain}_x" if plain in RESERVED or keyword.iskeyword(plain) else f"x{plain}" if plain[0].isdigit() else plain
 
     for key, g in spec["groups"].items():
         cell = equations_of(from_text(spec["neurons"][g["neuron"]], safe(g["neuron"])) if g["neuron"] in spec["neurons"] else
@@ -214,6 +228,9 @@ def circuit_script(rec: Recording) -> str:
         threshold, reset, pause = w.spike()
         lines = w.capped(w.equations())
         terms, more = ["I"], []
+        rest = cell.definition.refractory
+        deaf = bool(g.get("deaf")) and rest is not None and not (rest.text in g["params"] and not g["params"][rest.text] and not g["spread"].get(rest.text) and rest.text not in (g.get("each") or {}))
+        still = " (unless refractory)" if deaf else ""       # Brian 2 then also ignores what synapses add in the pause
         for g_name, row in by_group[key]:
             level = g_name if not row["rise"] else f"{g_name}*{_number(_peak(row['decay'], row['rise']))}"
             if row["kind"] == "conductance":
@@ -222,13 +239,25 @@ def circuit_script(rec: Recording) -> str:
             else:
                 terms.append(level)
             if row["rise"]:
-                more += [f"{g_name} = {g_name}s - {g_name}f : 1", f"d{g_name}s/dt = -{g_name}s/({_number(row['decay'])}*ms) : 1",
-                         f"d{g_name}f/dt = -{g_name}f/({_number(row['rise'])}*ms) : 1"]
+                more += [f"{g_name} = {g_name}s - {g_name}f : 1", f"d{g_name}s/dt = -{g_name}s/({_number(row['decay'])}*ms) : 1{still}",
+                         f"d{g_name}f/dt = -{g_name}f/({_number(row['rise'])}*ms) : 1{still}"]
             else:
-                more.append(f"d{g_name}/dt = -{g_name}/({_number(row['decay'])}*ms) : 1")
+                more.append(f"d{g_name}/dt = -{g_name}/({_number(row['decay'])}*ms) : 1{still}")
+            if deaf:
+                reset = "; ".join([x for x in [reset] if x] + [f"{x} *= int({pause} <= 0*ms)" for x in ([f"{g_name}s", f"{g_name}f"] if row["rise"] else [g_name])])
+        for gap in joined[key]:
+            terms.append(gap)
+            more.append(f"{gap} : 1")
         pushes = [(n, row) for n, row in spec["stimuli"].items() if key in row["to"]]
+        chosen = [(f"gets_{safe(n)}", row["only"][key]) for n, row in spec["background"].items() if key in (row.get("only") or {})]
+        more += [f"{x} : 1 (constant)" for x, _ in chosen]
         for n, row in pushes:
             count = g["count"]
+            if key in (row.get("only") or {}):
+                terms.append(f"{safe(n)}(t)*gets_{safe(n)}")
+                more.append(f"gets_{safe(n)} : 1 (constant)")
+                chosen.append((f"gets_{safe(n)}", row["only"][key]))
+                continue
             low = int(round(row["part"][0] * count))
             high = max(low + 1, int(round(row["part"][1] * count)))
             terms.append(f"{safe(n)}(t)*int(i >= {low} and i < {high})")
@@ -257,6 +286,8 @@ def circuit_script(rec: Recording) -> str:
         for s in cell.states:
             more_v = f" + {_number(g['scatter'])}*np.random.rand({g['count']})" if s == "v" and g["scatter"] else ""
             body.append(f"{safe(key)}.{w.name(s)} = {_number(start[s][0])}{more_v}")
+        for x, who in chosen:
+            body.append(f"{safe(key)}.{x}[{[n - 1 for n in who]}] = 1")
         if noise:
             body.append(f"{safe(key)}.run_regularly(\"I_noise = {_number(g['noise'])}*randn()/sqrt(dt/ms)\")")
         body.append("")
@@ -288,6 +319,10 @@ def circuit_script(rec: Recording) -> str:
             if row.get("profile"):
                 body.append(f"{safe(n)}_profile = TimedArray({_list(row['profile'])}, dt={_number(row['every'])}*ms)")
                 factor = f"*{safe(n)}_profile(t)"
+            if to in (row.get("only") or {}):
+                when += f"gets_{safe(n)}*"
+            if spec["groups"][to].get("deaf"):
+                when += "int(not_refractory)*"
             for target in ([g_name] if not row["rise"] or row["kind"] == "kick" else [f"{g_name}s", f"{g_name}f"]):
                 name = f"{safe(n)}_{safe(to)}" + target[-1:] * (len(target) > 2)
                 body.append(f"{name} = {safe(to)}.run_regularly(\"{target} += {when}{weight}*poisson({_number(row['rate'])}*dt/second{factor})\")")
@@ -297,6 +332,9 @@ def circuit_script(rec: Recording) -> str:
         name = safe(f"syn_{n}_{s}_{t}" if many else f"syn_{n}")
         body += ["", *_synapses(name, row, safe(s), safe(t), channel(t, row), s == t, spec, s, t)]
         kept.append(name)
+    for n, (name, s, t, i, j, strength, into) in enumerate(halves, 1):
+        body += ["", f"# Gap junctions: {_plain(name)}, the current into {_plain(t)}", f"gap_{n} = Synapses({safe(s)}, {safe(t)}, \"\"\"g_gap : 1 (constant)",
+                 f"    {into}_post = g_gap*(v_pre - v_post) : 1 (summed)\"\"\", name=\"gap_{n}\")", f"gap_{n}.connect(i={i.tolist()}, j={j.tolist()})", f"gap_{n}.g_gap = {_list(strength)}"]
     return CIRCUIT.format(name=_plain(spec["name"]), about=spec["about"], reference=spec["reference"], step=_number(rec.meta["dt"]),
                           duration=_number(rec.duration), body="\n".join(body), groups=", ".join(names), names=[*spec["groups"], *spec["inputs"]],
                           seed=int(rec.meta.get("seed", 1)))
@@ -348,7 +386,19 @@ def _synapses(name: str, row: Mapping[str, Any], source: str, target: str, chann
     senders = spec["groups"].get(s) or spec["inputs"].get(s)
     away = f"abs((i + 0.5)/{senders['count']} - (j + 0.5)/{spec['groups'][t]['count']})"
     near = f"exp(-0.5*(clip({away}, 0, 1 - {away})/{_number(row['near'])})**2)" if row.get("near") else ""
-    if row["pattern"] == "one-to-one":
+    some = (row.get("only_from") or {}).get(s), (row.get("only_to") or {}).get(t)
+    times = None
+    if row["pattern"] == "list" or any(some) and row["pattern"] != "random":
+        i, j, times = _wired(np.random.default_rng(0), row, s, t, senders["count"], spec["groups"][t]["count"], name)
+        lines.append(f"{name}.connect(i={i.tolist()}, j={j.tolist()})")
+        near = ""
+    elif any(some):
+        if "each" in row or near:
+            raise ValueError(f"{_plain(name)} joins only some neurons, with {'a fixed number of inputs' if 'each' in row else 'a reach'}. I can translate that only when it goes by chance alone.")
+        who = [str([n - 1 for n in x]) if x else f"range({size})" for x, size in zip(some, (senders["count"], spec["groups"][t]["count"]))]
+        lines.append(f"pairs = [(a, b) for a in {who[0]} for b in {who[1]} if {'a != b and ' if same else ''}np.random.rand() < {_number(row.get('chance', 1))}]")
+        lines.append(f"{name}.connect(i=[a for a, _ in pairs], j=[b for _, b in pairs])")
+    elif row["pattern"] == "one-to-one":
         lines.append(f"{name}.connect(j=\"i\")")
     elif "each" in row:
         lines.append(f"{name}.connect(p={_number(row['each'] / max(1, senders['count'] - same))}" + (f", condition=\"{others}\"" if others else "") + ")")
@@ -360,6 +410,11 @@ def _synapses(name: str, row: Mapping[str, Any], source: str, target: str, chann
     weight = _number(row["weight"])
     if near and "chance" not in row:
         weight += f"*{near}"
+    if times is not None:
+        model.append("n_syn : 1 (constant)  # how many synapses join the two")
+        lines[0] = f"{name} = Synapses({source}, {target}, \"\"\"{chr(10) + '    ' + (chr(10) + '    ').join(model)}\n    \"\"\","
+        lines.append(f"{name}.n_syn = {_list(times)}")
+        weight += "*n_syn"
     if row["spread"]:
         limit = "0, inf" if row["weight"] >= 0 else "-inf, 0"
         weight = f"clip({weight} + {_number(row['spread'])}*randn(), {limit})"

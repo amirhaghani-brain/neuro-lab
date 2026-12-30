@@ -24,7 +24,11 @@ import numpy as np
 from ..language.custom import CustomModel, from_text
 from ..language.formula import CONSTANTS, FUNCTIONS, Formula, needed
 from ..language.library import as_equations, find_model
+from ..networks.circuit import _gaps, _wired
 from ..neurons.simulate import Stimulus
+
+#: How many connections, one by one, still make a program that an editor opens and a compiler takes.
+MOST_WRITTEN = 100_000
 
 #: Words that mean something in one of the languages, or that the program uses itself.
 BUSY = set("""
@@ -46,6 +50,7 @@ DT STEPS DURATION SEED N INPUTS GROUPS PATHS RECEPTORS DEPTH SEATS POSTS CHECK
 gamma lgamma tgamma beta j0 j1 jn y0 y1 yn index rindex signal time clock random srandom read link pipe pause remove rename div atof free malloc calloc
 realloc system erf erfc hypot logb scalb ldexp frexp modf remainder rint trunc fma fdim cbrt exp2 exp10 pow10 sincos drem finite isnan isinf infinity
 stdin stdout stderr EOF NULL errno environ timezone FILE Model Filled args memory full eager still gain warm far turn top when filled size rate found odds
+pair flow before ahead through
 """.split())
 
 
@@ -170,11 +175,17 @@ class _Group:
     each: Dict[str, List[float]]
     noise: float
     scatter: float
+    deaf: bool = False                                             # what arrives in the pause after a spike is lost
+    names: List[str] = field(default_factory=list)
 
 
 @dataclass
 class _Way:
-    """The synapses from one group to another."""
+    """The synapses from one group to another.
+
+    ``pairs`` holds measured connections: sender, listener (both from 0 on, within their groups) and
+    how many synapses join them. The two ``only`` are the neurons that take part, when not all do.
+    """
 
     name: str
     row: Mapping[str, Any]
@@ -184,6 +195,9 @@ class _Way:
     listeners: int
     same: bool
     receptor: int
+    pairs: Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]] = None
+    senders_only: Optional[List[int]] = None
+    listeners_only: Optional[List[int]] = None
 
 
 @dataclass
@@ -208,12 +222,18 @@ class Plan:
     cells: int = 0
     watch: int = 2
     spec: Optional[Mapping[str, Any]] = None                       # the description it came from
+    gaps: List[Tuple[str, np.ndarray, np.ndarray, np.ndarray]] = field(default_factory=list)     # junctions: the two neurons and the strength
 
     @property
     def is_random(self) -> bool:
         """Whether anything in it is drawn by chance."""
         return (any(g.noise or g.scatter or any(g.spread.values()) for g in self.groups) or bool(self.rain) or any("times" not in row for _, row, _ in self.inputs)
                 or any(w.row["pattern"] == "random" and w.row.get("chance", 0) < 1 or w.row["spread"] or w.row["delay_spread"] for w in self.ways))
+
+    def called(self, neuron: int) -> str:
+        """What a neuron is called: its own name if it has one, else its group and its number."""
+        g = next(g for g in self.groups if g.first <= neuron < g.first + g.count)
+        return label(g.names[neuron - g.first]) if g.names else f"{label(g.name)} {neuron - g.first + 1}" if g.count > 1 else label(g.name)
 
 
 def _equations(model: str, spec: Mapping[str, Any]) -> CustomModel:
@@ -235,7 +255,7 @@ def plan_network(spec: Mapping[str, Any], *, duration: Optional[float] = None, d
         kind.groups.append(len(groups))
         where[name] = (at, g["count"], len(groups))
         groups.append(_Group(name, list(kinds).index(g["neuron"]), g["count"], at, {k: float(v) for k, v in g["params"].items()}, dict(g["spread"]),
-                             dict(g.get("each") or {}), float(g["noise"]), float(g["scatter"])))
+                             dict(g.get("each") or {}), float(g["noise"]), float(g["scatter"]), bool(g.get("deaf")), list(g.get("names") or [])))
         at += g["count"]
     neurons = at
     inputs = []
@@ -253,20 +273,42 @@ def plan_network(spec: Mapping[str, Any], *, duration: Optional[float] = None, d
             receptors.append(row)
         return tags[tag]
 
-    ways = [_Way(f"{name} {s} to {to}" if len(row["from"]) * len(row["to"]) > 1 else name, row, *where[s][:2], *where[to][:2], s == to, receptor(row))
-            for name, row in spec["synapses"].items() for s in row["from"] for to in row["to"]]
+    ways = [_way(f"{name} {s} to {to}" if len(row["from"]) * len(row["to"]) > 1 else name, row, s, to, where, receptor(row))
+            for name, row in spec["synapses"].items() if row["kind"] != "gap" for s in row["from"] for to in row["to"]]
+    gaps = [(g.name, where[g.source][0] + g.a, where[g.target][0] + g.b, g.strength) for g in _gaps(spec, np.random.default_rng([int(seed), 4])) if g.count]
+    listed = sum(w.pairs[0].size for w in ways if w.pairs is not None) + sum(a.size for _, a, _, _ in gaps)
+    if listed > MOST_WRITTEN:
+        raise ValueError(f"This wiring names {listed:,} connections one by one, and a program would have to hold them all as text. Up to {MOST_WRITTEN:,} fit. Cut out a smaller part of the diagram first.")
     rain = [(row, where[to][2], receptor(row)) for row in spec["background"].values() for to in row["to"]]
     pushes = []
     for name, row in spec["stimuli"].items():
         spans = []
         for to in row["to"]:
             first, count, _ = where[to]
+            if to in (row.get("only") or {}):
+                spans += [(first + n - 1, first + n) for n in row["only"][to]]
+                continue
             low = int(round(row["part"][0] * count))
             spans.append((first + low, first + min(count, max(low + 1, int(round(row["part"][1] * count))))))
         pushes.append((name, row, _joined(spans)))
     step = float(dt or spec.get("dt") or min([0.1, *[find_dt(g["neuron"], spec) for g in spec["groups"].values()]]))
     return Plan(spec["name"], spec["about"], spec["reference"], float(duration or spec["time"]), step, int(seed), groups, list(kinds.values()), inputs,
-                receptors, ways, rain, pushes, None, neurons, at, int(spec["record"]["voltage"]), spec)
+                receptors, ways, rain, pushes, None, neurons, at, int(spec["record"]["voltage"]), spec, gaps)
+
+
+def _way(name: str, row: Mapping[str, Any], source: str, target: str, where: Mapping[str, Tuple[int, int, int]], receptor: int) -> _Way:
+    """One path, with the connections written out where they are measured or where only some neurons take part."""
+    senders, listeners = where[source][1], where[target][1]
+    way = _Way(name, row, *where[source][:2], *where[target][:2], source == target, receptor)
+    some = (row.get("only_from") or {}).get(source), (row.get("only_to") or {}).get(target)
+    if row["pattern"] == "list" or (any(some) and row["pattern"] != "random"):
+        i, j, many = _wired(np.random.default_rng(0), row, source, target, senders, listeners, name)      # nothing here is drawn by chance
+        way.pairs = (i, j, np.ones(i.size) if many is None else many)
+    elif any(some):
+        if "each" in row or row.get("near"):
+            raise ValueError(f"{label(name)} joins only some neurons, with {'a fixed number of inputs' if 'each' in row else 'a reach'}. I can translate that only when it goes by chance alone.")
+        way.senders_only, way.listeners_only = ([n - 1 for n in x] if x else None for x in some)
+    return way
 
 
 def find_dt(model: str, spec: Mapping[str, Any]) -> float:
@@ -612,6 +654,7 @@ class _Writer:
                 b("warm = warm + chance()  # the first numbers of neighbouring seeds are alike, so they are not used")
             b("")
         self._start()
+        self._junctions()
         self._wiring()
         self._outputs()
         b("")
@@ -637,6 +680,13 @@ class _Writer:
                         b(f"level = {level}")
                 else:
                     b(f"level = {level}")
+            if plan.gaps:
+                b("", "# What flows through the gap junctions in the middle of this step")
+                with b.under("for i in range(N):"):
+                    b("ahead[i] = all_v[i] + 0.5 * (all_v[i] - before[i])", "before[i] = all_v[i]", "through[i] = 0.0")
+                with b.under("for s in range(GAPS):"):
+                    b(f"flow = {self.gap[2]} * (ahead[{self.gap[1]}] - ahead[{self.gap[0]}])", f"through[{self.gap[0]}] = through[{self.gap[0]}] + flow",
+                      f"through[{self.gap[1]}] = through[{self.gap[1]}] - flow")
             b("", "many = 0  # how many fire in this step")
             with b.under("for i in range(N):"):
                 start = len(b.lines)
@@ -738,6 +788,19 @@ class _Writer:
         room = "N + INPUTS" if plan.inputs else "N"
         b(f"spiking = [0] * ({room})" if plan.inputs else "spiking = [0] * N", f"moment = [0.0] * ({room})" if plan.inputs else "moment = [0.0] * N")
 
+    def _junctions(self) -> None:
+        """Gap junctions: which two neurons, and how strong."""
+        plan, b = self.plan, self.body
+        if not plan.gaps:
+            return
+        a, z, strength = (np.concatenate([g[k] for g in plan.gaps]) for k in (1, 2, 3))
+        self.head("", f"# Gap junctions, where current flows between two neurons all the time: {'; '.join(label(g[0]) for g in plan.gaps)[:600]}", f"GAPS = {a.size}")
+        self.gap = [self.table("GAP_A", [int(x) for x in a], "s", "one neuron of each junction"), self.table("GAP_B", [int(x) for x in z], "s", "and the other"),
+                    self.table("GAP", [float(x) for x in strength], "s", "how strong")]
+        b("", "# The voltages one step before, carried half a step ahead, and the current through the junctions", "before = [0.0] * N", "ahead = [0.0] * N", "through = [0.0] * N")
+        with b.under("for i in range(N):"):
+            b("before[i] = all_v[i]")
+
     def _wiring(self) -> None:
         plan, h, b = self.plan, self.head, self.body
         self.depth = 0
@@ -819,16 +882,19 @@ class _Writer:
         P["WEIGHT"] = self.table("WEIGHT", [float(r["weight"]) for r in rows], "p")
         P["DELAY"] = self.table("DELAY", [max(1, int(round(r["delay"] / dt))) for r in rows], "p", "in steps")
         code = {"all": 0, "random": 1, "one-to-one": 2}
-        patterns = [3 if "each" in r else code[r["pattern"]] for r in rows]
-        meaning = {0: "0 all", 1: "1 by chance", 2: "2 one to one", 3: "3 a fixed number of inputs"}
+        patterns = [4 if w.pairs is not None else 3 if "each" in w.row else code[w.row["pattern"]] for w in ways]
+        meaning = {0: "0 all", 1: "1 by chance", 2: "2 one to one", 3: "3 a fixed number of inputs", 4: "4 one by one, from the list"}
         P["PATTERN"] = self.table("PATTERN", patterns, "p", "who meets whom: " + ", ".join(meaning[x] for x in sorted(set(patterns)))) if len(set(patterns)) > 1 else ""
         if 1 in patterns:
             P["CHANCE"] = self.table("CHANCE", [float(r.get("chance", 1.0)) for r in rows], "p")
         if 3 in patterns:
             P["EACH"] = self.table("EACH", [int(r.get("each", 0)) for r in rows], "p", "inputs of every neuron")
-        nears = [float(r.get("near") or 0.0) for r in rows]
+        nears = [float(w.row.get("near") or 0.0) if w.pairs is None else 0.0 for w in ways]
         if any(nears):
             P["NEAR"] = self.table("NEAR", nears, "p", "how far connections reach, as a share of the ring; 0 is everywhere")
+        self._some(seats)
+        if 4 in patterns:
+            self._list_of_pairs(seats)
         if any(r["spread"] for r in rows):
             P["WEIGHT_SPREAD"] = self.table("WEIGHT_SPREAD", [float(r["spread"]) for r in rows], "p")
         self.late = any(r["delay_spread"] for r in rows)
@@ -847,6 +913,8 @@ class _Writer:
         if self.fills:
             P["FILLS"] = self.table("FILLS", [float(r["saturates"]) for r in rows], "p", "share of the closed receptors that a spike opens")
             P["CLOSES"] = self.table("CLOSES", [float(r["decay"]) for r in rows], "p")
+        if any(tops):
+            P["MOST"] = self.table("MOST", tops, "p", "the strongest a synapse can become" + ("; 0 does not learn" if not all(tops) else ""))
         same = [w.same for w in ways]
         # The wiring itself
         b("", "# The wiring: the synapses of a sender are numbers first[seat] to first[seat + 1]", "first = [0] * (SEATS + 1)", "target = []  # int", "weight = []  # float")
@@ -854,63 +922,78 @@ class _Writer:
             b("late = []  # int")
         b("made = 0")
         near_all = any(n and p == 0 for n, p in zip(nears, patterns))
+        pattern = P["PATTERN"]
+
+        def only(code_: int, more: str = "") -> str:
+            return " and ".join(x for x in ([f"{pattern} == {code_}"] if pattern else []) + ([more] if more else []))
+
+        def keep() -> None:
+            """Write this connection down."""
+            if any(r["spread"] for r in rows):
+                b(f"w_now = w_now + {P['WEIGHT_SPREAD']} * normal()", f"w_now = max(w_now, 0.0) if {P['WEIGHT']} >= 0.0 else min(w_now, 0.0)")
+            if any(tops):
+                with b.when(not all(tops), f"if {P['MOST']} > 0.0:"):
+                    b(f"w_now = min(max(w_now, 0.0), {P['MOST']})")
+            b("target.append(j)", "weight.append(w_now)")
+            if self.late:
+                b(f"steps = ({P['DELAY_MS']} + {P['DELAY_SPREAD']} * normal()) / DT + 0.5", "late.append(int(min(max(steps, 1.0), float(DEPTH - 1))))")
+            b("made = made + 1")
+
         if 3 in patterns:
             b("taken = [0] * N  # inputs that a neuron has so far")
+        if 4 in patterns:
+            b("pair = 0  # the next one of the list")
         with b.when(many, "for p in range(PATHS):"):
             if 3 in patterns:
                 with b.under("for j in range(N):"):
                     b("taken[j] = 0")
             with b.under(f"for x in range({P['SENDERS']}):"):
-                if any(same):
-                    b(f"i = {P['FROM']} + x")
-                with b.under(f"for y in range({P['LISTENERS']}):"):
-                    b(f"j = {P['TO']} + y", f"w_now = {P['WEIGHT']}")
-                    pattern = P["PATTERN"]
+                if 4 in patterns:
+                    with b.when(any(p != 4 for p in patterns), f"if {pattern} == 4:"), b.under(f"while PAIR_SEAT[pair] == {self._seat('x')}:"):
+                        b(f"j = {P['TO']} + {P['PAIR_TO']}", f"w_now = {P['WEIGHT']} * {P['PAIR_TIMES']}")
+                        keep()
+                        b("pair = pair + 1")
+                if any(p != 4 for p in patterns):
+                    if any(same):
+                        b(f"i = {P['FROM']} + x")
+                    with b.when(4 in patterns or "SENDS" in P, "if " + " and ".join([*([f"{pattern} != 4"] if 4 in patterns else []), *([f"{P['SENDS']} == 1"] if "SENDS" in P else [])]) + ":"), \
+                            b.under(f"for y in range({P['LISTENERS']}):"):
+                        b(f"j = {P['TO']} + y", f"w_now = {P['WEIGHT']}")
+                        if "HEARS" in P:
+                            with b.under(f"if {P['HEARS']} == 0:"):
+                                b("continue  # this listener takes no part")
 
-                    def only(code_: int, more: str = "") -> str:
-                        return " and ".join(x for x in ([f"{pattern} == {code_}"] if pattern else []) + ([more] if more else []))
-
-                    if any(same) and not all(p == 2 for p in patterns):
-                        with b.under("if i == j" + (f" and {pattern} != 2" if 2 in patterns else "") + ":"):
-                            b("continue  # never to itself")
-                    if any(nears):
-                        reach = P["NEAR"]
-                        if not all(nears):
-                            b("shape = 1.0")
-                        with b.when(not all(nears), f"if {reach} > 0.0:"):
-                            b(f"away = abs((float(x) + 0.5) / float({P['SENDERS']}) - (float(y) + 0.5) / float({P['LISTENERS']}))", "away = min(away, 1.0 - away)  # the group is a ring",
-                              f"shape = exp(-0.5 * (away / {reach}) * (away / {reach}))")
-                    if near_all:
-                        with b.when(only(0), f"if {only(0)}:"):
-                            with b.under("if shape <= 0.001:"):
+                        if any(same) and not all(p == 2 for p in patterns):
+                            with b.under("if i == j" + (f" and {pattern} != 2" if 2 in patterns else "") + ":"):
+                                b("continue  # never to itself")
+                        if any(nears):
+                            reach = P["NEAR"]
+                            if not all(nears):
+                                b("shape = 1.0")
+                            with b.when(not all(nears), f"if {reach} > 0.0:"):
+                                b(f"away = abs((float(x) + 0.5) / float({P['SENDERS']}) - (float(y) + 0.5) / float({P['LISTENERS']}))", "away = min(away, 1.0 - away)  # the group is a ring",
+                                  f"shape = exp(-0.5 * (away / {reach}) * (away / {reach}))")
+                        if near_all:
+                            with b.when(only(0), f"if {only(0)}:"):
+                                with b.under("if shape <= 0.001:"):
+                                    b("continue")
+                                b("w_now = w_now * shape")
+                        if 1 in patterns:
+                            with b.when(only(1), f"if {only(1)}:"), b.under(f"if chance() >= {P['CHANCE']}" + (" * shape" if any(nears) else "") + ":"):
                                 b("continue")
-                            b("w_now = w_now * shape")
-                    if 1 in patterns:
-                        with b.when(only(1), f"if {only(1)}:"), b.under(f"if chance() >= {P['CHANCE']}" + (" * shape" if any(nears) else "") + ":"):
-                            b("continue")
-                    if 2 in patterns:
-                        with b.under(f"if {only(2, 'x != y')}:"):
-                            b("continue")
-                    if 3 in patterns:
-                        with b.when(only(3), f"if {only(3)}:"):
-                            b(f"left = float({P['SENDERS']} - x)")
-                            if any(same):
-                                with b.under("if j > i" + (f" and {P['FROM']} == {P['TO']}" if not all(same) else "") + ":"):
-                                    b("left = left - 1.0")
-                            with b.under(f"if chance() * left >= float({P['EACH']} - taken[y]):"):
+                        if 2 in patterns:
+                            with b.under(f"if {only(2, 'x != y')}:"):
                                 b("continue")
-                            b("taken[y] = taken[y] + 1")
-                    if any(r["spread"] for r in rows):
-                        b(f"w_now = w_now + {P['WEIGHT_SPREAD']} * normal()", f"w_now = max(w_now, 0.0) if {P['WEIGHT']} >= 0.0 else min(w_now, 0.0)")
-                    if any(tops):
-                        top = self.table("MOST", tops, "p", "the strongest a synapse can become" + ("; 0 does not learn" if not all(tops) else ""))
-                        with b.when(not all(tops), f"if {top} > 0.0:"):
-                            b(f"w_now = min(max(w_now, 0.0), {top})")
-                        P["MOST"] = top
-                    b("target.append(j)", "weight.append(w_now)")
-                    if self.late:
-                        b(f"steps = ({P['DELAY_MS']} + {P['DELAY_SPREAD']} * normal()) / DT + 0.5", "late.append(int(min(max(steps, 1.0), float(DEPTH - 1))))")
-                    b("made = made + 1")
+                        if 3 in patterns:
+                            with b.when(only(3), f"if {only(3)}:"):
+                                b(f"left = float({P['SENDERS']} - x)")
+                                if any(same):
+                                    with b.under("if j > i" + (f" and {P['FROM']} == {P['TO']}" if not all(same) else "") + ":"):
+                                        b("left = left - 1.0")
+                                with b.under(f"if chance() * left >= float({P['EACH']} - taken[y]):"):
+                                    b("continue")
+                                b("taken[y] = taken[y] + 1")
+                        keep()
                 b(f"first[{self._seat('x')} + 1] = made")
         if self.tires:
             b("", "# How much transmitter each sender has left, how ready it is to let go of it, and when it last did", "spare = [1.0] * SEATS", "ready = [0.0] * SEATS", "used_at = [-1.0e9] * SEATS")
@@ -918,6 +1001,29 @@ class _Writer:
             b("bound = [0.0] * SEATS  # receptors that are open already", "bound_at = [-1.0e9] * SEATS")
         if any(self.learns):
             self._learning_tables()
+
+    def _some(self, seats: np.ndarray) -> None:
+        """Marks for the neurons that take part, where a path that goes by chance is meant for some of them only."""
+        ways, P = self.plan.ways, self.P
+        for key, chosen, sizes, about in (("SENDS", [w.senders_only for w in ways], [w.senders for w in ways], "1: this sender takes part"),
+                                          ("HEARS", [w.listeners_only for w in ways], [w.listeners for w in ways], "1: this listener takes part")):
+            if not any(x is not None for x in chosen):
+                continue
+            marks = np.concatenate([np.ones(n, dtype=int) if x is None else np.isin(np.arange(n), x).astype(int) for x, n in zip(chosen, sizes)])
+            if key == "SENDS":
+                P[key] = self.table(key, [int(x) for x in marks], self._seat("x"), about)
+            else:
+                at = np.concatenate([[0], np.cumsum(sizes)])[:-1]
+                before = self.table("HEARS_FROM", [int(x) for x in at], "p") + " + " if len(ways) > 1 else ""
+                P[key] = self.table(key, [int(x) for x in marks], f"{before}y", about)
+
+    def _list_of_pairs(self, seats: np.ndarray) -> None:
+        """Measured connections, sorted by sender."""
+        given = [(int(seats[k]), w.pairs) for k, w in enumerate(self.plan.ways) if w.pairs is not None]
+        self.head("", "# The connections of the list, sorted by sender. The last sender is only a mark: nobody has that number")
+        self.head(*f"PAIR_SEAT = {_list([*np.concatenate([at + i for at, (i, _, _) in given]).tolist(), int(seats[-1])])}".split("\n"))
+        self.P["PAIR_TO"] = self.table("PAIR_TO", np.concatenate([j for _, (_, j, _) in given]).tolist() or [0], "pair")
+        self.P["PAIR_TIMES"] = self.table("PAIR_TIMES", [float(x) for x in np.concatenate([n for _, (_, _, n) in given])] or [1.0], "pair", "how many synapses join them")
 
     def _seat(self, sender: str) -> str:
         return f"{self.P['SEAT']} + {sender}" if self.many_ways else sender
@@ -973,7 +1079,14 @@ class _Writer:
                 b("", "# Random input from outside")
             factor = f" * {self.profiles[id(row)]}(t)" if id(row) in self.profiles else ""
             on = self._while(row)
-            with b.when(on, f"if {on}:"), b.under(f"for i in range({f'{group.first}, {group.first + group.count}' if self.many_groups else 'N'}):"):
+            some = [group.first + n - 1 for n in (row.get("only") or {}).get(group.name, [])]
+            who = f"for i in range({f'{group.first}, {group.first + group.count}' if self.many_groups else 'N'}):"
+            if some:
+                who = f"for x in range({len(some)}):"
+                spot = self.table(f"RAIN_{k}", some, "x", "the neurons that get it")
+            with b.when(on, f"if {on}:"), b.under(who):
+                if some:
+                    b(f"i = {spot}")
                 place = self._ring("slot", "i", str(r))
                 b(f"{place} = {place} + {number(row['weight'])} * arrivals({number(row['rate'])} * DT / 1000.0{factor})")
 
@@ -1050,15 +1163,22 @@ class _Writer:
         if plan.shaped is not None:
             current = f"{current} * level" if current != "0.0" else current
         b(f"I = {current}")
-        spans = [(n, spans) for n, (_, _, spans) in enumerate(plan.pushes, 1)]
+        if plan.gaps:
+            b("I = I + through[i]")
         if plan.receptors:
             self._receive()
         for n, (_, _, reach) in enumerate(plan.pushes, 1):
             whole = reach == [(0, plan.neurons)]
+            if len(reach) > 12:
+                marks = np.zeros(plan.neurons, dtype=int)
+                for a, z in reach:
+                    marks[a:z] = 1
+                with b.under(f"if {self.table(f'PUSHED_{n}', [int(x) for x in marks], 'i', '1: this neuron gets the current')} == 1:"):
+                    b(f"I = I + push_{n}")
+                continue
             test = " or ".join(f"i == {a}" if b_ == a + 1 else f"(i >= {a} and i < {b_})" if len(reach) > 1 and a else f"i < {b_}" if not a else f"i >= {a} and i < {b_}" for a, b_ in reach)
             with b.when(not whole, f"if {test}:"):
                 b(f"I = I + push_{n}")
-        del spans
         noise = [g.noise for g in plan.groups]
         if any(noise):
             text = self.table("NOISE", noise, "g", "standard deviation of the current over 1 ms")
@@ -1090,7 +1210,14 @@ class _Writer:
                 s = "seat" if many else "i"
                 b(f"slow[{s}] = slow[{s}] + came")
                 if self.rises:
-                    b(f"fast[{s}] = fast[{s}] + came", f"push = (slow[{s}] * mean[{r}] - fast[{s}] * mean_fast[{r}]) * peak[{r}]", f"fast[{s}] = fast[{s}] * fade_fast[{r}]")
+                    b(f"fast[{s}] = fast[{s}] + came")
+                deaf = [g.deaf and plan.kinds[g.kind].cell.definition.refractory is not None for g in plan.groups]
+                if any(deaf):
+                    text = self.table("DEAF", [int(x) for x in deaf], "g", "1: what arrives in the pause after a spike is lost")
+                    with b.under(f"if hold[i] > 0.0{'' if all(deaf) else f' and {text} == 1'}:"):
+                        b(f"slow[{s}] = 0.0", *([f"fast[{s}] = 0.0"] if self.rises else []))
+                if self.rises:
+                    b(f"push = (slow[{s}] * mean[{r}] - fast[{s}] * mean_fast[{r}]) * peak[{r}]", f"fast[{s}] = fast[{s}] * fade_fast[{r}]")
                 else:
                     b(f"push = slow[{s}] * mean[{r}]")
                 b(f"slow[{s}] = slow[{s}] * fade[{r}]")
@@ -1160,6 +1287,8 @@ class _Writer:
                         b(f"pause = {say(d.refractory, kind.names)}", "hold[i] = max(pause - left, 0.0)", "share = min(max(1.0 - pause / max(left, 1.0e-12), 0.0), 1.0)")
                         tail.append("share")
                     b(f"{news} = step{kind.tail}({', '.join([*given, 'left', *tail, 'line'])})", f"{v}_new = min({v}_new, line - 1.0e-9)  # one spike in a step at most")
+                    if self.plan.gaps:
+                        b(f"before[i] = {v}_new  # no trend across the jump of a reset")
                     del changed
             else:
                 with b.under("if armed[i]:"):
@@ -1276,7 +1405,7 @@ class _Writer:
         self.every = max(1, int(round(max(0.1, plan.duration / 20_000) / plan.dt)))
         b("", "# Results go to two tables", f'spikes = open("{self.file}-spikes.csv", "w")', 'spikes.write("time_ms,neuron\\n")')
         if shown:
-            heads = [f"{label(g.name)} {i + 1}" if g.count > 1 else label(g.name) for g in plan.groups for i in range(min(plan.watch, g.count))][:40]
+            heads = [plan.called(n).replace(",", ";") for n in shown]
             self.head("", "# What to keep: the voltage of a few neurons, every so many steps", f"EVERY = {self.every}")
             if len(shown) > 1:
                 self.head(f"WATCHED = {len(shown)}")

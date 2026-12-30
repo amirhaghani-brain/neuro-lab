@@ -11,7 +11,7 @@ from typing import Any, List, Mapping, Optional
 
 from ..language.formula import Formula, needed
 from .plain import BUSY, Plan, _Kind, _Plain, number, slug, words
-from .scripts import closing, describe, refuse, title, tools
+from .scripts import closing, describe, is_deaf, refuse, title, tools
 from .to_neuron import _peak, names_for
 from .tongues import ATOM, Tongue
 
@@ -64,6 +64,7 @@ def _model(kind: _Kind, name: str, names: Mapping[str, str], plan: Plan) -> str:
     v = "vcap" if capped else "vm"
     states = [names[s] for s in cell.states]
     held: List[str] = []
+    deaf = d.refractory is not None and is_deaf(kind, plan)
     flows, terms = [], ["I", "push", "drive"]
     for n, r in enumerate(receptors):
         if r["kind"] == "kick":
@@ -99,9 +100,8 @@ def _model(kind: _Kind, name: str, names: Mapping[str, str], plan: Plan) -> str:
         if r["kind"] == "kick":
             out += ["        if left == 0:", f"            vm += get_weight(in{n}, t)"] if d.refractory is not None else [f"        vm += get_weight(in{n}, t)"]
         else:
-            out.append(f"        s{n} += get_weight(in{n}, t)")
-            if r["rise"]:
-                out.append(f"        f{n} += get_weight(in{n}, t)")
+            lines = [f"        s{n} += get_weight(in{n}, t)", *([f"        f{n} += get_weight(in{n}, t)"] if r["rise"] else [])]
+            out += ["        if left == 0:  # what arrives in the pause is lost", *["    " + x for x in lines]] if deaf else lines
         out.append("")
     out.append("    update:")
     if d.level is not None and not cell.resets:
@@ -119,6 +119,8 @@ def _model(kind: _Kind, name: str, names: Mapping[str, str], plan: Plan) -> str:
             out.append("        above = 1")
         if d.refractory is not None:
             out.append(f"        left = steps(({_say(d.refractory, names)}) * 1 ms)")
+        if deaf:
+            out += ["        if left > 0:", *[f"            {x} = 0.0" for x in held]]
         out.append("        emit_spike()")
     whole = "\n".join(out)
     for mark, text in HELPERS.items():
@@ -167,7 +169,8 @@ def write_nest(plan: Plan, answer: Optional[Mapping[str, Any]] = None) -> str:
                 '        port = ports(groups[row["to"]])[row["receptor"]]', "        nest.Connect(np.array(before.tolist())[i], np.array(after.tolist())[j], \"one_to_one\",",
                 '                     {"weight": weight, "delay": delay, "receptor_type": np.full(i.size, port)})', ""]
     if plan.rain:
-        out += ["for row in rain:", '    group = cells[row["to"]]', '    drops = nest.Create("spike_generator", len(group), [{"spike_times": on_steps(x)} for x in moments(row, len(group))])',
+        some = any(row.get("only") for row, _, _ in plan.rain)
+        out += ["for row in rain:", '    group = cells[row["to"]]' + (' if "only" not in row else cells[row["to"]][row["only"]]' if some else ""), '    drops = nest.Create("spike_generator", len(group), [{"spike_times": on_steps(x)} for x in moments(row, len(group))])',
                 '    nest.Connect(drops, group, "one_to_one", {"weight": row["weight"], "delay": DT, "receptor_type": ports(groups[row["to"]])[row["receptor"]]})', ""]
     out += ["# Listen, and run", "ears = {name: nest.Create(\"spike_recorder\") for name in groups}", "for name, ear in ears.items():", "    nest.Connect(cells[name], ear)",
             'voltmeter = nest.Create("multimeter", params={"record_from": ["vm"], "interval": DT})', "nest.Connect(voltmeter, cells[next(iter(groups))][0])", "nest.Simulate(DURATION)",

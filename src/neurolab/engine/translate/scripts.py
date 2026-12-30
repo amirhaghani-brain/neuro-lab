@@ -6,11 +6,12 @@ can read and change, and draws connections and random spikes with NumPy.
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Mapping, Sequence
 
 import numpy as np
 
-from .plain import Plan, label, number, words
+from .plain import Plan, _Kind, label, number, words
 
 
 def refuse(plan: Plan, where: str) -> None:
@@ -18,14 +19,26 @@ def refuse(plan: Plan, where: str) -> None:
     trouble = ""
     if any(g.noise for g in plan.groups):
         trouble = "noise in its current"
+    elif plan.gaps:
+        trouble = "gap junctions"
     elif any(w.row.get("learn") for w in plan.ways):
         trouble = "synapses that learn"
     elif any(w.row.get("fatigue") for w in plan.ways):
         trouble = "synapses that tire"
     elif any(w.row["saturates"] for w in plan.ways):
         trouble = "synapses that saturate"
+    for kind in plan.kinds:
+        is_deaf(kind, plan)
     if trouble:
         raise ValueError(f"This network has {trouble}, which I cannot write for {where} yet. Brian 2, Rust, C, C#, Julia, MATLAB, Go, JavaScript and Python can take all of it.")
+
+
+def is_deaf(kind: _Kind, plan: Plan) -> bool:
+    """Whether the neurons of this model lose what arrives in the pause after a spike."""
+    found = {plan.groups[g].deaf for g in kind.groups}
+    if len(found) > 1:
+        raise ValueError(f"Some groups of {kind.cell.name} lose what arrives in the pause after a spike and others do not. Give them models with two names, then I can write both.")
+    return found.pop()
 
 
 def _row(values: Mapping[str, Any]) -> str:
@@ -63,6 +76,8 @@ def describe(plan: Plan, names: Sequence[Mapping[str, str]]) -> List[str]:
             row["each"] = each
         if g.scatter:
             row["scatter"] = g.scatter
+        if g.names:
+            row["names"] = [label(n) for n in g.names]
         out.append(f"    {label(g.name)!r}: {_row(row)},")
     out.append("}")
     if plan.inputs:
@@ -72,17 +87,26 @@ def describe(plan: Plan, names: Sequence[Mapping[str, str]]) -> List[str]:
             out.append(f"    {label(name)!r}: {_row(keep)},")
         out.append("}")
     if plan.ways:
-        out += ["", "# The connections. Weights are in the units of the receptor, delays in ms", "connections = ["]
+        out += ["", "# The connections. Weights are in the units of the receptor, delays in ms" + (". Pairs are senders, listeners (from 0 on) and how many synapses join them" if any(w.pairs is not None for w in plan.ways) else ""), "connections = ["]
         for w in plan.ways:
             source = next((g.name for g in plan.groups if g.first == w.source), None) if w.source < plan.neurons else next(n for n, _, first in plan.inputs if first == w.source)
             target = next(g.name for g in plan.groups if g.first == w.target)
             keep = {k: w.row[k] for k in ("pattern", "chance", "each", "near", "weight", "spread", "delay", "delay_spread") if w.row.get(k)}
+            if w.pairs is not None:
+                i, j, many = w.pairs
+                keep = {**{k: v for k, v in keep.items() if k not in ("pattern", "near")}, "pairs": [i.tolist(), j.tolist(), [int(x) if x == int(x) else float(x) for x in many.tolist()]]}
+            for key, some in (("senders", w.senders_only), ("listeners", w.listeners_only)):
+                if some is not None:
+                    keep[key] = some
             out.append(f"    {_row({'from': label(source), 'to': label(target), 'receptor': w.receptor, **keep, 'weight': w.row['weight']})},")
         out.append("]")
     if plan.rain:
         out += ["", "# Random spikes that every neuron gets from outside", "rain = ["]
         for row, g, r in plan.rain:
             keep = {k: row[k] for k in ("rate", "weight", "start", "stop", "profile", "every") if row.get(k) is not None}
+            some = (row.get("only") or {}).get(plan.groups[g].name)
+            if some:
+                keep["only"] = [n - 1 for n in some]
             out.append(f"    {_row({'to': label(plan.groups[g].name), 'receptor': r, **keep})},")
         out.append("]")
     pushes = [(row, spans) for _, row, spans in plan.pushes]
@@ -105,7 +129,9 @@ def describe(plan: Plan, names: Sequence[Mapping[str, str]]) -> List[str]:
 WIRE = '''
 def wire(row, senders, listeners, same):
     """Who meets whom: sender, listener, weight and delay of every synapse."""
-    pattern = row.get("pattern", "all")
+    pattern, many = row.get("pattern", "all"), 1.0
+    #some
+    #pairs
     if pattern == "one-to-one":
         i = j = np.arange(senders)
     elif "each" in row:
@@ -118,14 +144,29 @@ def wire(row, senders, listeners, same):
         if same:
             np.fill_diagonal(met, False)
         i, j = np.nonzero(met)
-    weight = np.full(i.size, row["weight"])
-    if "near" in row and "chance" not in row:
-        weight = weight * shape[i, j]
+        many = shape[i, j] if "near" in row and "chance" not in row else 1.0
+    #chosen
+    weight = np.full(i.size, row["weight"]) * many
     if "spread" in row:
         weight = weight + row["spread"] * rng.standard_normal(i.size)
         weight = np.maximum(weight, 0) if row["weight"] >= 0 else np.minimum(weight, 0)
     delay = row.get("delay", 0.0) + row.get("delay_spread", 0.0) * rng.standard_normal(i.size)
     return i, j, weight, np.maximum(np.round(delay / DT), 1) * DT
+'''
+
+SOME = '''    if "senders" in row or "listeners" in row:  # only some neurons take part
+        chosen = [np.array(row.get(key, np.arange(size))) for key, size in (("senders", senders), ("listeners", listeners))]
+        senders, listeners = len(chosen[0]), len(chosen[1])
+        loops, same = same, False
+'''
+CHOSEN = '''    if "senders" in row or "listeners" in row:
+        i, j = chosen[0][i], chosen[1][j]
+        apart = i != j if loops else i >= 0  # a neuron never sends to itself
+        i, j = i[apart], j[apart]
+'''
+PAIRS = '''    if "pairs" in row:  # measured connections, one by one
+        i, j, many = (np.array(x) for x in row["pairs"])
+    elif pattern == "one-to-one":
 '''
 
 MOMENTS = '''
@@ -184,7 +225,12 @@ def tools(plan: Plan) -> List[str]:
     """The functions this network needs."""
     parts = [VALUES]
     if plan.ways:
-        parts.append(WIRE)
+        text = WIRE
+        if any(w.pairs is not None for w in plan.ways):
+            text = text.replace('    #pairs\n    if pattern == "one-to-one":\n', PAIRS)
+        if any(w.senders_only is not None or w.listeners_only is not None for w in plan.ways):
+            text = text.replace("    #some\n", SOME).replace("    #chosen\n", CHOSEN)
+        parts.append(re.sub(r"    #\w+\n", "", text))
     if plan.inputs or plan.rain:
         parts.append(MOMENTS)
     if plan.pushes or plan.shaped is not None:
