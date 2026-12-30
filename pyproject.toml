@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "neurolab-cli"
 dynamic = ["version"]
-description = "An open workbench for neuroscience, in a window and in the terminal: learn by doing, connect networks that learn, simulate neurons, networks and a measured brain, analyse recordings, fit models, sort spikes, decode signals, and check the results"
+description = "An open ecosystem for neuroscience, in a window and in the terminal: learn by doing, connect networks that learn, simulate neurons, networks and a measured brain, analyse recordings, fit models, sort spikes, decode signals, and check the results"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"

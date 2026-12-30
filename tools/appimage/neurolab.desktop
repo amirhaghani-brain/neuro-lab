@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=NeuroLab
-GenericName=Neuroscience workbench
+GenericName=Neuroscience tools
 Comment=Learn, build and simulate neurons, networks and brains
 Exec=AppRun
 Icon=neurolab

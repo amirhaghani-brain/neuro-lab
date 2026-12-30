@@ -189,7 +189,7 @@ def _quoted(word: str) -> str:
 
 
 def _entry() -> str:
-    return "\n".join(["[Desktop Entry]", "Type=Application", "Name=NeuroLab", "GenericName=Neuroscience workbench", "Comment=Learn, build and simulate neurons, networks and brains",
+    return "\n".join(["[Desktop Entry]", "Type=Application", "Name=NeuroLab", "GenericName=Neuroscience tools", "Comment=Learn, build and simulate neurons, networks and brains",
                       "Exec=" + " ".join([*map(_quoted, _start()), "studio", "--window"]), "Icon=neurolab", "Terminal=false", "Categories=Science;Education;", "Keywords=neuron;brain;simulation;",
                       "StartupWMClass=NeuroLab", "StartupNotify=true", ""])
 
