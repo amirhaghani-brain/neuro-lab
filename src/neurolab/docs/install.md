@@ -13,7 +13,7 @@ chmod +x NeuroLab-*.AppImage
 ./NeuroLab-*.AppImage             # opens the Studio
 ```
 
-NeuroLab opens in a window of its own when Chrome, Chromium, Brave, Edge or Vivaldi is there, and otherwise in a tab of your browser. When you close the window, NeuroLab stops. A run that you started is finished first.
+NeuroLab opens in a window of its own when Chrome, Chromium, Brave, Edge or Vivaldi is there, from your system's packages or from Flatpak. Otherwise it opens in a tab of your browser. A browser from Snap cannot open such a window. When you close the window, NeuroLab stops. A run that you started is finished first.
 
 On the start page, **Add NeuroLab to your applications** puts it in the menu of your desktop. It also gives your terminal the word `lab`, so that every command in this guide works. The word is in `~/.local/bin`. Most systems look there by themselves, some only after you log in again.
 

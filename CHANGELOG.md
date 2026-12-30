@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- NeuroLab opens in a window of its own when the browser comes from Flatpak, as it
+  often does on Fedora. Until now it opened as an ordinary page of that browser.
+- When a browser fails to open the window, NeuroLab tries the next one that is
+  installed before it falls back to an ordinary page.
+
 ## [0.5.0] - 2026-12-30
 
 NeuroLab gets a window. In it you learn by building, write neurons as equations,
