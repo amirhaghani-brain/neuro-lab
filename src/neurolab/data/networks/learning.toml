@@ -1,0 +1,34 @@
+# One neuron listens to 1,000 inputs and learns which of them to trust.
+
+name = "Learning from the timing of spikes"
+about = "Synapses that speak just before the neuron fires grow, the others shrink. They pile up at both ends, strong or weak, and the neuron calms down."
+reference = "Song, Miller & Abbott 2000, Nature Neuroscience 3:919-926"
+time = 60000                # learning takes a minute of the neuron's life
+dt = 0.2
+
+[inputs.world]
+count = 1000
+rate = 15
+
+[groups.neuron]
+neuron = "lif"
+count = 1
+params = { tau_m = 20, R = 0.1, v_rest = -74, v_reset = -60, v_th = -54 }
+scatter = 0
+
+[synapses.plastic]
+from = "world"
+to = "neuron"
+receptor = "ampa"
+decay = 5
+weight = 0.05               # nS at the start, give or take 0.03
+spread = 0.03
+delay = 0.2
+
+[synapses.plastic.learn]
+rule = "stdp"
+up = 0.01                  # change for a perfect hit, as a share of max
+down = 0.0105
+tau_up = 20
+tau_down = 20
+max = 0.1                   # nS, 1 % of the leak

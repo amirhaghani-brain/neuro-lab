@@ -7,6 +7,210 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+NeuroLab gets a window. In it you learn by building, write neurons as equations,
+connect networks that learn, and look into a brain, with every tool beside it.
+
+### Added
+
+- **NeuroLab Studio**: `lab studio`, or `o` in the dashboard. Pages open side by
+  side in one window and stand where you left them. It runs on your computer only:
+  other computers and other websites cannot reach it.
+- **One file for any Linux**: an AppImage with its own Python. A double click opens
+  the Studio in a window of its own. `lab desktop` adds NeuroLab to the
+  application menu.
+- **How right is NeuroLab?** `lab accuracy` calculates 74 known answers again on
+  your computer: problems solved on paper, numbers printed in papers from 1952 to
+  2026, and what NEURON and NEST say. Each comes with its source and its error.
+- **Extend it**: a small Python file becomes a tool of your own (`lab tool`), with
+  its form, charts and report, or a reader for a file that NeuroLab does not know.
+  A pack (`lab pack`) takes models, tools, blocks, canvases and connectomes to
+  somebody else as one file. Python in it stays out until you say that you trust it.
+- **Eleven learning projects**, from one leaking neuron to a brain that follows a
+  rule of yours. They teach the science, the maths, the code and the vocabulary
+  together.
+- **Neuro**, a small language for neurons and networks. An equation in the text
+  is an equation in the cell. `.neuro` files work with `lab sim` and in Python.
+- **The Station**: text on one side, the living cells, their charts and their
+  equations on the other. Python scripts run there as well.
+- **The canvas** (`lab flow`, `nl.Flow`): data, equations, neurons, networks that
+  learn and scripts as connected blocks. New blocks can be made from others or
+  written in Neuro or Python.
+- **Networks that learn** from any table or pictures, scored on examples they have
+  not seen. Ten of them, one for each digit, name 96.4% of 1,797 new numbers.
+- **Neurons with their full shape** in Python: `nl.Cell` and `nl.grow` make
+  branched cells of seven kinds and solve their cable equations.
+- **A brain that takes orders**: `nl.Brain` runs step by step, and a script can
+  read and change any region while it runs.
+- `nl.show(...)` draws results in 3D and in charts, in the Studio or as one page
+  that opens anywhere.
+- **Export to eight languages**: `lab export last model.rs`, and `.c .cs .jl .m .go
+  .js .py`. Each is one file that needs no library and gives the same spikes. It
+  compares itself with NeuroLab's run. Also for NEURON, NEST, Brian 2 and XPPAUT,
+  and with a page of its own in the Studio.
+- **Models from other tools**: `lab import` opens NeuroML 2 and XPPAUT files as
+  programs in Neuro, ready to change. Or drop them on the Studio.
+- `nl.export` and `nl.open_model` do the same in Python.
+- **Connectomes**: `lab connectome` opens the wiring of a worm (every neuron with
+  its branches) and of the whole brain of a fly (138,639 neurons, 15.1 million
+  connections). Search them, drive some neurons and see who answers, silence
+  others, change them in plain sentences, open a table of your own, or grow one. The
+  Studio shows them in 3D under **Wiring**. In Python it is `nl.connectome("worm")`,
+  in Neuro `cell N from worm` and `N -> N wired`.
+- **Gap junctions** (`A -- B`), connections written one by one, stimuli for single
+  neurons, and neurons that lose their input while they rest (`pause 2 ms deaf`).
+- **"The maths you need"** in the guide: eleven ideas, each with a small program.
+
+### Changed
+
+- One look for the window, the reports, the guide, the pages and the terminal.
+- The code of the engine is sorted into folders by what it is for.
+- `lab bifurcation` closes in on the points where a neuron starts or stops firing,
+  instead of reading them off a grid. They now agree with proven values to ten digits.
+- A run keeps going when a file of yours is called `random.py` or `numpy.py`.
+
+### Fixed
+
+- The Izhikevich and the adaptive exponential neuron live through the rest of a
+  time step after a spike. Before, each spike cost them up to half a step, so they
+  fired slightly too slowly. Runs with these two can differ in the last digits.
+- Facts and sources in the guide and the tools were checked against the papers and
+  the original data, and thirty of them were corrected or worded more carefully.
+
+## [0.4.0] - 2026-12-24
+
+One workbench for three groups of people: those who learn, those who test ideas
+of their own, and those who know what they need. It has 28 tools, 28 pages of
+documentation, and a new part for neuroengineering. (0.3.0 and 0.4.0 were never released on their own.)
+
+### Added
+
+- **Documentation**: `lab docs`, or `d` in the dashboard. Eight lessons from the
+  first spike to a whole brain, ten guides, and a reference for every command,
+  model and file format. One page, with search and interactive charts, that works
+  without a network.
+- **A brain from measurements**: `lab brain build` puts the wiring of real people
+  (diffusion MRI) into the whole-brain model, looks at it with a simulated fMRI
+  scanner, and scores it against the fMRI and EEG of real people. `tune` and
+  `learn` improve it on one half of the data and test it on the other. `zoom`
+  rebuilds a region from copies of human neurons. `lesion` takes regions out and
+  tells which changes are larger than chance. Recipes are short text files.
+- **Neuroengineering**: `lab sort` (spike sorting), `lab decode` (imagined
+  movement from EEG, movement from spikes), `lab stim nerve` and `lab stim cell`
+  (which pulse excites, and is its charge safe), and `lab stim loop` (pulses at
+  the right phase of a rhythm).
+- **Neurons and networks of your own**, as equations in a text file: `lab new
+  cell` and `lab new network`. Synapses with delays, NMDA, fatigue and learning.
+  A file can only calculate: it cannot run code. All tools work with them.
+- **Tools that explain a model**: `lab phase` (also as a page to play with),
+  `lab bifurcation`, `lab map` and `lab sensitivity`.
+- **Deeper analysis**: `lab analyze cell`, `trains`, `pairs`, `rhythm`, `trigger`
+  and `crowd`. Each compares its answer with chance.
+- **Open data**: `lab data` fetches recordings, EEG, wiring and cell measurements
+  from the people who published them, with licence and citation. None of it comes
+  with NeuroLab. Practice recordings with a known answer are made on the spot.
+- **The Workbench**, a new page of the dashboard (`w`): every tool under the
+  question it answers, with a command that works.
+- `lab export` writes figures (SVG) and tables for every result, and networks as
+  Brian 2 scripts.
+- Files in EDF, BDF and the first version of NWB open.
+- `lab models NAME --equations` shows what a model calculates.
+- New extra: `pip install "neurolab-cli[files]"`.
+
+### Changed
+
+- Heavy work uses all processors.
+- Linear algebra uses one thread. On a busy computer, several threads waited for
+  each other, and decoding took 40 times as long.
+
+- After `lab open`, NeuroLab names the tools that fit what is in the file.
+- For tools that work on data, `last` is the newest result that holds spikes or
+  signals, so several analyses of one recording can follow each other. The
+  command that is kept with a result names the run and not `last`.
+
+### Fixed
+
+- Runs saved within the same second were listed in the wrong order.
+- A brain with a silenced region reported that no regions move together.
+
+## [0.3.0] - 2026-12-24
+
+NeuroLab now does the science itself, next to launching other tools. It opens
+recordings, fits neurons to them, simulates, and tells you whether to trust the
+result. (0.2.0 was built but never released.)
+
+### Added
+
+- **An engine of its own**, in NumPy: `lif`, `izhikevich`, `adex` and `hh`
+  neurons, a balanced network and a 76-region brain. `lab sim` runs them in one
+  line, with presets, sweeps, stimuli, noise and seeds. `lab models` explains
+  every parameter.
+- **`lab open`** reads CSV, NumPy, MATLAB and every format Neo knows. It says how
+  each neuron fires, how clean the recording is, and what it had to guess.
+- **`lab fit`** finds the model neuron that behaves like a recorded one. It keeps
+  the last 30% of the recording back as an exam.
+- **`lab check`** compares the engine with exact solutions and published results,
+  tests a run with a finer time step and other seeds, or checks a recording. For
+  a fit it tells which values the recording pins down: it records the fitted
+  neuron again and sees which values come back (a parameter recovery test).
+- **Saved runs**: `lab results`, `show`, `repeat`, `compare` and `export` (tables,
+  or a Brian 2 script of the same neuron). Each run is a plain folder with an
+  interactive report that opens offline.
+- **`neurolab.save(...)`** puts results from Brian 2, NEURON, Nengo, snnTorch and
+  Neo scripts in the same list.
+- **`lab brain`**, a 3D brain for learning, on the ICBM 152 anatomy with CerebrA
+  regions. It says what is real and what is a sketch.
+- **`lab example`** makes a recording to try things with.
+- **`lab mcp`** lets an AI assistant use the engine through the Model Context
+  Protocol.
+
+### Changed
+
+- **New dashboard**, with five pages: Home, Live neuron, Runs, Files and Check. It
+  works from 80 x 24, has a dark and a light theme, and a command palette on
+  `ctrl+p`. Moving pictures rest when nobody is there.
+- **New starting examples**, one for each framework. Each does something worth
+  looking at and saves its result.
+- NumPy is now required. Textual must be 6.0 or newer.
+- `lab run` passes arguments to the script, runs it in its own folder, and uses
+  the project's own `.venv` when there is one.
+- A command that works in another folder than the one you are in says so.
+
+### Fixed
+
+- The notebook example reported 839 spikes where the right answer is 7: it kept
+  integrating from the drawn peak of each spike.
+- `lab doctor` crashed when any framework was missing.
+- `lab run` could run a file of the same name from `~/neuro-lab` instead of the
+  one next to you.
+- The import check refused scripts that import a file beside them, and suggested
+  installing packages with made-up names.
+- `q` in a dialog closed the whole dashboard.
+- Also hardened in the same sweep: import-based classification is AST-based
+  (comments/strings/docstrings no longer count as imports) and falls back to
+  regex for unparseable or binary-blob `.py` files; `doctor` no longer bleeds
+  framework import noise (NEURON/CUDA) into its output; `run`'s launcher and
+  editor launchers report a missing toolchain instead of a raw traceback;
+  `find` and `projects` print their listing and exit when piped.
+- `neurolab new brian2 exp/model.py` crashed with a raw `FileNotFoundError`;
+  scaffolding now creates subdirectories under the tool folder.
+- `neurolab new neuron cell.hoc` copied the Python template into a `.hoc` file;
+  `new` now converts any name to the tool's primary extension (`cell.hoc` and
+  `weird.txt` become `cell.py` / `weird.py`).
+- In the classic shell, `r` (run) duplicated unclassified scripts three times
+  and silently omitted snnTorch and Neo/Elephant models; it now offers every
+  Python model/analysis script once, via the same registry as `neurolab list`.
+- The `b` (back) key of three interactive prompts was swallowed by rich markup
+  and invisible; the key now displays.
+- `neurolab find <query>` accepted an argument and ignored it; it now uses it
+  as the search query (still interactive when omitted).
+- The missing-dependency report told installed-CLI users to run
+  `pip install -e ".[all]"`, which only works inside a source checkout; it now
+  matches the README: `pip install "neurolab-cli[all]"`.
+- The telemetry panel claimed "(Virtualenv)" even for system Python installs;
+  it now reports actual interpreter isolation.
+
 ## [0.1.7] - 2026-10-17
 
 Today's work: the TUI is now reachable and fixed, the registry is
@@ -79,6 +283,7 @@ Initial release: the terminal-native Neuro-Lab command center.
 - LazyVim / Neovim workspace integration.
 - Adaptive layout that scales from compact split panes to widescreen.
 
-[Unreleased]: https://github.com/amirhaghani-brain/neuro-lab/compare/v0.1.7...HEAD
+[Unreleased]: https://github.com/amirhaghani-brain/neuro-lab/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/amirhaghani-brain/neuro-lab/compare/v0.1.7...v0.5.0
 [0.1.7]: https://github.com/amirhaghani-brain/neuro-lab/compare/v0.1.0...v0.1.7
 [0.1.0]: https://github.com/amirhaghani-brain/neuro-lab/releases/tag/v0.1.0

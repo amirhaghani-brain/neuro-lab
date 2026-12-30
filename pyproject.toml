@@ -1,18 +1,18 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=62.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "neurolab-cli"
 dynamic = ["version"]
-description = "A modern terminal-native computational neuroscience workspace, dashboard, and toolchain orchestrator"
+description = "An open ecosystem for neuroscience, in a window and in the terminal: learn by doing, connect networks that learn, simulate neurons, networks and a measured brain, analyse recordings, fit models, sort spikes, decode signals, and check the results"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [
     { name = "Amir Haghani" },
 ]
-keywords = ["computational-neuroscience", "tui", "textual", "brian2", "neuron", "nengo", "snntorch", "cli"]
+keywords = ["computational-neuroscience", "electrophysiology", "spiking-neurons", "simulation", "model-fitting", "tui", "brian2", "neuron", "nengo", "snntorch", "neo", "mcp", "spike-sorting", "brain-computer-interface", "neuroengineering", "connectome"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
@@ -22,18 +22,30 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Bio-Informatics",
 ]
 dependencies = [
+    "numpy>=1.24",
     "rich>=13.0.0",
     "click>=8.0.0",
     "prompt_toolkit>=3.0.0",
-    "textual>=0.80.0",
+    "textual>=6.0.0",
+    "markdown-it-py>=2.2",
+    "tomli>=2; python_version < '3.11'",
+    "backports.zstd>=1.0; python_version < '3.14'",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=7.0",
+    "pytest-xdist",
     "build>=1.0",
 ]
+# Opens NWB, ABF, Spike2, Blackrock, MATLAB and many other files.
+files = [
+    "neo",
+    "h5py",
+    "scipy",
+]
 all = [
+    "h5py",
     "brian2",
     "neuron",
     "nengo",
@@ -43,7 +55,7 @@ all = [
     "neo",
     "jupyterlab",
     "matplotlib",
-    "numpy",
+    "scipy",
 ]
 
 [project.scripts]
@@ -59,7 +71,7 @@ where = ["src"]
 version = { attr = "neurolab.__version__" }
 
 [tool.setuptools.package-data]
-"neurolab" = ["templates/*", "templates/**/*", "tui/*.tcss"]
+"neurolab" = ["templates/*", "tui/*.tcss", "views/*.html", "views/*.css", "views/*.js", "views/fonts/*", "studio/static/**/*", "data/*", "data/flows/*", "data/neurons/*.toml", "data/networks/*.toml", "docs/*.md", "docs/figures/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

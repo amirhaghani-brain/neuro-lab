@@ -1,11 +1,13 @@
 """Workspace management, file discovery, and template instantiation."""
 
+import ast
+import json
 import os
 import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Dict, Optional, Set
+from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
 
 @dataclass
@@ -17,7 +19,6 @@ class ToolDefinition:
     extensions: List[str]
     template_name: str
     tag: str
-    color: str
     default_filename: str
     icon: str = "🔬"
 
@@ -31,7 +32,6 @@ TOOLS: Dict[str, ToolDefinition] = {
         extensions=[".ipynb"],
         template_name="jupyter_starter.ipynb",
         tag="jupyter",
-        color="#f0883e",
         default_filename="experiment_01.ipynb",
         icon="🪐",
     ),
@@ -43,7 +43,6 @@ TOOLS: Dict[str, ToolDefinition] = {
         extensions=[".py"],
         template_name="brian2_lif.py",
         tag="brian2",
-        color="#58a6ff",
         default_filename="brian2_model.py",
         icon="⚡",
     ),
@@ -55,7 +54,6 @@ TOOLS: Dict[str, ToolDefinition] = {
         extensions=[".py", ".hoc", ".mod"],
         template_name="neuron_soma.py",
         tag="neuron",
-        color="#3fb950",
         default_filename="neuron_cell.py",
         icon="🧬",
     ),
@@ -67,7 +65,6 @@ TOOLS: Dict[str, ToolDefinition] = {
         extensions=[".py"],
         template_name="nengo_network.py",
         tag="nengo",
-        color="#bc8cff",
         default_filename="nengo_circuit.py",
         icon="🧠",
     ),
@@ -79,7 +76,6 @@ TOOLS: Dict[str, ToolDefinition] = {
         extensions=[".py"],
         template_name="snntorch_model.py",
         tag="snntorch",
-        color="#f85149",
         default_filename="snn_classifier.py",
         icon="🔥",
     ),
@@ -91,11 +87,14 @@ TOOLS: Dict[str, ToolDefinition] = {
         extensions=[".py"],
         template_name="neo_analysis.py",
         tag="neo",
-        color="#e3b341",
         default_filename="electrophys_analysis.py",
         icon="📈",
     ),
 }
+
+
+# Endings that `new` replaces with the right one. Anything else is part of the name.
+SCRIPT_SUFFIXES = {".py", ".ipynb", ".hoc", ".mod", ".txt", ".m", ".r", ".json"}
 
 
 def get_templates_dir() -> Path:
@@ -106,6 +105,7 @@ def get_templates_dir() -> Path:
 IGNORED_DIRS = {
     ".venv", "venv", ".git", "__pycache__", ".pytest_cache", ".mypy_cache",
     "src", "build", "dist", "egg-info", ".eggs", ".gemini", ".ipynb_checkpoints",
+    "node_modules", "site-packages", ".tox", ".nox", ".ruff_cache",
 }
 
 # Import signatures used to attribute a Python script in a *shared* target
@@ -129,29 +129,73 @@ TOOL_IMPORT_SIGNATURES: Dict[str, tuple] = {
     ),
 }
 
-# How many bytes of a script to read when sniffing imports.
-_CLASSIFY_HEAD_BYTES = 8192
+# A script larger than this is data, not a model. Skip it rather than read it.
+_CLASSIFY_MAX_BYTES = 4_000_000
+
+# What each file imported last time, so that a listing never parses it twice.
+_CLASSIFIED: Dict[Path, Tuple[Tuple[int, int], Set[str]]] = {}
+
+
+FRAMEWORK_MODULE_TO_TOOL: Dict[str, str] = {
+    "brian2": "brian2",
+    "neuron": "neuron",
+    "hoc": "neuron",
+    "nengo": "nengo",
+    "snntorch": "snntorch",
+    "neo": "neo",
+    "elephant": "neo",
+}
 
 
 def classify_python_source(text: str) -> Set[str]:
     """Return the set of tool ids whose framework the given source imports."""
-    owners: Set[str] = set()
-    for tool_id, patterns in TOOL_IMPORT_SIGNATURES.items():
-        for pattern in patterns:
-            if re.search(pattern, text):
-                owners.add(tool_id)
-                break
-    return owners
+    try:
+        tree = ast.parse(text)
+        owners: Set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    pkg = alias.name.split(".")[0]
+                    if pkg in FRAMEWORK_MODULE_TO_TOOL:
+                        owners.add(FRAMEWORK_MODULE_TO_TOOL[pkg])
+            elif isinstance(node, ast.ImportFrom):
+                if node.level == 0 and node.module:
+                    pkg = node.module.split(".")[0]
+                    if pkg in FRAMEWORK_MODULE_TO_TOOL:
+                        owners.add(FRAMEWORK_MODULE_TO_TOOL[pkg])
+        return owners
+    except (SyntaxError, ValueError):
+        # Fall back to regex on non-comment lines
+        owners = set()
+        for line in text.splitlines():
+            clean_line = line.split("#")[0].strip()
+            if not clean_line:
+                continue
+            for tool_id, patterns in TOOL_IMPORT_SIGNATURES.items():
+                for pattern in patterns:
+                    if re.search(pattern, clean_line):
+                        owners.add(tool_id)
+                        break
+        return owners
 
 
 def classify_python_file(path: Path) -> Set[str]:
-    """Read the head of a Python file and classify it by framework imports."""
+    """Classify a Python file by the frameworks it imports, wherever they appear in it."""
     try:
-        with path.open("r", encoding="utf-8", errors="ignore") as handle:
-            head = handle.read(_CLASSIFY_HEAD_BYTES)
+        info = path.stat()
+        stamp = (info.st_mtime_ns, info.st_size)
+        known = _CLASSIFIED.get(path)
+        if known and known[0] == stamp:
+            return set(known[1])
+        if info.st_size > _CLASSIFY_MAX_BYTES:
+            return set()
+        text = path.read_text(encoding="utf-8", errors="ignore")
     except OSError:
         return set()
-    return classify_python_source(head)
+    # Parsing is slow and most files mention no framework at all.
+    owners = classify_python_source(text) if any(name in text for name in FRAMEWORK_MODULE_TO_TOOL) else set()
+    _CLASSIFIED[path] = (stamp, owners)
+    return set(owners)
 
 
 def _shared_py_target_dirs() -> Dict[str, int]:
@@ -291,23 +335,93 @@ def list_workspace_registry(workspace: Path) -> Dict[str, List[Path]]:
     return registry
 
 
-def resolve_workspace_root() -> Path:
-    # 1. Environment variable if set
+def list_runnable_scripts(workspace: Path) -> List[Path]:
+    """Python model/analysis scripts to offer for execution, each listed once."""
+    return [
+        f
+        for files in list_workspace_registry(workspace).values()
+        for f in files
+        if f.suffix.lower() == ".py"
+    ]
+
+
+class Found(NamedTuple):
+    """A workspace, and why it was chosen."""
+
+    path: Path
+    reason: str  # "asked", "here", "parent", "remembered", "home" or "none"
+
+
+def _settings_file() -> Path:
+    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / "neurolab" / "settings.json"
+
+
+def remember_workspace(workspace: Path) -> None:
+    """Make this the workspace to use when NeuroLab starts outside any other."""
+    file = _settings_file()
+    try:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(json.dumps({"workspace": str(Path(workspace).resolve())}) + "\n", encoding="utf-8")
+    except OSError:
+        pass  # a read-only home folder must not stop the switch itself
+
+
+def remembered_workspace() -> Optional[Path]:
+    try:
+        saved = Path(json.loads(_settings_file().read_text(encoding="utf-8"))["workspace"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return saved.resolve() if saved.is_dir() else None
+
+
+def looks_like_workspace(folder: Path) -> bool:
+    return any((folder / name).exists() for name in ("models", "notebooks", "pyproject.toml"))
+
+
+def find_workspace(start: Optional[Path] = None) -> Found:
+    """Choose the workspace, and say why, so a fallback is never silent.
+
+    In order: ``NEUROLAB_WORKSPACE``, this folder, a folder above it, the
+    project last chosen with ``neurolab projects``, then ``~/neuro-lab``.
+    """
     env_root = os.environ.get("NEUROLAB_WORKSPACE")
-    if env_root and Path(env_root).exists():
-        return Path(env_root).resolve()
-    
-    # 2. Current working directory if contains workspace markers or src
-    cwd = Path.cwd()
-    if (cwd / "models").exists() or (cwd / "notebooks").exists() or (cwd / "pyproject.toml").exists():
-        return cwd.resolve()
-    
-    # 3. Default to ~/neuro-lab
-    default_path = Path.home() / "neuro-lab"
-    if default_path.exists():
-        return default_path.resolve()
-        
-    return cwd.resolve()
+    if env_root and Path(env_root).expanduser().is_dir():
+        return Found(Path(env_root).expanduser().resolve(), "asked")
+    here = Path(start or Path.cwd()).resolve()
+    if looks_like_workspace(here):
+        return Found(here, "here")
+    home = Path.home().resolve()
+    if here != home:
+        for parent in here.parents:
+            if parent == home or parent == parent.parent:
+                break
+            if (parent / "models").is_dir() or (parent / "notebooks").is_dir():
+                return Found(parent, "parent")
+    saved = remembered_workspace()
+    if saved:
+        return Found(saved, "remembered")
+    default = home / "neuro-lab"
+    if default.is_dir():
+        return Found(default, "home")
+    return Found(here, "none")
+
+
+def resolve_workspace_root() -> Path:
+    return find_workspace().path
+
+
+def locate_file(name: str, workspace: Path) -> Optional[Path]:
+    """Find a file the way a person means it: here first, then in the workspace."""
+    asked = Path(name).expanduser()
+    if asked.is_absolute():
+        return asked if asked.is_file() else None
+    for base in (Path.cwd(), workspace, workspace / "models", workspace / "analysis", workspace / "notebooks",
+                 workspace / "data"):
+        candidate = base / asked
+        if candidate.is_file():
+            return candidate.resolve()
+    return None
 
 
 def ensure_workspace_dirs(workspace: Path):
@@ -321,27 +435,50 @@ def create_file_from_template(tool_id: str, filename: str, workspace: Path) -> P
     tool = TOOLS[tool_id]
     ensure_workspace_dirs(workspace)
 
-    # Ensure appropriate extension
+    # Only the primary extension has a template; honouring a secondary one
+    # (e.g. `new neuron cell.hoc`) would copy Python source into a .hoc file.
     target_ext = tool.extensions[0]
-    if not any(filename.endswith(ext) for ext in tool.extensions):
-        filename = f"{filename}{target_ext}"
+    fn_path = Path(filename.strip())
+    home = workspace / tool.target_dir
 
-    dest_dir = workspace / tool.target_dir
-    dest_path = dest_dir / filename
+    # Prevent absolute path escaping outside target directory
+    if fn_path.is_absolute():
+        if fn_path.is_relative_to(home):
+            fn_path = fn_path.relative_to(home)
+        elif fn_path.is_relative_to(workspace):
+            fn_path = fn_path.relative_to(workspace)
+        else:
+            fn_path = Path(fn_path.name)
+    if ".." in fn_path.parts:
+        raise ValueError(f"'{filename}' points outside {tool.target_dir}/. Use a plain name, such as cell or exp/cell.")
+    if not fn_path.name or not fn_path.stem.strip(". "):
+        raise ValueError("The file needs a name, such as cell or exp/cell.")
+
+    # `cell.hoc` and `notes.txt` become `cell.py`; `model.v2` keeps its dot.
+    if fn_path.suffix.lower() in SCRIPT_SUFFIXES:
+        fn_path = fn_path.with_suffix(target_ext)
+    else:
+        fn_path = fn_path.with_name(fn_path.name + target_ext)
+
+    dest_path = workspace / tool.target_dir / fn_path
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
 
     # Avoid accidental overwrite if file exists by finding unused name
     base_name = dest_path.stem
     counter = 1
     while dest_path.exists():
-        dest_path = dest_dir / f"{base_name}_{counter}{target_ext}"
+        dest_path = dest_path.with_name(f"{base_name}_{counter}{target_ext}")
         counter += 1
 
     template_file = get_templates_dir() / tool.template_name
     if template_file.exists():
         shutil.copy2(template_file, dest_path)
     else:
-        # Fallback to empty file if template missing
-        dest_path.write_text(f"# {tool.name} Script\n# Created with Neuro-Lab\n", encoding="utf-8")
+        # Fallback to valid starter content if template missing
+        if target_ext == ".ipynb":
+            dest_path.write_text('{"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}', encoding="utf-8")
+        else:
+            dest_path.write_text(f"# {tool.name} Script\n# Created with Neuro-Lab\n", encoding="utf-8")
 
     return dest_path
 
@@ -360,7 +497,11 @@ def find_all_workspace_files(workspace: Path, query: str = "") -> List[Path]:
             if file.startswith("."):
                 continue
             full_path = Path(root) / file
-            if not query_lower or query_lower in file.lower() or query_lower in str(full_path).lower():
+            try:
+                rel_str = str(full_path.relative_to(workspace)).lower()
+            except ValueError:
+                rel_str = file.lower()
+            if not query_lower or query_lower in file.lower() or query_lower in rel_str:
                 results.append(full_path)
 
     results.sort(key=lambda p: str(p.relative_to(workspace) if p.is_relative_to(workspace) else p))
@@ -377,19 +518,27 @@ def discover_projects() -> List[Path]:
         if not search_root.exists():
             continue
         # Direct check
-        if (search_root / "models").exists() or (search_root / "notebooks").exists():
-            if search_root.resolve() not in seen:
-                seen.add(search_root.resolve())
-                discovered.append(search_root.resolve())
+        try:
+            if (search_root / "models").exists() or (search_root / "notebooks").exists():
+                res = search_root.resolve()
+                if res not in seen:
+                    seen.add(res)
+                    discovered.append(res)
+        except Exception:
+            pass
+
         # Check subdirectories 1 level deep
         try:
             for item in search_root.iterdir():
-                if item.is_dir() and not item.name.startswith("."):
-                    if (item / "models").exists() or (item / "notebooks").exists() or (item / "sim.py").exists():
-                        resolved = item.resolve()
-                        if resolved not in seen:
-                            seen.add(resolved)
-                            discovered.append(resolved)
+                try:
+                    if item.is_dir() and not item.name.startswith("."):
+                        if (item / "models").exists() or (item / "notebooks").exists() or (item / "sim.py").exists():
+                            resolved = item.resolve()
+                            if resolved not in seen:
+                                seen.add(resolved)
+                                discovered.append(resolved)
+                except Exception:
+                    continue
         except Exception:
             pass
 
@@ -400,7 +549,7 @@ def scaffold_new_project(project_path: Path, project_name: str) -> Path:
     """Scaffold a new computational neuroscience workspace."""
     project_path.mkdir(parents=True, exist_ok=True)
     ensure_workspace_dirs(project_path)
-    
+
     readme = project_path / "README.md"
     if not readme.exists():
         readme.write_text(

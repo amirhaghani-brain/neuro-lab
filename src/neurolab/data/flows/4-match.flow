@@ -1,0 +1,133 @@
+{
+ "flow": 1,
+ "id": "match",
+ "title": "Find the numbers in an equation",
+ "about": "You measured something, and you have an equation for it. But which numbers belong in it? Put a ? where a number is missing, and wire the measurement to “match”.\n\nHere the right numbers are known: tau is 35 ms and the gain is 1.7. Look how close it comes, although the measurement is noisy.\n\nTry this: make the noise ten times larger.",
+ "time": 800,
+ "seed": 1,
+ "blocks": [
+  {
+   "id": "b1",
+   "kind": "wave",
+   "name": "Steps of current",
+   "set": {
+    "shape": "pulses",
+    "size": 1,
+    "rate": 5,
+    "width": 60
+   },
+   "at": [
+    60,
+    330
+   ]
+  },
+  {
+   "id": "b2",
+   "kind": "equation",
+   "name": "The thing you measure",
+   "set": {
+    "text": "# Nobody tells the other block these numbers.\ny' = (gain*x - y) / tau\ntau = 35 ms\ngain = 1.7\n"
+   },
+   "at": [
+    350,
+    130
+   ]
+  },
+  {
+   "id": "b3",
+   "kind": "wave",
+   "name": "Noise of the device",
+   "set": {
+    "shape": "noise",
+    "size": 0.05,
+    "tau": 2
+   },
+   "at": [
+    60,
+    60
+   ],
+   "small": true
+  },
+  {
+   "id": "b4",
+   "kind": "equation",
+   "name": "What the device shows",
+   "set": {
+    "text": "y = real + noise\n"
+   },
+   "at": [
+    640,
+    60
+   ]
+  },
+  {
+   "id": "b5",
+   "kind": "equation",
+   "name": "Your equation",
+   "set": {
+    "text": "# A ? is found by matching what was measured.\ny' = (gain*x - y) / tau\ntau = ? ms\ngain = ?\n"
+   },
+   "at": [
+    930,
+    300
+   ]
+  }
+ ],
+ "wires": [
+  {
+   "from": [
+    "b1",
+    "out"
+   ],
+   "to": [
+    "b2",
+    "x"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b2",
+    "y"
+   ],
+   "to": [
+    "b4",
+    "real"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b3",
+    "out"
+   ],
+   "to": [
+    "b4",
+    "noise"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b1",
+    "out"
+   ],
+   "to": [
+    "b5",
+    "x"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b4",
+    "y"
+   ],
+   "to": [
+    "b5",
+    "match "
+   ],
+   "set": {}
+  }
+ ]
+}

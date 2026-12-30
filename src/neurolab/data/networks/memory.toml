@@ -1,0 +1,76 @@
+# Remember a place on a ring for a few seconds, with activity alone.
+
+name = "Holding a place in mind"
+about = "Neurons on a ring prefer one direction each. A short cue starts a bump of activity, and neighbours keep it alive after the cue has gone."
+reference = "After Compte et al. 2000, Cerebral Cortex 10:910-923"
+time = 3000
+dt = 0.1
+
+[groups.E]
+neuron = "lif"
+count = 800
+params = { tau_m = 20, R = 0.04, v_rest = -70, v_reset = -60, v_th = -50, t_ref = 2 }
+
+[groups.I]
+neuron = "lif"
+count = 200
+params = { tau_m = 10, R = 0.05, v_rest = -70, v_reset = -60, v_th = -50, t_ref = 1 }
+
+[background.to_E]
+to = "E"
+receptor = "ampa"
+rate = 1800
+weight = 3.1
+
+[background.to_I]
+to = "I"
+receptor = "ampa"
+rate = 1800
+weight = 2.38
+
+[stimuli.cue]               # show the place for a quarter of a second
+to = "E"
+current = 250
+start = 500
+stop = 750
+part = [0.45, 0.55]
+
+[synapses.neighbours]
+from = "E"
+to = "E"
+receptor = "nmda"
+rise = 0
+saturates = 0.63
+pattern = "all"
+near = 0.05                 # width of the friendship, as a share of the ring
+weight = 1.2
+
+[synapses.everyone]
+from = "E"
+to = "E"
+receptor = "nmda"
+rise = 0
+saturates = 0.63
+weight = 0.5
+
+[synapses.EI]
+from = "E"
+to = "I"
+receptor = "nmda"
+rise = 0
+saturates = 0.63
+weight = 0.6
+
+[synapses.IE]
+from = "I"
+to = "E"
+receptor = "gaba"
+decay = 10
+weight = 2.6
+
+[synapses.II]
+from = "I"
+to = "I"
+receptor = "gaba"
+decay = 10
+weight = 2.0

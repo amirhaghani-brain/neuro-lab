@@ -1,0 +1,53 @@
+name = "Thalamic cell with a T-current"
+summary = "Holds its fire when it rests, and answers a release from inhibition with a burst."
+reference = "T-current from Destexhe et al. 1996, J. Neurophysiol. 76; spikes after Traub & Miles 1991. Conductances chosen to show rebound bursts"
+current_unit = "uA/cm2"
+dt = 0.025
+range = [-100, 50]
+slow = "u"
+
+equations = """
+# sodium and potassium
+a_m = 1.28 / exprel(-(v - V_T - 13)/4)
+b_m = 1.4 / exprel((v - V_T - 40)/5)
+a_h = 0.128*exp(-(v - V_T - 17)/18)
+b_h = 4 / (1 + exp(-(v - V_T - 40)/5))
+a_n = 0.16 / exprel(-(v - V_T - 15)/5)
+b_n = 0.5*exp(-(v - V_T - 10)/40)
+
+# the T-current: calcium channels that only become ready after the cell was held low
+s_inf = 1 / (1 + exp(-(v + 59)/6.2))
+u_inf = 1 / (1 + exp((v + 83)/4))
+tau_u = (30.8 + (211.4 + exp((v + 115.2)/5)) / (1 + exp((v + 86)/3.2))) / 3.74
+
+dv/dt = I - g_L*(v - E_L) - g_Na*m**3*h*(v - E_Na) - g_K*n**4*(v - E_K) - g_T*s_inf**2*u*(v - E_Ca)
+dm/dt = a_m*(1 - m) - b_m*m
+dh/dt = a_h*(1 - h) - b_h*h
+dn/dt = a_n*(1 - n) - b_n*n
+du/dt = (u_inf - u) / tau_u
+"""
+threshold = "v > 0"
+rearm = "v < -30"
+
+[start]
+v = -70
+
+[parameters]
+I    = { value = 1, range = [-3, 6], unit = "uA/cm2", help = "injected current; below zero holds the cell down" }
+g_Na = { value = 50, range = [0, 100], unit = "mS/cm2", help = "sodium channels" }
+g_K  = { value = 5, range = [0, 20], unit = "mS/cm2", help = "potassium channels" }
+g_T  = { value = 1.5, range = [0, 3], unit = "mS/cm2", help = "T-type calcium channels: 0 removes the bursts" }
+g_L  = { value = 0.05, range = [0.01, 0.2], unit = "mS/cm2", help = "leak" }
+E_Na = { value = 50, range = [40, 60], unit = "mV", help = "sodium reversal" }
+E_K  = { value = -90, range = [-100, -70], unit = "mV", help = "potassium reversal" }
+E_Ca = { value = 120, range = [80, 150], unit = "mV", help = "calcium reversal" }
+E_L  = { value = -70, range = [-85, -60], unit = "mV", help = "leak reversal" }
+V_T  = { value = -52, range = [-65, -45], unit = "mV", help = "sets the firing threshold" }
+
+[presets.relay]
+about = "Pushed up, it fires single spikes and passes messages on."
+I = 2
+
+[presets.rebound]
+about = "Held down, it stays silent. Add --stop 300 and it bursts when you let go."
+I = -1

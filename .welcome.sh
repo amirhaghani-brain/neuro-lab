@@ -33,8 +33,8 @@ echo -e "${GREEN}                    )(        ${GRAY}rscr${NC}"
 echo ""
 
 # 2. System & Hardware Telemetry
-PY_VER=$(python3 -c "import sys; print('.'.join(map(str, sys.version_info[:2])))" 2>/dev/null || echo "3.12")
-CUDA_STATUS=$(python3 -c "import torch; print('CUDA Ready' if torch.cuda.is_available() else 'CPU Mode')" 2>/dev/null || echo "CPU Mode")
+PY_VER=$(python3 -I -c "import sys; print('.'.join(map(str, sys.version_info[:2])))" 2>/dev/null || echo "3.12")
+CUDA_STATUS=$(python3 -I -c "import torch; print('CUDA Ready' if torch.cuda.is_available() else 'CPU Mode')" 2>/dev/null || echo "CPU Mode")
 RAM_USAGE=$(free -h | awk '/Mem:/ {print $3 "/" $2}')
 TOTAL_MODELS=$(find ~/neuro-lab -maxdepth 2 -type f -name "*.py" ! -name ".welcome.sh" ! -name "sim.py" 2>/dev/null | wc -l)
 TOTAL_NOTEBOOKS=$(find ~/neuro-lab -maxdepth 2 -type f -name "*.ipynb" 2>/dev/null | wc -l)

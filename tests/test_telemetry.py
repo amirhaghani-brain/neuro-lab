@@ -33,6 +33,7 @@ def test_telemetry_has_expected_keys(tmp_path: Path):
     telemetry = get_system_telemetry(tmp_path)
     for key in (
         "python_version",
+        "is_venv",
         "cuda_status",
         "ram_usage",
         "model_count",

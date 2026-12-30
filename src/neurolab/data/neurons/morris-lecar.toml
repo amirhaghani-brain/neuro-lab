@@ -1,0 +1,57 @@
+name = "Morris-Lecar"
+summary = "A barnacle muscle fibre with two variables: the classic for phase planes and bifurcations."
+reference = "Morris & Lecar 1981, Biophys. J. 35; parameter sets from Rinzel & Ermentrout 1998"
+current_unit = "uA/cm2"
+dt = 0.1
+range = [-70, 50]
+
+equations = """
+m_inf = 0.5*(1 + tanh((v - V1)/V2))          # calcium gate, so fast that it is always at its goal
+w_inf = 0.5*(1 + tanh((v - V3)/V4))          # potassium gate
+rate  = cosh((v - V3)/(2*V4))
+
+dv/dt = (I - g_Ca*m_inf*(v - E_Ca) - g_K*w*(v - E_K) - g_L*(v - E_L)) / C
+dw/dt = phi*rate*(w_inf - w)
+"""
+threshold = "v > 0"
+rearm = "v < -10"
+
+[start]
+v = -60
+
+[parameters]
+I    = { value = 100, range = [0, 250], unit = "uA/cm2", help = "injected current" }
+g_Ca = { value = 4.4, range = [0, 8], unit = "mS/cm2", help = "calcium channels" }
+g_K  = { value = 8, range = [0, 16], unit = "mS/cm2", help = "potassium channels" }
+g_L  = { value = 2, range = [0.5, 4], unit = "mS/cm2", help = "leak" }
+E_Ca = { value = 120, range = [80, 150], unit = "mV", help = "calcium reversal" }
+E_K  = { value = -84, range = [-100, -60], unit = "mV", help = "potassium reversal" }
+E_L  = { value = -60, range = [-80, -40], unit = "mV", help = "leak reversal" }
+C    = { value = 20, range = [5, 40], unit = "uF/cm2", help = "membrane capacitance" }
+phi  = { value = 0.04, range = [0.01, 0.3], unit = "1/ms", help = "speed of the potassium gate" }
+V1   = { value = -1.2, range = [-10, 10], unit = "mV", help = "where calcium channels are half open" }
+V2   = { value = 18, range = [5, 30], unit = "mV", help = "how gradually calcium channels open" }
+V3   = { value = 2, range = [-10, 20], unit = "mV", help = "where potassium channels are half open" }
+V4   = { value = 30, range = [5, 40], unit = "mV", help = "how gradually potassium channels open" }
+
+[presets.class-2]
+label = "Class 2 (Hopf)"
+about = "Starts firing suddenly at a set rhythm. Rest loses its hold through a Hopf bifurcation."
+
+[presets.class-1]
+label = "Class 1 (saddle-node)"
+about = "Can fire as slowly as you like. Rest disappears through a saddle-node bifurcation."
+g_Ca = 4
+V3 = 12
+V4 = 17.4
+phi = 0.0667
+I = 45
+
+[presets.homoclinic]
+label = "Two states at once"
+about = "Between two currents it can rest or fire, depending on its past."
+g_Ca = 4
+V3 = 12
+V4 = 17.4
+phi = 0.23
+I = 37

@@ -1,0 +1,1 @@
+[{"type":"xy","title":"Finer pieces, better answer","note":"","x":"Pieces for 6 cm of axon","y":"Speed of the spike (m/s)","series":[{"name":"NeuroLab","style":"both","x":[30.0,60.0,120.0,240.0,480.0,960.0],"y":[14.23,17.08,18.12,18.55,18.67,18.71]}],"marks":[{"y":18.8,"label":"Hodgkin and Huxley 1952: 18.8"}],"log_x":true,"y_range":[14.0,19.4]}]

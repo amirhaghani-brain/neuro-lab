@@ -1,0 +1,33 @@
+name = "FitzHugh-Nagumo"
+summary = "A spike reduced to its geometry: one fast variable, one slow one, no real units."
+reference = "FitzHugh 1961, Biophys. J. 1; Nagumo et al. 1962"
+current_unit = "a.u."
+dt = 0.1
+range = [-2.5, 2.5]
+
+equations = """
+dv/dt = v - v**3/3 - w + I
+dw/dt = eps*(v + a - b*w)
+"""
+threshold = "v > 1"
+rearm = "v < 0"
+
+[start]
+v = -1.2
+
+[parameters]
+I   = { value = 0.5, range = [0, 1.6], unit = "a.u.", help = "injected current" }
+a   = { value = 0.7, range = [0, 1.2], help = "moves the resting point" }
+b   = { value = 0.8, range = [0, 1.5], help = "how much recovery limits itself" }
+eps = { value = 0.08, range = [0.01, 0.3], unit = "1/ms", help = "speed of the slow variable" }
+
+[presets.firing]
+about = "Goes round and round."
+
+[presets.excitable]
+about = "Rests, but a push sends it on one full trip."
+I = 0
+
+[presets.blocked]
+about = "Too much input: it gets stuck high and stops firing."
+I = 1.5

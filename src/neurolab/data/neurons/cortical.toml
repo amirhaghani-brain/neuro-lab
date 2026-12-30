@@ -1,0 +1,51 @@
+name = "Cortical pyramidal cell"
+summary = "Sodium, potassium and a slow M-current that makes it tire, as in most excitatory cells of the cortex."
+reference = "Pospischil et al. 2008, Biol. Cybernetics 99, regular spiking cell; channels after Traub & Miles 1991"
+current_unit = "uA/cm2"
+dt = 0.025
+range = [-90, 50]
+slow = "p"
+
+equations = """
+# sodium and potassium, measured from the threshold V_T
+a_m = 1.28 / exprel(-(v - V_T - 13)/4)
+b_m = 1.4 / exprel((v - V_T - 40)/5)
+a_h = 0.128*exp(-(v - V_T - 17)/18)
+b_h = 4 / (1 + exp(-(v - V_T - 40)/5))
+a_n = 0.16 / exprel(-(v - V_T - 15)/5)
+b_n = 0.5*exp(-(v - V_T - 10)/40)
+
+# the slow M-current
+p_inf = 1 / (1 + exp(-(v + 35)/10))
+tau_p = tau_max / (3.3*exp((v + 35)/20) + exp(-(v + 35)/20))
+
+dv/dt = I - g_L*(v - E_L) - g_Na*m**3*h*(v - E_Na) - (g_K*n**4 + g_M*p)*(v - E_K)
+dm/dt = a_m*(1 - m) - b_m*m
+dh/dt = a_h*(1 - h) - b_h*h
+dn/dt = a_n*(1 - n) - b_n*n
+dp/dt = (p_inf - p) / tau_p
+"""
+threshold = "v > 0"
+rearm = "v < -40"
+
+[start]
+v = "E_L"
+
+[parameters]
+I       = { value = 1.5, range = [0, 10], unit = "uA/cm2", help = "injected current" }
+g_Na    = { value = 56, range = [0, 100], unit = "mS/cm2", help = "sodium channels" }
+g_K     = { value = 6, range = [0, 20], unit = "mS/cm2", help = "potassium channels" }
+g_M     = { value = 0.075, range = [0, 0.3], unit = "mS/cm2", help = "slow M-current: 0 stops it from tiring" }
+g_L     = { value = 0.0205, range = [0.005, 0.1], unit = "mS/cm2", help = "leak" }
+E_Na    = { value = 50, range = [40, 60], unit = "mV", help = "sodium reversal" }
+E_K     = { value = -90, range = [-100, -70], unit = "mV", help = "potassium reversal" }
+E_L     = { value = -70.3, range = [-85, -60], unit = "mV", help = "leak reversal" }
+V_T     = { value = -56.2, range = [-65, -45], unit = "mV", help = "sets the firing threshold" }
+tau_max = { value = 608, range = [100, 4000], unit = "ms", help = "how slow the M-current is" }
+
+[presets.regular]
+about = "Fires fast at first, then the M-current slows it down."
+
+[presets.no-m-current]
+about = "The M-current blocked, as acetylcholine does: the cell no longer tires."
+g_M = 0

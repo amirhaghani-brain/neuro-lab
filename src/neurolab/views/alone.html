@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>__TITLE__</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:">
+<style>
+/*__LOOK__*/
+__STYLE__
+/* a page that stands alone: a title above, the rest is the picture */
+body.alone{display:grid;grid-template:52px minmax(0,1fr)/minmax(0,1fr);position:fixed;inset:0}.alone>header{display:flex;align-items:center;gap:11px;padding:0 10px 0 16px;border-bottom:1px solid var(--rule);background:var(--panel);min-width:0}.alone>header svg.sign{width:24px;height:24px;flex:none}.alone>header b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.alone>header small{font-size:14px;color:var(--soft);white-space:nowrap}.alone>header .btn{margin-left:auto}#alone{position:relative;overflow:hidden;visibility:visible;container:page/size}
+.inside .alone{grid-template-rows:0 minmax(0,1fr)}.inside header{visibility:hidden}
+#wait{position:absolute;inset:0;display:grid;place-content:center;color:var(--soft)}
+@media(max-width:560px){.alone>header small{display:none}}
+</style></head>
+<body class="alone">
+<script>/* inside the Studio: its light or dark */{const t=new URLSearchParams(location.search).get('theme');if(t){document.documentElement.dataset.theme=t;document.documentElement.classList.add('inside')}}</script><header><svg class="sign" viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 16V5M16 9l-5-4M16 8l5-4M16 16l-8 5M10 20l-5-1M10 20l-1 5M16 16l8 5M22 20l5-1M22 20l1 5M16 16v11"/></g><circle cx="16" cy="16" r="4" fill="currentColor"/></svg><b>__TITLE__</b><small>made with NeuroLab __VERSION__</small></header>
+<main id="alone"><p id="wait">One moment</p></main><div id="toasts" role="status"></div>
+<script type="application/json" id="given">__GIVEN__</script>
+<script>
+__PARTS__
+"use strict";
+// What the Studio's server would answer is inside this page. Nothing is asked for from anywhere.
+(NL => {
+  const given = JSON.parse(document.getElementById("given").textContent), bytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0)), open = async b => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+  NL.alone = true; NL.desk = {}; NL.keep = () => {}; NL.foot = () => {};
+  NL.ask = async (path, body, { raw = false } = {}) => {
+    const [name, ask = ""] = path.split("?"); if (!(name in given.files)) throw new Error("This page stands alone. That needs NeuroLab itself."); if (raw === "keep") return bytes(given.files[name]).buffer;
+    let b = await open(bytes(given.files[name])); const from = +(new URLSearchParams(ask).get("from") || 0); if (from) b = b.slice(from); return raw ? b.buffer : JSON.parse(new TextDecoder().decode(b));
+  };
+  NL.download = (data, name, type = "text/plain") => { const u = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type })), a = NL.el("a", { href: u, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
+  NL.open = (page, p = {}) => { if (page === "station" && p.text) NL.download(p.text, p.name || "script.py"); };
+  const host = document.getElementById("alone"), dark = matchMedia("(prefers-color-scheme: dark)"), root = document.documentElement;
+  document.querySelector("header").append(NL.button("", () => { root.dataset.theme = (root.dataset.theme || (dark.matches ? "dark" : "light")) === "dark" ? "light" : "dark"; NL.colours(); NL.tell("theme"); }, { icon: "sun", title: "Light or dark", kind: "quiet" }));
+  NL.colours(); document.getElementById("wait").remove();
+  if (given.page) NL.pages[given.page].open(host, given.params || {}, { title: () => {}, keep: () => {}, command: () => {}, tab: { id: "alone" }, open: NL.open });
+  else { const r = new NL.Result(); host.append(r.host); r.views([...given.tracks.map(([name, at]) => [name, { track: at }]), ...(given.charts.length ? [["Charts", { text: NL.el("div", { class: "scroll" }, NL.el("div", { class: "wide drawn" }, given.charts.map(NL.panel))) }]] : [])]); }
+})(globalThis.NL);
+</script></body></html>

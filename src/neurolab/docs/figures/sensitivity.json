@@ -1,0 +1,1 @@
+[{"type":"bars","title":"How much the firing rate changes when a parameter changes by 10%","note":"","x":"","y":"spikes per second, more or less","labels":["V_T","V_r","E_L","I","C","g_L","D_T","a","tau_w"],"values":[[-36.0,61.0,25.5,-15.5,11.0,3.0,3.0,1.0,-0.5],[73.0,-24.5,-26.5,14.5,-9.5,-4.5,-3.5,-2.0,0.0]],"names":["10% closer to zero","10% further from zero"]}]

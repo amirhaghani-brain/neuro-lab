@@ -1,0 +1,1 @@
+[{"type":"bars","title":"How much of the movement each way explains","note":"Mean and standard error over the parts that were left out.","x":"","y":"Explained variance (%)","labels":["population vector","history filter","Kalman filter"],"values":[[59.0693,74.1351,65.2057]],"names":[],"errors":[[1.30706,1.06668,1.12698]]}]

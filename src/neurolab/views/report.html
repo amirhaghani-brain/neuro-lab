@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:">
+<title>__TITLE__</title>
+<style>
+/*__LOOK__*/
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);font-variant-numeric:tabular-nums;overflow-x:clip}
+.wrap{max-width:1180px;margin:0 auto;padding:0 clamp(16px,4vw,40px)}
+header .wrap{padding-top:18px;padding-bottom:22px}
+.brand{display:flex;gap:10px;align-items:center;font-weight:600;font-size:15px}.brand b{font-weight:600}.brand span:last-child{margin-left:auto;font-weight:400;color:var(--soft);font-size:14px}.inside .brand span,.inside .brand svg{display:none}.inside .brand #when{display:block;margin:0}
+h1{font-size:clamp(26px,4.2vw,40px);line-height:1.15;letter-spacing:-.022em;margin:30px 0 10px;max-width:26ch;font-weight:500;text-wrap:balance}.inside h1{margin-top:8px}
+header p{margin:0;color:var(--soft);max-width:68ch;font-size:17px}
+dl.key{display:flex;flex-wrap:wrap;gap:10px 40px;margin:26px 0 0}dl.key div{display:flex;flex-direction:column-reverse}
+dl.key dt{font-size:14px;color:var(--soft)}dl.key dd{margin:0;font-size:27px;font-weight:500;letter-spacing:-.012em}dl.key dd small{font-size:15px;font-weight:400;color:var(--soft);margin-left:4px}
+main{padding:8px 0 60px}
+section{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:18px clamp(14px,2vw,22px) 16px;margin:0 0 18px}
+h2{font-size:17px;margin:0 0 2px;font-weight:600}.sub{color:var(--soft);font-size:14px;margin:0 0 10px;max-width:80ch}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}.two section{margin:0}.two{margin-bottom:18px}
+canvas{display:block;width:100%;touch-action:pan-y}.plot{position:relative}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--card);border-radius:7px;padding:6px 9px;font-size:13px;line-height:1.35;white-space:nowrap;opacity:0;transition:opacity .08s;z-index:2}
+.legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--soft);margin:0 0 6px}.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:7px;vertical-align:middle}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px;align-items:center}
+button{font:inherit;font-size:14px;color:var(--ink);background:transparent;border:1px solid var(--rule);border-radius:8px;padding:7px 13px;cursor:pointer}button:hover{border-color:var(--a)}button:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:7px 12px 7px 0;border-bottom:1px solid var(--rule);vertical-align:top}th{font-weight:550;color:var(--soft);font-size:14px}td.n{font-variant-numeric:tabular-nums;white-space:nowrap}tr:last-child td{border-bottom:0}
+.tall{max-height:520px;overflow-y:auto}.tall th{position:sticky;top:0;background:var(--card);z-index:1}.wide{min-width:760px}.scroll{overflow-x:auto}pre{background:var(--raise);border:1px solid var(--rule);border-radius:8px;padding:12px 14px;overflow-x:auto;margin:8px 0;font:14px/1.5 var(--mono)}
+ul.checks{list-style:none;margin:6px 0 0;padding:0}ul.checks li{padding:8px 0;border-bottom:1px solid var(--rule);display:grid;grid-template-columns:74px 1fr;gap:4px 10px}ul.checks li:last-child{border:0}
+.pass{color:var(--good)}.warn{color:var(--warn)}.fail{color:var(--bad)}.mark{font-weight:640;font-size:14px}
+ul.notes{margin:6px 0 0;padding-left:20px;color:var(--soft)}footer{color:var(--soft);font-size:14px}
+details summary{cursor:pointer;color:var(--soft);font-size:14px;margin-top:10px}
+@media print{.bar,button{display:none}section{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="brand"><svg class="mark" width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 16V5M16 9l-5-4M16 8l5-4M16 16l-8 5M10 20l-5-1M10 20l-1 5M16 16l8 5M22 20l5-1M22 20l1 5M16 16v11"/></g><circle cx="16" cy="16" r="4" fill="currentColor"/></svg><span>Neuro<b>Lab</b></span><span id="when"></span></div>
+<h1 id="title"></h1><p id="lead"></p><dl class="key" id="key"></dl>
+</div></header>
+<main class="wrap" id="main"></main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+"use strict";{
+const D=JSON.parse(document.getElementById('data').textContent),I=D.info,N=I.numbers||{};
+__PLOT__
+const main=document.getElementById('main');
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const unpack=p=>{const u=new Uint16Array(bytes(p.b64).buffer),f=new Float32Array(u.length);for(let i=0;i<u.length;i++)f[i]=p.low+u[i]/65535*p.span;return f};
+
+document.getElementById('when').textContent=I.when?new Date(I.when).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}):'';
+const lines=I.summary||[];
+if(I.kind==='circuit')I.headline=I.title;
+document.getElementById('title').textContent=I.headline||lines[0]||I.title;
+document.getElementById('lead').textContent=[...(I.headline?lines:lines.slice(1)).slice(0,3)].join(' ');
+const key=[];
+if(I.fit){for(const[k,v,u]of I.fit.key)key.push([k,num(v),u])}
+else if(N.key){key.push(...N.key.map(([k,v,u])=>[k,num(v),u]))}
+else if(N.population){const p=N.population;key.push(['Neurons',num(p.neurons)],['Average rate',num(p.rate_hz),'Hz'],['Irregularity (CV)',num(p.isi_cv,2)]);if(p.rhythm_hz)key.push(['Group rhythm',num(p.rhythm_hz),'Hz'])}
+else if(N.regions){key.push(['Regions',num(N.regions)],['Main rhythm',num(N.rhythm_hz),'Hz'],['Wave size',num(N.amplitude_mv,2),'mV'],['Moving together',num(N.coherence,2)])}
+else if(N.sweep){key.push(['Values tried',num(N.sweep.values.length)],['Highest rate',num(Math.max(...N.sweep.rates)),'Hz'])}
+else if(N.neurons&&N.neurons.length===1){const n=N.neurons[0];key.push(['Spikes',num(n.spikes)],['Rate',num(n.rate_hz),'Hz'],['Irregularity (CV)',num(n.isi_cv,2)]);if(n.adaptation)key.push(['Last gap / first gap',num(n.adaptation,2),'×'])}
+else if(N.neurons){key.push(['Neurons',num(N.neurons.length)],['Spikes',num(N.neurons.reduce((s,n)=>s+n.spikes,0))])}
+if(I.kind!=='analysis')key.push(['Length',D.duration>=10000?num(D.duration/1000):num(D.duration),D.duration>=10000?'s':'ms']);
+document.getElementById('key').append(...key.map(([k,v,u])=>$('div',{},$('dt',{},k),$('dd',{},v,u?$('small',{},u):null))));
+
+const axes=(g,b,lo,hi,ylo,yhi,{unit='',xt=true,xlabel='ms',yticks=4,yt=true}={})=>{g.lineWidth=1;g.strokeStyle=C.rule;g.fillStyle=C.soft;g.textBaseline='middle';g.textAlign='right';
+  if(yt)for(const v of nice(ylo,yhi,yticks)){const y=b.y+b.h-(v-ylo)/(yhi-ylo)*b.h;if(y<b.y-1)continue;g.beginPath();g.moveTo(b.x,Math.round(y)+.5);g.lineTo(b.x+b.w,Math.round(y)+.5);g.stroke();g.fillText(num(v),b.x-8,y)}
+  if(unit){g.textAlign='left';g.fillText(unit,2,b.y+b.h+18)}
+  if(xt){g.textAlign='center';for(const v of nice(lo,hi,Math.max(3,Math.min(9,b.w/90)))){const x=b.x+(v-lo)/(hi-lo)*b.w;if(x>b.x+b.w-34)continue;g.fillText(num(v,5),x,b.y+b.h+18)}g.textAlign='right';g.fillText(xlabel,b.x+b.w,b.y+b.h+18)}};
+const curve=(g,b,y,dt,start,lo,hi,ylo,yhi,colour,width=1.6)=>{
+  const X=t=>b.x+(t-lo)/(hi-lo)*b.w,Y=v=>b.y+b.h-(v-ylo)/(yhi-ylo)*b.h;let i=Math.max(0,Math.floor((lo-start)/dt)-1),j=Math.min(y.length-1,Math.ceil((hi-start)/dt)+1);
+  g.save();g.beginPath();g.rect(b.x,b.y-2,b.w,b.h+4);g.clip();g.strokeStyle=colour;g.lineWidth=width;g.lineJoin='round';g.beginPath();
+  const per=(j-i)/b.w;
+  if(per>3){for(let px=0;px<=b.w;px++){const s=Math.max(0,Math.floor((lo+px/b.w*(hi-lo)-start)/dt)),e=Math.min(y.length,Math.max(s+1,Math.ceil((lo+(px+1)/b.w*(hi-lo)-start)/dt)));let mn=Infinity,mx=-Infinity;for(let k=s;k<e;k++){const v=y[k];if(v<mn)mn=v;if(v>mx)mx=v}if(mn<=mx){g.lineTo(b.x+px,Y(mx));g.lineTo(b.x+px,Y(mn))}}}
+  else for(;i<=j;i++)g.lineTo(X(start+i*dt),Y(y[i]));
+  g.stroke();g.restore()};
+const card=(title,sub,...k)=>{const s=$('section',{},$('h2',{},title),sub?$('p',{class:'sub'},sub):null,...k);main.append(s);return s};
+const zoomBar=()=>$('div',{class:'bar'},$('button',{onclick:()=>{const s=(view.hi-view.lo)/4;setView(view.lo+s,view.hi-s)}},'Zoom in'),$('button',{onclick:()=>{const s=(view.hi-view.lo)/2;setView(view.lo-s,view.hi+s)}},'Zoom out'),$('button',{onclick:()=>setView(0,D.duration)},'Show all'));
+let barShown=false;const oneBar=()=>barShown?null:(barShown=true,zoomBar());
+
+// traces
+const overlay=!!(I.overlay);
+for(const T of D.traces){const rows=T.rows.map(r=>({label:r.label,y:unpack(r.y)}));
+  let lo=Infinity,hi=-Infinity;for(const r of rows)for(const v of r.y){if(v<lo)lo=v;if(v>hi)hi=v}if(hi-lo<1e-9){hi+=1;lo-=1}const m=(hi-lo)*.05;lo-=m;hi+=m;
+  const names={voltage:'Membrane voltage',current:'Injected current'},title=names[T.name]||T.name[0].toUpperCase()+T.name.slice(1);
+  const single=rows.length===1,over=overlay&&rows.length<=3;
+  const s=card(title,(T.hidden?`Showing ${rows.length} of ${rows.length+T.hidden}. `:'')+(I.split&&(single||rows.length<=3)&&T.name!=='current'?'The model never saw the shaded part. ':'')+(barShown?'':'Drag to move, or hold Shift and scroll to zoom.'),over&&!single?legend(rows.map((r,i)=>[r.label||`line ${i+1}`,SERIES[i]])):null,oneBar());
+  const small=T.name==='current';
+  const lane=rows.length>6?64:92;
+  const read=u=>{const t=view.lo+u*(view.hi-view.lo);return[t,Math.round((t-T.start)/T.dt)]};
+  if(single||over){plot(s,small?120:w=>Math.max(220,Math.min(340,w*.32)),(g,b)=>{axes(g,b,view.lo,view.hi,lo,hi,{unit:T.unit,yticks:small?2:4});
+      if(I.split&&I.split>view.lo&&I.split<view.hi){const x=b.x+(I.split-view.lo)/(view.hi-view.lo)*b.w;g.save();g.fillStyle=C.b;g.globalAlpha=.1;g.fillRect(x,b.y,b.x+b.w-x,b.h);g.restore()}
+      rows.forEach((r,i)=>curve(g,b,r.y,T.dt,T.start,view.lo,view.hi,lo,hi,C[SERIES[small&&single?1:i]],i?1.5:1.7))},{time:true,tip:u=>{const[t,k]=read(u);return[`${num(t,5)} ms`,...rows.map(r=>`${r.label?r.label+': ':''}${num(r.y[k])} ${T.unit}`)]}})}
+  else plot(s,rows.length*lane+34,(g,b)=>{const h=b.h/rows.length;rows.forEach((r,i)=>{const lb={x:b.x,y:b.y+i*h+4,w:b.w,h:h-10};g.strokeStyle=C.rule;g.beginPath();g.moveTo(b.x,Math.round(lb.y+lb.h+3)+.5);g.lineTo(b.x+b.w,Math.round(lb.y+lb.h+3)+.5);g.stroke();curve(g,lb,r.y,T.dt,T.start,view.lo,view.hi,lo,hi,C.a,1.4);g.fillStyle=C.soft;g.textAlign='right';g.textBaseline='middle';const t=(r.label||String(i+1));g.fillText(t.length>13?t.slice(0,12)+'…':t,b.x-8,lb.y+lb.h/2)});
+      axes(g,b,view.lo,view.hi,0,1,{yt:false})},{time:true,pad:[4,10,28,104],tip:(u,v)=>{const i=Math.min(rows.length-1,Math.max(0,Math.floor(v*rows.length))),[t,k]=read(u);return[rows[i].label||`line ${i+1}`,`${num(t,5)} ms: ${num(rows[i].y[k])} ${T.unit}`]}})}
+
+// panels of an analysis
+__PANELS__
+// sweep curve
+if(N.sweep){const S=N.sweep,s=card(`Firing rate against ${S.name}`,'Each dot is one simulated neuron.');const xs=S.values,ys=S.rates,xl=Math.min(...xs),xh=Math.max(...xs),yh=Math.max(...ys,1)*1.12;
+  plot(s,260,(g,b)=>{axes(g,b,xl,xh,0,yh,{unit:'Hz',xlabel:`${S.name}${S.unit?' ('+S.unit+')':''}`});const o=xs.map((x,i)=>[x,ys[i]]).sort((p,q)=>p[0]-q[0]),X=v=>b.x+(xh>xl?(v-xl)/(xh-xl):.5)*b.w,Y=v=>b.y+b.h-v/yh*b.h;g.strokeStyle=C.a;g.lineWidth=2;g.lineJoin='round';g.beginPath();o.forEach(([x,y])=>g.lineTo(X(x),Y(y)));g.stroke();for(const[x,y]of o){g.beginPath();g.arc(X(x),Y(y),5,0,7);g.fillStyle=C.a;g.fill();g.lineWidth=2;g.strokeStyle=C.card;g.stroke()}},
+  {tip:u=>{const t=xl+u*(xh-xl);let k=0;xs.forEach((x,i)=>{if(Math.abs(x-t)<Math.abs(xs[k]-t))k=i});return[`${S.name} = ${num(xs[k])} ${S.unit}`,`${num(ys[k])} Hz, ${S.patterns[k]}`]}})}
+
+// brain
+if(D.brain){const B=D.brain,M=unpack(B.map),R=B.rows,K=B.cols;let top=0;const mean=[...Array(R)].map((_,r)=>{let s=0;for(let c=0;c<K;c++)s+=M[r*K+c];return s/K});const dev=[];for(let i=0;i<M.length;i+=17)dev.push(Math.abs(M[i]-mean[Math.floor(i/K)]));dev.sort((x,y)=>x-y);top=dev[Math.floor(dev.length*.985)]||1;
+  const s=card('Every region over time',`One row per region, back of the head at the bottom of each half. Teal is above that region's average, violet below; full colour is ${num(top,2)} mV. Drag to move, or hold Shift and scroll to zoom.`,oneBar());
+  const mix=(f,q,t)=>f.map((v,i)=>v+(q[i]-v)*t),rgb=c=>c.match(/[\d.]+/g).slice(0,3).map(Number);
+  plot(s,w=>w<600?340:460,(g,b)=>{const W=Math.max(1,Math.round(b.w)),im=g.createImageData(W,R),mid=rgb(C.card),up=rgb(C.a),dn=rgb(C.b);for(let r=0;r<R;r++){const src=R-1-r;for(let x=0;x<W;x++){const c=Math.min(K-1,Math.floor((view.lo+x/W*(view.hi-view.lo))/B.dt)),v=Math.max(-1,Math.min(1,(M[src*K+c]-mean[src])/top)),q=mix(mid,v>0?up:dn,Math.abs(v)),i=(r*W+x)*4;im.data[i]=q[0];im.data[i+1]=q[1];im.data[i+2]=q[2];im.data[i+3]=255}}
+    const o=document.createElement('canvas');o.width=W;o.height=R;o.getContext('2d').putImageData(im,0,0);g.imageSmoothingEnabled=false;g.drawImage(o,b.x,b.y,b.w,b.h);const cut=b.y+(R-B.left)/R*b.h;g.fillStyle=C.card;g.fillRect(b.x,cut-1,b.w,2);g.fillStyle=C.soft;g.textAlign='right';g.textBaseline='middle';g.fillText('Right half',b.x-8,(b.y+cut)/2);g.fillText('Left half',b.x-8,(cut+b.y+b.h)/2);axes(g,b,view.lo,view.hi,0,1,{yt:false})},
+  {time:true,pad:[4,10,28,82],tip:(u,v)=>{if(v<0||v>1)return null;const r=R-1-Math.min(R-1,Math.floor(v*R)),t=view.lo+u*(view.hi-view.lo);return[B.labels[r],`${num(t,5)} ms: ${num(M[r*K+Math.min(K-1,Math.floor(t/B.dt))])} mV`]}});
+  const q=card('Which rhythms are present','Power at each frequency, averaged over the regions of each lobe.',legend(B.spectra.map((x,i)=>[x.label,SERIES[i]])));const f=B.freqs,h=Math.max(...B.spectra.flatMap(x=>x.y))*1.08;
+  plot(q,250,(g,b)=>{axes(g,b,f[0],f.at(-1),0,h,{unit:'mV²/Hz',xlabel:'Hz'});B.spectra.forEach((x,i)=>curve(g,b,x.y,f[1]-f[0],f[0],f[0],f.at(-1),0,h,C[SERIES[i]],2))},{tip:u=>{const k=Math.round(u*(f.length-1));return[`${num(f[k])} Hz`,...B.spectra.map(x=>`${x.label}: ${num(x.y[k])}`)]}})}
+
+// raster and rate
+if(D.raster&&!(D.raster.of===1&&D.traces.some(t=>t.name==='voltage'))){const R=D.raster,t=new Uint32Array(bytes(R.t).buffer),id=new Uint16Array(bytes(R.i).buffer);
+  const s=card(R.of===1?'Spikes':'Spikes of every neuron',(R.rows<R.of?`${R.rows} of ${num(R.of)} neurons, evenly picked. `:'')+(D.raster_until?`Shown up to ${num(D.raster_until)} ms. `:'')+'Each mark is one spike.',R.groups.length>1&&!D.brain?legend(R.groups.map((x,i)=>[x[0][0].toUpperCase()+x[0].slice(1),i<4?SERIES[i]:'soft'])):null,oneBar());
+  const named=R.labels.length>1&&R.labels.length<=14;
+  plot(s,R.rows===1?84:Math.min(420,Math.max(110,R.rows*(R.rows<40?20:1.1)))+32,(g,b)=>{const h=b.h/R.rows;axes(g,b,view.lo,view.hi,0,1,{yt:false});const G=R.groups.length&&!D.brain?R.groups:[['',0,Infinity]];
+    for(const[side,[,from,to]]of G.entries()){g.fillStyle=C[side<4?SERIES[side]:'soft'];for(let k=0;k<t.length;k++){const q=t[k]/100;if(q<view.lo||q>view.hi||id[k]<from||id[k]>=to)continue;const x=b.x+(q-view.lo)/(view.hi-view.lo)*b.w;g.fillRect(x-.8,b.y+b.h-(id[k]+1)*h+(h>6?2:0),1.6,Math.max(1.4,h-(h>6?4:0)))}}
+    g.fillStyle=C.soft;g.textBaseline='middle';g.textAlign='right';if(named)R.labels.forEach((l,i)=>g.fillText(l.length>13?l.slice(0,12)+'…':l,b.x-8,b.y+b.h-(i+.5)*h))},
+  {time:true,pad:[4,10,28,named?104:58],tip:(u,v)=>{const q=view.lo+u*(view.hi-view.lo),r=Math.min(R.rows-1,Math.max(0,Math.floor((1-v)*R.rows)));let near=null;for(let k=0;k<t.length;k++)if(id[k]===r&&(near===null||Math.abs(t[k]/100-q)<Math.abs(near-q)))near=t[k]/100;return[R.labels[r]&&R.of>1?R.labels[r]:`${num(q,5)} ms`,near===null?'no spikes':`nearest spike at ${num(near,6)} ms`]}})}
+if(D.rate){const y=unpack(D.rate.y),h=Math.max(...y)*1.08||1,s=card('Firing rate of the whole group',`Average over all neurons, in steps of ${num(D.rate.dt)} ms.`);plot(s,180,(g,b)=>{axes(g,b,view.lo,view.hi,0,h,{unit:'Hz',yticks:3});curve(g,b,y,D.rate.dt,D.rate.dt/2,view.lo,view.hi,0,h,C.a,1.8)},{time:true,tip:u=>{const t=view.lo+u*(view.hi-view.lo);return[`${num(t,5)} ms`,`${num(y[Math.min(y.length-1,Math.floor(t/D.rate.dt))])} Hz`]}})}
+
+const pair=$('div',{class:'two'});
+if(D.intervals){const V=D.intervals,h=Math.max(...V.counts)*1.1,e=V.edges[1],w=e/V.counts.length,s=$('section',{},$('h2',{},'Time between spikes'),$('p',{class:'sub'},`${num(V.n)} intervals. One narrow peak means a steady rhythm; a long tail means irregular firing.`));pair.append(s);
+  plot(s,220,(g,b)=>{axes(g,b,0,e,0,h,{unit:'count',yticks:3});const bw=b.w/V.counts.length;g.fillStyle=C.a;V.counts.forEach((c,i)=>{if(!c)return;const q=c/h*b.h;g.beginPath();g.roundRect(b.x+i*bw+1,b.y+b.h-q,Math.max(1,bw-2),q,[Math.min(3,bw/3),Math.min(3,bw/3),0,0]);g.fill()})},{tip:u=>{const i=Math.min(V.counts.length-1,Math.floor(u*V.counts.length));return[`${num(i*w)} to ${num((i+1)*w)} ms`,`${V.counts[i]} intervals`]}})}
+if(I.checks&&I.checks.length)pair.append($('section',{},$('h2',{},'Can you trust this?'),$('ul',{class:'checks'},...I.checks.map(c=>$('li',{},$('span',{class:'mark '+c.result},{pass:'Passed',warn:'Careful',fail:'Problem'}[c.result]||c.result),$('span',{},$('b',{},c.name),': '+c.detail+'.'))))));
+if(I.fit){const F=I.fit;pair.append($('section',{},$('h2',{},'Fitted parameters'),$('p',{class:'sub'},F.verdict),$('div',{class:'scroll'},$('table',{},$('tr',{},$('th',{},'Name'),$('th',{},'Value'),$('th',{},'Meaning')),...F.params.map(([n,v,u,h])=>$('tr',{},$('td',{},n),$('td',{class:'n'},`${num(v,4)} ${u}`),$('td',{},h)))))))}
+if(pair.children.length)main.append(pair);
+
+if(N.neurons&&N.neurons.length>1){card('Numbers for each neuron','',$('div',{class:'scroll'},$('table',{},$('tr',{},...['Neuron','Pattern','Spikes','Rate (Hz)','Irregularity (CV)','First spike (ms)'].map(h=>$('th',{},h))),...N.neurons.map(n=>$('tr',{},$('td',{},n.label),$('td',{},n.pattern),...[n.spikes,n.rate_hz,n.isi_cv,n.first_spike_ms].map(v=>$('td',{class:'n'},num(v))))))))}
+const notes=I.notes||[];if(notes.length)card('Good to know','',$('ul',{class:'notes'},...notes.map(n=>$('li',{},n))));
+const how=card('Do this again','');
+if(I.command){const pre=$('pre',{},I.command);how.append(pre,$('div',{class:'bar'},$('button',{onclick:e=>navigator.clipboard.writeText(I.command).then(()=>{e.target.textContent='Copied';setTimeout(()=>e.target.textContent='Copy command',1500)},()=>{})},'Copy command')))}
+const P=Object.entries(I.params||{}).map(([k,v])=>[k,Array.isArray(v)?(v.length>6?`${num(v[0])} to ${num(v.at(-1))} (${v.length} values)`:v.map(x=>num(x)).join(', ')):num(v,5)]);
+const facts=[['Model',I.model],['Setting',I.preset],['Random seed',I.seed],['Source file',I.source],...P,...Object.entries(I.made_with||{}).map(([k,v])=>['Made with '+k,v]),['Reference',I.reference]].filter(([,v])=>v!=null&&v!=='');
+how.append($('details',{},$('summary',{},'Every setting'),$('div',{class:'scroll'},$('table',{},...facts.map(([k,v])=>$('tr',{},$('td',{},k),$('td',{},String(v))))))));
+main.append($('footer',{},I.disclaimer||'Made with NeuroLab. This page works offline and sends nothing anywhere.'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{colours();plots.forEach(p=>p.draw())});
+new MutationObserver(()=>{colours();plots.forEach(p=>p.draw())}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+}</script>
+</body>
+</html>

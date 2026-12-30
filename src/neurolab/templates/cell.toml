@@ -1,0 +1,48 @@
+# Your own neuron. Change anything, then run it again: lab sim my-cell
+#
+# See what it does:           lab sim my-cell
+# Change one value:           lab sim my-cell -p I=12
+# Its geometry, to explore:   lab phase my-cell
+# Where its behaviour flips:  lab bifurcation my-cell --along I=0:20
+
+name = "My cell"
+summary = "A slow, sharp neuron of my own."
+current_unit = "pA"
+dt = 0.1                    # time step in ms
+range = [-80, 40]           # what the voltage plots show, in mV
+
+# One line for each variable. Time is in ms, so dv/dt is in mV per ms.
+# Helpers such as 'gate' may be used in the lines below them.
+# Functions: exp, log, sqrt, tanh, cosh, abs, clip(x, low, high), where(test, yes, no), ...
+equations = """
+gate  = 1 / (1 + exp(-(v + 45)/5))
+dv/dt = (g_L*(E_L - v) + g_Na*gate*(E_Na - v) - w + I) / C
+dw/dt = (a*(v - E_L) - w) / tau_w
+"""
+
+# When does it fire, and what happens then?
+threshold = "v > 0"
+reset = """
+v = -60
+w += b
+"""
+refractory = 2              # ms of silence after a spike. Leave it out for none.
+
+[start]                     # where it begins. Without this it starts at its resting state.
+v = "E_L"
+w = 0
+
+[parameters]                # everything -p can change; I is the injected current and has to be there
+I     = { value = 150, range = [0, 400], unit = "pA", help = "injected current" }
+C     = { value = 100, range = [20, 300], unit = "pF", help = "membrane capacitance" }
+g_L   = { value = 10, range = [2, 30], unit = "nS", help = "leak" }
+g_Na  = { value = 20, range = [0, 60], unit = "nS", help = "sodium channels" }
+E_L   = { value = -65, range = [-80, -55], unit = "mV", help = "resting voltage" }
+E_Na  = { value = 50, range = [30, 70], unit = "mV", help = "sodium reversal" }
+a     = { value = 1, range = [-5, 10], unit = "nS", help = "fatigue that follows the voltage" }
+b     = { value = 40, range = [0, 150], unit = "pA", help = "fatigue added by each spike" }
+tau_w = { value = 150, range = [10, 500], unit = "ms", help = "how long fatigue lasts" }
+
+[presets.tired]             # named settings: lab sim my-cell tired
+about = "Every spike costs more."
+b = 100

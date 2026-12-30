@@ -1,0 +1,48 @@
+# Exciting cells wake the inhibiting ones, which silence everyone for a moment. Then it starts again.
+
+name = "Gamma rhythm"
+about = "A group rhythm of about 40 Hz that no single neuron keeps: exciting cells recruit inhibition, inhibition fades, and round it goes."
+reference = "Mechanism: Whittington et al. 2000, Int. J. Psychophysiol. 38; interneurons: Wang & Buzsaki 1996"
+time = 600
+dt = 0.05
+
+[groups.E]
+neuron = "cortical"
+count = 160
+params = { I = 3.0, g_M = 0.03 }
+spread = { I = 0.4 }
+noise = 1.0
+
+[groups.I]
+neuron = "wang-buzsaki"
+count = 40
+params = { I = 0.0 }
+noise = 0.5
+
+[synapses.EI]
+from = "E"
+to = "I"
+receptor = "ampa"
+chance = 0.5
+weight = 0.012              # mS/cm2, because these models count per area
+delay = 1
+
+[synapses.IE]
+from = "I"
+to = "E"
+receptor = "gaba"
+reversal = -80
+decay = 5
+chance = 0.6
+weight = 0.02
+delay = 1
+
+[synapses.II]
+from = "I"
+to = "I"
+receptor = "gaba"
+reversal = -75
+decay = 5
+chance = 0.5
+weight = 0.01
+delay = 1

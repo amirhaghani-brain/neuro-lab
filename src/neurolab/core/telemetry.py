@@ -3,11 +3,10 @@
 import os
 import sys
 import datetime
-import shutil
-import subprocess
 from pathlib import Path
 from typing import Dict, Any
 
+from .doctor import compute_status, gpu_name
 from .workspace import list_workspace_registry
 
 DAILY_CONCEPTS = [
@@ -49,8 +48,9 @@ DAILY_CONCEPTS = [
 ]
 
 
-def get_daily_concept() -> Dict[str, str]:
-    day_of_year = datetime.datetime.now().timetuple().tm_yday
+def get_daily_concept(day: int = 0) -> Dict[str, str]:
+    """Today's concept. ``day`` looks ahead (or back) by that many days."""
+    day_of_year = datetime.datetime.now().timetuple().tm_yday + day
     idx = day_of_year % len(DAILY_CONCEPTS)
     return DAILY_CONCEPTS[idx]
 
@@ -58,15 +58,9 @@ def get_daily_concept() -> Dict[str, str]:
 def get_system_telemetry(workspace_path: Path) -> Dict[str, Any]:
     # Python Version
     py_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
-    
-    # CUDA Status
-    cuda_status = "CPU Mode"
-    try:
-        import torch
-        if torch.cuda.is_available():
-            cuda_status = f"CUDA ({torch.cuda.get_device_name(0)})"
-    except Exception:
-        pass
+
+    # Ask the driver, not torch: importing torch takes seconds.
+    cuda_status = f"CUDA ({gpu_name()})" if compute_status()[0] else "CPU Mode"
 
     # RAM Usage (Linux)
     ram_str = "Unknown"
@@ -110,6 +104,7 @@ def get_system_telemetry(workspace_path: Path) -> Dict[str, Any]:
 
     return {
         "python_version": py_ver,
+        "is_venv": sys.prefix != sys.base_prefix,
         "cuda_status": cuda_status,
         "ram_usage": ram_str,
         "model_count": model_count,

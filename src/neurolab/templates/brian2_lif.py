@@ -1,69 +1,48 @@
 #!/usr/bin/env python3
-"""Brian 2 Leaky Integrate-and-Fire (LIF) Network Simulation Template."""
+"""A small cortical network in Brian 2: excitation and inhibition in balance.
+
+800 excitatory and 200 inhibitory neurons, connected at random. Each neuron
+fires irregularly although only the wiring is random, because its excitation and
+its inhibition nearly cancel. Try g = 2 (weak inhibition) and compare the two.
+"""
 
 from brian2 import *
-import matplotlib.pyplot as plt
 
-# Start with a fresh brian environment
+import neurolab
+
 start_scope()
-prefs.codegen.target = 'numpy'
+seed(1)
+prefs.codegen.target = 'numpy'  # no compiler needed; remove this line for long runs
 
-# --- Simulation Parameters ---
+# --- Parameters ---
 duration = 500 * ms
-num_neurons = 100
+n_exc, n_inh = 800, 200
+tau_m, tau_syn = 20 * ms, 5 * ms
+v_rest, v_reset, v_th = -70 * mV, -60 * mV, -50 * mV
+drive = 30 * mV           # steady input, more than enough to fire alone
+strength = 4 * mV         # push of one excitatory spike
+g = 7.0                   # inhibitory spikes are this much stronger
+connection = 0.1          # chance that two neurons are connected
 
-# --- Biophysical Constants ---
-tau_m = 10 * ms
-v_rest = -70 * mV
-v_reset = -65 * mV
-v_th = -50 * mV
-R = 10 * Mohm
+# --- Neurons ---
+neurons = NeuronGroup(n_exc + n_inh, '''
+dv/dt = (v_rest - v + drive + excitation - inhibition) / tau_m : volt (unless refractory)
+dexcitation/dt = -excitation / tau_syn : volt
+dinhibition/dt = -inhibition / tau_syn : volt
+''', threshold='v > v_th', reset='v = v_reset', refractory=2 * ms, method='exact')
+neurons.v = 'v_rest + rand() * (v_th - v_rest)'
 
-# --- Differential Equations ---
-eqs = '''
-dv/dt = (-(v - v_rest) + R * I) / tau_m : volt (unless refractory)
-I : amp
-'''
+# --- Synapses ---
+exc = Synapses(neurons[:n_exc], neurons, on_pre='excitation += strength')
+exc.connect(p=connection)
+inh = Synapses(neurons[n_exc:], neurons, on_pre='inhibition += g * strength')
+inh.connect(p=connection)
 
-# --- Create Neuron Group ---
-neurons = NeuronGroup(
-    num_neurons,
-    eqs,
-    threshold='v > v_th',
-    reset='v = v_reset',
-    refractory=2 * ms,
-    method='euler'
-)
-
-# Initialize membrane voltage and stochastic input currents
-neurons.v = v_rest + rand(num_neurons) * (v_th - v_rest)
-neurons.I = '(1.5 + 1.0 * rand()) * nA'
-
-# --- Monitors ---
-spike_mon = SpikeMonitor(neurons)
-state_mon = StateMonitor(neurons, 'v', record=[0, 1, 2])
-
-# --- Run Simulation ---
-print(f"Running Brian 2 simulation for {duration}...")
+# --- Run ---
+spikes = SpikeMonitor(neurons)
+voltage = StateMonitor(neurons, 'v', record=[0, 1, n_exc])
 run(duration)
-print(f"Simulation completed. Total spikes fired: {spike_mon.num_spikes}")
+print(f"{spikes.num_spikes} spikes, {spikes.num_spikes / (n_exc + n_inh) / duration / Hz:.1f} per second for each neuron")
 
-# --- Plotting Results ---
-fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10, 7), sharex=True)
-
-# Raster plot
-ax1.plot(spike_mon.t / ms, spike_mon.i, '.k', markersize=3)
-ax1.set_ylabel('Neuron Index')
-ax1.set_title('Spike Raster Plot')
-
-# Voltage traces for selected neurons
-for idx in [0, 1, 2]:
-    ax2.plot(state_mon.t / ms, state_mon.v[idx] / mV, label=f'Neuron {idx}')
-ax2.axhline(v_th / mV, color='r', linestyle='--', label='Threshold')
-ax2.set_xlabel('Time (ms)')
-ax2.set_ylabel('Membrane Potential (mV)')
-ax2.set_title('Membrane Voltage Traces')
-ax2.legend(loc='upper right')
-
-plt.tight_layout()
-plt.show()
+# --- Keep it: `lab show last --report` opens it, `lab results` lists it ---
+print(f"Saved in {neurolab.save(spikes, title='Balanced network (Brian 2)').folder}")

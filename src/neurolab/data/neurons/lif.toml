@@ -1,0 +1,36 @@
+# The leaky integrate-and-fire neuron, written as equations.
+# NeuroLab runs its own exact version of it; this file is for reading and changing.
+
+name = "Leaky integrate-and-fire"
+summary = "The simplest useful neuron: a leaky bucket that fires when it is full."
+reference = "Lapicque 1907; Gerstner et al., Neuronal Dynamics (2014), ch. 1"
+current_unit = "pA"
+dt = 0.1
+range = [-80, 20]
+
+equations = """
+dv/dt = (v_rest - v + R*I) / tau_m
+"""
+threshold = "v > v_th"
+reset = "v = v_reset"
+refractory = "t_ref"
+
+[start]
+v = "v_rest"
+
+[parameters]
+I       = { value = 250, range = [0, 600], unit = "pA", help = "injected current" }
+tau_m   = { value = 10, range = [2, 50], unit = "ms", help = "how slowly the membrane leaks" }
+R       = { value = 0.1, range = [0.02, 0.4], unit = "GOhm", help = "membrane resistance" }
+v_rest  = { value = -70, range = [-80, -55], unit = "mV", help = "resting voltage" }
+v_reset = { value = -65, range = [-80, -52], unit = "mV", help = "voltage after a spike" }
+v_th    = { value = -50, range = [-60, -40], unit = "mV", help = "firing threshold" }
+t_ref   = { value = 0, range = [0, 10], unit = "ms", help = "pause after a spike" }
+
+[presets.steady]
+about = "Constant input, constant rhythm."
+
+[presets.refractory]
+about = "A 5 ms pause caps how fast it can fire."
+I = 400
+t_ref = 5

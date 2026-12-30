@@ -1,0 +1,58 @@
+# A small network to change: 400 exciting and 100 inhibiting neurons.
+# Run it:            lab sim my-network
+# Change one number: lab sim my-network -p IE.weight=8
+
+name = "Excitation and inhibition"
+about = "Two groups that hold each other in check. A good place to start."
+time = 1000                 # ms
+
+[groups.E]                  # 'E' is just a name; use any you like
+neuron = "adex"             # see: lab models. A cell of your own works too: "my-cell"
+preset = "adapting"
+count = 400
+params = { I = 0 }          # extra current for everyone, in pA
+spread = { V_T = 1.5 }      # no two neurons are alike: spread of the threshold, in mV
+
+[groups.I]
+neuron = "adex"
+preset = "tonic"
+count = 100
+params = { C = 100 }
+
+[background.noise]          # random spikes from the rest of the brain, different for each neuron
+to = "E"                    # only the exciting cells hear it; the others listen to them
+receptor = "ampa"
+rate = 1500                 # spikes per second in total
+weight = 4.0                # nS
+
+[synapses.EE]               # from exciting to exciting
+from = "E"
+to = "E"
+receptor = "ampa"
+chance = 0.1                # one pair in ten is connected
+weight = 1.0                # nS
+delay = 1.5                 # ms
+
+[synapses.EI]
+from = "E"
+to = "I"
+receptor = "ampa"
+chance = 0.2
+weight = 2.0
+delay = 1.0
+
+[synapses.IE]
+from = "I"
+to = "E"
+receptor = "gaba"
+chance = 0.4
+weight = 4.0
+delay = 1.0
+
+[synapses.II]
+from = "I"
+to = "I"
+receptor = "gaba"
+chance = 0.2
+weight = 3.0
+delay = 1.0

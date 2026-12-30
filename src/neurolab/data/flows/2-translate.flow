@@ -1,0 +1,137 @@
+{
+ "flow": 1,
+ "id": "translate",
+ "title": "Can neurons pass on a wave?",
+ "about": "A signal goes into thirty neurons. They only know one word, the spike. Can one read the wave again from their spikes?\n\nThe block “Compare” sets what went in beside what came out.\n\nTry this: make the wave faster, 20 or 40 times a second. When do the neurons lose it?",
+ "time": 1500,
+ "seed": 1,
+ "blocks": [
+  {
+   "id": "b1",
+   "kind": "wave",
+   "name": "A slow wave",
+   "set": {
+    "size": 1.2,
+    "base": 2.2,
+    "rate": 2
+   },
+   "at": [
+    60,
+    400
+   ]
+  },
+  {
+   "id": "b2",
+   "kind": "network",
+   "name": "Thirty neurons",
+   "set": {
+    "text": "neuron leaky\n  v' = (rest - v + R*I) / tau\n  rest = -65 mV, R = 10, tau = 20 ms\n  fire when v > -50, then v = rest, pause 2 ms\n\ncell A[30] with rest = -65 ± 2\nrain on A at 400 Hz strength 0.8\n"
+   },
+   "at": [
+    350,
+    60
+   ]
+  },
+  {
+   "id": "b3",
+   "kind": "rate",
+   "set": {
+    "width": 25
+   },
+   "at": [
+    660,
+    190
+   ]
+  },
+  {
+   "id": "b4",
+   "kind": "compare",
+   "set": {},
+   "at": [
+    970,
+    390
+   ]
+  },
+  {
+   "id": "b5",
+   "kind": "chart",
+   "set": {
+    "way": "under"
+   },
+   "at": [
+    970,
+    30
+   ],
+   "w": 330,
+   "h": 170
+  }
+ ],
+ "wires": [
+  {
+   "from": [
+    "b1",
+    "out"
+   ],
+   "to": [
+    "b2",
+    "A"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b2",
+    "A"
+   ],
+   "to": [
+    "b3",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b1",
+    "out"
+   ],
+   "to": [
+    "b4",
+    "a"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b3",
+    "out"
+   ],
+   "to": [
+    "b4",
+    "b"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b2",
+    "A"
+   ],
+   "to": [
+    "b5",
+    "in"
+   ],
+   "set": {}
+  },
+  {
+   "from": [
+    "b3",
+    "out"
+   ],
+   "to": [
+    "b5",
+    "in"
+   ],
+   "set": {}
+  }
+ ]
+}

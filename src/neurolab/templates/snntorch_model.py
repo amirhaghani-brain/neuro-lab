@@ -1,59 +1,69 @@
 #!/usr/bin/env python3
-"""snnTorch Spiking Neural Network (SNN) Classification Model Template."""
+"""Train a spiking network with snnTorch to tell two kinds of input apart.
 
-import torch
-import torch.nn as nn
+Each example is a set of 20 noisy firing rates. In one kind the first ten
+inputs are a little more active, in the other kind the last ten.
+"""
+
 import snntorch as snn
+import torch
 from snntorch import surrogate
+from torch import nn
 
-# Device configuration (CUDA GPU / CPU)
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+import neurolab
 
-# --- Define SNN Architecture ---
+torch.manual_seed(1)
+STEPS = 25  # how many moments the network looks at each example
+
+
 class SpikingNet(nn.Module):
-    def __init__(self, num_inputs=10, num_hidden=64, num_outputs=2, beta=0.95):
+    def __init__(self, inputs=20, hidden=32, outputs=2, beta=0.9):
         super().__init__()
-        self.beta = beta
-        spike_grad = surrogate.fast_sigmoid(slope=25)
+        # A spike has no slope to learn from, so training uses a smooth stand-in.
+        slope = surrogate.fast_sigmoid(slope=25)
+        self.first, self.first_cells = nn.Linear(inputs, hidden), snn.Leaky(beta=beta, spike_grad=slope)
+        self.second, self.second_cells = nn.Linear(hidden, outputs), snn.Leaky(beta=beta, spike_grad=slope)
 
-        # Layer 1: Linear -> Leaky Integrate-and-Fire
-        self.fc1 = nn.Linear(num_inputs, num_hidden)
-        self.lif1 = snn.Leaky(beta=self.beta, spike_grad=spike_grad)
+    def forward(self, rates):
+        first, second = self.first_cells.init_leaky(), self.second_cells.init_leaky()
+        hidden_spikes, output_spikes = [], []
+        for _ in range(STEPS):
+            incoming = (torch.rand_like(rates) < rates).float()  # rates become spikes
+            spikes, first = self.first_cells(self.first(incoming), first)
+            hidden_spikes.append(spikes)
+            spikes, second = self.second_cells(self.second(spikes), second)
+            output_spikes.append(spikes)
+        return torch.stack(hidden_spikes), torch.stack(output_spikes)
 
-        # Layer 2: Linear -> Leaky Integrate-and-Fire
-        self.fc2 = nn.Linear(num_hidden, num_outputs)
-        self.lif2 = snn.Leaky(beta=self.beta, spike_grad=spike_grad)
 
-    def forward(self, x, num_steps=25):
-        # Initialize membrane potentials
-        mem1 = self.lif1.init_leaky()
-        mem2 = self.lif2.init_leaky()
+def examples(count):
+    kind = torch.randint(0, 2, (count,))
+    rates = 0.25 + 0.1 * torch.randn(count, 20)
+    rates[:, :10] += 0.12 * (kind == 0)[:, None]
+    rates[:, 10:] += 0.12 * (kind == 1)[:, None]
+    return rates.clamp(0, 1), kind
 
-        spk2_rec = []
-        mem2_rec = []
 
-        # Loop over simulation timesteps (BPTT)
-        for step in range(num_steps):
-            cur1 = self.fc1(x)
-            spk1, mem1 = self.lif1(cur1, mem1)
+def accuracy(net):
+    rates, kind = examples(1000)
+    with torch.no_grad():
+        return (net(rates)[1].sum(0).argmax(1) == kind).float().mean().item()
 
-            cur2 = self.fc2(spk1)
-            spk2, mem2 = self.lif2(cur2, mem2)
-
-            spk2_rec.append(spk2)
-            mem2_rec.append(mem2)
-
-        return torch.stack(spk2_rec, dim=0), torch.stack(mem2_rec, dim=0)
 
 if __name__ == "__main__":
-    print(f"snnTorch model running on: {device}")
-    model = SpikingNet().to(device)
+    net = SpikingNet()
+    print(f"Before training: {accuracy(net):.0%} right (50% is guessing)")
+    learn = torch.optim.Adam(net.parameters(), lr=5e-3)
+    for step in range(150):
+        rates, kind = examples(128)
+        votes = net(rates)[1].sum(0)  # the output that spikes most wins
+        loss = nn.functional.cross_entropy(votes, kind)
+        learn.zero_grad()
+        loss.backward()
+        learn.step()
+    print(f"After training:  {accuracy(net):.0%} right")
 
-    # Test forward pass with dummy batch
-    batch_size = 4
-    dummy_input = torch.randn(batch_size, 10).to(device)
-
-    spikes, membrane = model(dummy_input, num_steps=30)
-    print(f"Output Spikes shape [steps, batch, classes]: {spikes.shape}")
-    print(f"Output Membrane shape [steps, batch, classes]: {membrane.shape}")
-    print("snnTorch template initialized successfully.")
+    # Keep the hidden layer's answer to one example: `lab show last --report` opens it.
+    with torch.no_grad():
+        hidden, _ = net(examples(1)[0])
+    print(f"Saved in {neurolab.save(hidden[:, 0], dt=1.0, title='Hidden layer (snnTorch)').folder}")
