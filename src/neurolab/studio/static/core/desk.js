@@ -136,7 +136,7 @@
       const ends = together() ? [button("", () => NL.go(r.id), { icon: "grow", title: t("Only {0}", t(S.name)), kind: "quiet" }), button("", () => NL.together(view.kids.filter(k => k !== r.id)), { icon: "close", title: t("Put {0} away", t(S.name)), kind: "quiet" })] : [];
       const bar = el("header", { class: `edge ${kind}` }, together() ? el("b", { class: "roomname" }, t(S.name)) : null, back, links, ends.length ? el("div", { class: "ends" }, ends) : null); r.bar.replaceWith(bar); r.bar = bar;
     }
-    r.bar.classList.toggle("tight", w < 640); const [left, up] = r.edge; r.side.hidden = !sided(r, w); if (!r.side.hidden) { Object.assign(r.side.style, { top: up + "px", width: left + "px" }); if (!r.sideMade) r.sideMade = S.side(r.side) || {}; }
+    r.bar.classList.toggle("tight", w < Math.max(640, 170 + 94 * list.length) * (.5 + .5 * (NL.desk.text || 1))); const [left, up] = r.edge; r.side.hidden = !sided(r, w); if (!r.side.hidden) { Object.assign(r.side.style, { top: up + "px", width: left + "px" }); if (!r.sideMade) r.sideMade = S.side(r.side) || {}; }
     const l = r.front, now = l && l.tabs.find(q => q.id === l.at), at = now ? list.includes(now.page) ? now.page : PART[now.page] || "" : "", back = r.bar.querySelector(".back"); if (back) back.hidden = !l || !l.past.some(x => l.tabs.some(q => q.id === x));
     r.bar.querySelectorAll("[data-page]").forEach(b => { const on = b.dataset.page === at; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   };
