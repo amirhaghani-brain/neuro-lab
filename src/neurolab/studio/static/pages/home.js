@@ -1,4 +1,4 @@
-// The start page, every tool with its form, kept results, and the guide.
+// Every tool with its form, kept results, and the guide.
 "use strict";
 (NL => {
   const el = NL.el, button = NL.button, icon = NL.icon;
@@ -11,26 +11,10 @@
   const runMenu = (at, r) => NL.menu(at, [{ name: "Open beside", icon: "right", go: () => NL.open("run", { id: r.id }, { beside: true, fresh: true }) }, r.command ? { name: "Do it again with other settings", icon: "tools", go: () => NL.open("tools", { command: r.command }) } : null, "-", ["cell", "circuit"].includes(r.kind) ? { name: "Export the model", icon: "out", note: "Rust, C#, C, MATLAB, NEURON, …", go: () => NL.open("export", { run: r.id }, { beside: true }) } : null, { name: "Report as a web page", icon: "out", note: "One file that opens anywhere", go: () => save(`/run/${r.id}/report.html`) }, { name: "The recording itself", icon: "out", note: "A NumPy file, .npz", go: () => save(`/run/${r.id}/recording.npz`) }, "-", { name: "Remove", icon: "trash", go: () => NL.ask("/api/remove-run", { id: r.id }).then(q => { NL.tell("runs"); NL.say(`${r.title} is removed.`, { act: ["Bring it back", () => NL.ask("/api/restore-run", { name: q.removed }).then(() => NL.tell("runs"), NL.trouble)] }); }, NL.trouble) }]);
   const runCard = (r, { pick = null } = {}) => el("article", { class: "kept" }, el("button", { type: "button", class: "face", onclick: e => NL.open("run", { id: r.id }, { beside: e.ctrlKey || e.metaKey, fresh: e.ctrlKey || e.metaKey }) }, el("img", { src: `/run/${r.id}/thumb.svg`, alt: "", loading: "lazy", width: 240, height: 120 }), el("b", {}, r.title), el("small", {}, r.summary || "", el("i", {}, ago(r.when)))), pick, button("", e => runMenu(e.currentTarget, r), { icon: "more", title: `More about ${r.title}`, kind: "quiet" }));
 
-  // -- the start ---------------------------------------------------------------------------------------------------
-  const PICTURES = [["gamma", n => `${n} neurons find a rhythm that none of them has`], ["izhikevich", () => "One neuron of the cortex"]];
-  NL.pages.home = {
-    name: "Start", icon: "home", about: "Where to begin, and what you did last", one: true,
-    open(host, params, ctx) {
-      const box = el("div", { class: "home" }), left = el("div", { class: "begin" }), more = el("div", { class: "again" }); let bench = null, shut = false;
-      const ask = el("input", { type: "text", placeholder: "Find a lesson, a tool, a model or a file", "aria-label": "Find", onkeydown: e => { if (e.key === "Enter" || (e.key.length === 1 && !e.ctrlKey && !e.metaKey)) { e.preventDefault(); find(e.key === "Enter" ? "" : e.key); } }, onclick: () => find("") }), find = async first => { await NL.palette(); const i = document.querySelector(".palette input"); if (i && first) { i.value = first; i.dispatchEvent(new Event("input")); } };
-      const lesson = NL.nextLesson ? NL.nextLesson() : null, ways = [];
-      if (lesson) ways.push(["learn", lesson.begun ? "Go on with your lesson" : "Learn by building", `${lesson.number}. ${lesson.title}`, () => ctx.open("learn", { lesson: lesson.id })]);
-      ways.push(["station", "Write a neuron", "Type an equation and watch it live", () => ctx.open("station", { example: "pair" })], ["canvas", "Connect networks", "Draw a number, and ten networks read it", () => ctx.open("canvas", { example: "digits" })], ["brain", "Look into the brain", "76 regions, their wiring and their rhythms", () => ctx.open("brain")], ["results", "Bring a recording", "Drop a file anywhere on this window", () => pick.click()]);
-      const pick = el("input", { type: "file", multiple: true, hidden: true, onchange: () => { NL.take([...pick.files]); pick.value = ""; } });
-      left.append(el("h1", {}, "What do you want to find out?"), el("div", { class: "seek" }, icon("search"), ask, el("kbd", {}, "Ctrl K")), el("nav", { class: "ways" }, ways.filter(w => w[0] === "results" || NL.pages[w[0]]).map(([i, name, note, go]) => el("button", { type: "button", onclick: go }, icon(i === "results" ? "files" : (NL.pages[i] || {}).icon || i), el("span", {}, el("b", {}, name), el("small", {}, note)), icon("go"))), pick), more);
-      if (NL.state.packed && !NL.state.in_menu) { const add = button("Add NeuroLab to your applications", () => NL.ask("/api/menu", {}).then(() => { NL.state.in_menu = true; add.remove(); NL.say("NeuroLab is in your application menu now."); }, NL.trouble), { icon: "plus", kind: "quiet later" }); left.append(add); }
-      const picture = el("div", { class: "living" }); box.append(left, picture); host.append(box);
-      const fill = () => Promise.all([runs(), files()]).then(([r, f]) => { if (shut) return; const own = [...(f.flows || []), ...f.programs, ...f.scripts, ...f.models].sort((a, b) => b.time - a.time).slice(0, r.length ? 2 : 5); more.replaceChildren(...[r.length || own.length ? el("h2", {}, "Open again") : null, r.length ? el("div", { class: "cards" }, r.slice(0, 3).map(q => runCard(q))) : null, own.length ? el("div", { class: "lines" }, own.map(q => el("button", { type: "button", onclick: () => ctx.open(/\.flow$/.test(q.path) ? "canvas" : "station", { path: q.path }) }, icon("files"), el("span", {}, q.name), el("small", {}, ago(q.time * 1000))))) : null, r.length > 3 ? button(`All ${r.length} results`, () => ctx.open("results"), { kind: "quiet", icon: "results" }) : null].filter(Boolean)); }, () => {}); fill(); const offs = [NL.on("runs", fill), NL.on("files", fill)];
-      // Something real runs here: a model of the library, computed now.
-      (async () => { for (const [id, name] of PICTURES) { try { const m = await NL.model(id); if (shut) return; bench = new NL.Bench({ charts: [], clock: false, small: true }); picture.append(bench.host); bench.run(m.program); picture.append(el("p", { class: "caption" }, el("span", {}, name(bench.live.cells)), button("Open it", () => ctx.open("models", { model: id }), {}))); return; } catch { /* the next one */ } } })();
-      return { show: on => bench && bench.show(on), close: () => { shut = true; if (bench) bench.close(); offs.forEach(f => f()); }, command: () => "" };
-    },
-  };
+  // What the starts of the spaces need from here.
+  NL.kept = { ago, save, runs, files, runMenu, runCard };
+  // The first page of every space. Its own file in spaces/ makes it.
+  NL.pages.home = { name: "Start", icon: "home", about: "Where to begin, and what you did last", one: true, open: (host, params, ctx) => { const it = NL.SPACES[ctx.space].start(host, params, ctx) || {}; return { command: () => "", ...it }; } };
 
   // -- every tool -----------------------------------------------------------------------------------------------------
   const words = text => { const out = []; let w = null, q = ""; for (const c of text) { if (q) { if (c === q) q = ""; else w += c; } else if (c === '"' || c === "'") { q = c; w = w ?? ""; } else if (/\s/.test(c)) { if (w !== null) out.push(w); w = null; } else w = (w ?? "") + c; } if (w !== null) out.push(w); return out; };
