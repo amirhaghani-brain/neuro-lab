@@ -121,16 +121,19 @@ class Answer:
                 "drive": [{"who": name, "neurons": int(w.size), "at": float(x), "unit": self.unit if self.how == SPIKES else "pA"} for name, w, x in self.drive],
                 "silent": self.silenced, "until": self.until, "dt": self.numbers.step, "trials": self.trials, "seed": self.seed, "numbers": dict(vars(self.numbers)), "changes": list(c.notes),
                 "answers": [{k: r[k] for k in ("id", "name", "type", "class", "rate", "spread") if k in r} for r in self.table(most=100)], "active": int(self.responders(driven=True).size)}
+        more = {"rate": self.rate.astype(np.float32), "spread": self.spread.astype(np.float32), "driven": self.driven.astype(np.int32), "silent": self.silent.astype(np.int32)}
         if self.how == SPIKES:
             when, which = self.spikes[0]
             took = np.unique(which)
             names, groups = _lined(c, took)
             at = np.searchsorted(took, which)
-            return Recording(f"{c.name}: {self.title}", self.ms, when, at, int(took.size), [], groups, names, meta={**told, "cells": [str(i) for i in c.ids[took[:5000]]]})
+            return Recording(f"{c.name}: {self.title}", self.ms, when, at, int(took.size), [], groups, names, meta={**told, "cells": [str(i) for i in c.ids[took[:5000]]]},
+                             arrays={**more, "cells": took.astype(np.int32)})
         shown = np.unique(np.r_[self.driven[:6], self.responders(24)])
         assert self.volts is not None
         trace = Trace("voltage", self.volts[shown], self.ms / self.volts.shape[1], "mV", c.names(shown))
-        return Recording(f"{c.name}: {self.title}", self.ms, np.empty(0), np.empty(0, dtype=int), 0, [trace], meta=told)
+        every = max(1, int(np.ceil(self.volts.shape[1] / (1000 if len(c) <= 600 else 300))))
+        return Recording(f"{c.name}: {self.title}", self.ms, np.empty(0), np.empty(0, dtype=int), 0, [trace], meta=told, arrays={**more, "volts": self.volts[:, ::every].astype(np.float32)})
 
     @property
     def title(self) -> str:

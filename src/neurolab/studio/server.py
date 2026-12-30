@@ -34,6 +34,7 @@ from ..core.workspace import _settings_file, ensure_workspace_dirs
 from .exports import Exports, imported
 from .flows import Canvases
 from .jobs import Jobs
+from .wiring import Wiring
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
@@ -63,6 +64,7 @@ class Studio:
         self.tickets: Dict[str, float] = {}
         self.jobs = Jobs(self.workspace)
         self.canvases = Canvases(self.workspace, self.jobs.scratch)
+        self.wiring = Wiring(self.workspace)
         self.exports = Exports(self.workspace, self.run)
         self.live: Dict[str, str] = {}
         self.lock = threading.RLock()
@@ -594,6 +596,13 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"kinds": Runner(studio.workspace).told(), "examples": _examples()})
         elif what == "flow":
             self._json(studio.canvases.get((ask.get("canvas") or [""])[0]).since(int((ask.get("since") or ["0"])[0])))
+        elif what == "wiring/played":
+            run = (ask.get("run") or [""])[0]
+            self._send(studio.wiring.played(studio.run(run).load(), run), "application/octet-stream")
+        elif what in ("wiring/picture", "wiring/card", "wiring/find"):
+            self._send(getattr(studio.wiring, what[7:])(ask), "application/octet-stream")
+        elif what in ("wiring/shelf", "wiring/one", "wiring/way"):
+            self._json(studio.wiring.shelf() if what == "wiring/shelf" else getattr(studio.wiring, what[7:])(ask))
         elif what in ("flow/panels", "flow/scene"):
             self._json(studio.canvases.get((ask.get("canvas") or [""])[0]).ask(do=what[5:], block=(ask.get("block") or [""])[0]))
         else:

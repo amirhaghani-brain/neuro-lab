@@ -148,7 +148,8 @@ def _worm(name: str, reader: str, title: str, cite: str, counted: str, notes: It
             a, b = np.nonzero(table)
             return a, b, table[a, b]
 
-        place = np.array([places.get(c, _muscle_place(c)) for c in cells], dtype=np.float32)
+        line = body_line(np.concatenate(list(pieces.values())).reshape(-1, 3))
+        place = np.array([places[c] if c in places else _muscle_place(c, line) for c in cells], dtype=np.float32)
         sent = [" + ".join(sends.get(c, [])) .lower() for c in cells]
         sign = [0 if not s else -1 if s == "gaba" else 1 if "acetylcholine" in s or "glutamate" in s else 0 for s in sent]
         whose = [k for k, c in enumerate(cells) if c in pieces]
@@ -160,7 +161,7 @@ def _worm(name: str, reader: str, title: str, cite: str, counted: str, notes: It
                     "kind": [sorts.get(c, {}).get("Type", "") for c in cells],
                     "side": ["left" if c.endswith("L") or re.match(r"M[DV]L\d", c) else "right" if c.endswith("R") or re.match(r"M[DV]R\d", c) else "" for c in cells], "transmitter": sent},
             counted=counted, sets=_worm_sets(at), notes=(*notes, "a neuron holds others back when it sends GABA without acetylcholine. This is a simplification: glutamate also inhibits some neurons of the worm",
-                                                        "the branches and places of the neurons come from the VirtualWorm model. The body wall muscles are placed evenly along the body", *more))
+                                                        "the branches and places of the neurons come from the VirtualWorm model. The muscles are placed by hand, evenly along the body wall and where drawings of the worm have the others", *more))
 
     return make
 
@@ -215,14 +216,44 @@ def _worm_shapes(path: Path) -> Tuple[Dict[str, str], Dict[str, np.ndarray], Dic
     return classes, places, pieces
 
 
-def _muscle_place(cell: str) -> np.ndarray:
+def body_line(points: np.ndarray) -> np.ndarray:
+    """The worm as a tube, read off the nerves that run along its skin: rows of where along the body, the middle (left, up) and the radius."""
+    along = np.linspace(points[:, 1].min(), points[:, 1].max(), 41)
+    rows = []
+    for a, b in zip(along[:-1], along[1:]):
+        near = points[(points[:, 1] >= a - 8) & (points[:, 1] <= b + 8)]
+        if len(near) < 4:
+            continue
+        (x0, _, z0), (x1, _, z1) = np.percentile(near, 1, axis=0), np.percentile(near, 99, axis=0)
+        rows.append([(a + b) / 2, (x0 + x1) / 2, (z0 + z1) / 2, max(x1 - x0, z1 - z0) / 2])
+    line = np.array(rows)
+    pad = np.pad(line[:, 1:], ((2, 2), (0, 0)), mode="edge")                      # a little smoother than the nerves are
+    line[:, 1:] = sum(w * pad[k: len(line) + k] for k, w in enumerate((0.1, 0.2, 0.4, 0.2, 0.1)))
+    return line
+
+
+#: Where the muscles inside the worm lie, from head to tail: micrometres from the nose, and how far up (1) or down (-1) they are. Read off drawings in WormAtlas.
+_INSIDE = {"pm1": 6, "pm2": 14, "pm3": 34, "pm4": 62, "pm5": 95, "pm6": 122, "pm7": 132, "pm8": 143}
+
+
+def _muscle_place(cell: str, line: np.ndarray) -> np.ndarray:
+    def at(along: float, left: float, up: float, share: float) -> np.ndarray:
+        x, z, r = (np.interp(along, line[:, 0], line[:, k]) for k in (1, 2, 3))
+        return np.array([x + left * r * share, along, z + up * r * share])
+
+    nose, tail = line[0, 0], line[-1, 0]
     m = re.fullmatch(r"M([DV])([LR])(\d\d)", cell)
-    if not m:
-        return np.full(3, np.nan)
-    # Four rows of 23 or 24 cells from head to tail, on the inside of the skin.
-    along = (int(m.group(3)) - 0.5) / 24
-    round_ = 38.0 * np.sin(np.pi * min(1.0, 0.18 + 0.82 * along)) ** 0.5 if along < 0.98 else 10.0
-    return np.array([round_ * (0.7 if m.group(2) == "L" else -0.7), -330 + 760 * along, round_ * (0.7 if m.group(1) == "D" else -0.7)])
+    if m:                                                    # four rows of 23 or 24 cells from head to tail, on the inside of the skin
+        return at(nose + (tail - nose) * (0.02 + 0.94 * (int(m[3]) - 0.5) / 24), 0.7 if m[2] == "L" else -0.7, 0.7 if m[1] == "D" else -0.7, 1.0)
+    m = re.fullmatch(r"(pm\d)([DV])?([LR])?", cell)
+    if m:
+        return at(nose + _INSIDE.get(m[1], 80), {"L": 0.8, "R": -0.8, None: 0.0}[m[3]], {"D": 1.0, "V": -0.6, None: 0.0}[m[2]], 0.3)
+    m = re.fullmatch(r"(vm|um)([12])([AP])([LR])", cell)
+    if m:                                                    # around the vulva, in the middle of the belly
+        return at(nose + 0.51 * (tail - nose) + (1 if m[3] == "P" else -1) * (9 if m[1] == "vm" else 26) * (1 + 0.5 * int(m[2])), 0.4 if m[4] == "L" else -0.4, -0.9 if m[1] == "vm" else -0.35, 0.9)
+    if cell in ("mu_intL", "mu_intR", "mu_anal", "mu_sph"):
+        return at(tail - (75 if "int" in cell else 50), {"L": 0.6, "R": -0.6}.get(cell[-1], 0.0) if "int" in cell else 0.0, -0.5, 0.6)
+    return np.full(3, np.nan)
 
 
 # -- the fly ---------------------------------------------------------------------------------------------------

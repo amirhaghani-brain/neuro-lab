@@ -59,6 +59,7 @@ class Recording:
     unit_labels: List[str] = field(default_factory=list)
     meta: Dict[str, Any] = field(default_factory=dict)
     home: Any = field(default=None, repr=False, compare=False)    # the project it was read from; not saved with it
+    arrays: Dict[str, np.ndarray] = field(default_factory=dict, repr=False, compare=False)    # more numbers that belong to it, by name
 
     def __post_init__(self) -> None:
         times = np.asarray(self.spike_times, dtype=float).ravel()
@@ -136,6 +137,7 @@ class Recording:
         for i, t in enumerate(self.traces):
             # A current that drove a run is kept in full, so the run can be repeated exactly.
             arrays[f"trace_{i}"] = t.data if t.name == "injected" else t.data.astype(np.float32)
+        arrays.update({f"more_{name}": np.asarray(value) for name, value in self.arrays.items()})
         with path.open("wb") as handle:
             np.savez_compressed(handle, **arrays)
         return path
@@ -155,6 +157,7 @@ class Recording:
             return cls(
                 header["name"], header["duration"], box["spike_times"], box["spike_ids"], header["units"],
                 traces, [tuple(g) for g in header["groups"]], header["unit_labels"], header["meta"],
+                arrays={k[5:]: box[k] for k in box.files if k.startswith("more_")},
             )
 
     # -- adapters: one per simulator -----------------------------------------

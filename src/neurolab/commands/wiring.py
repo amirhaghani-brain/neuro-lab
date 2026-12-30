@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import shlex
 from pathlib import Path
-from typing import Any, List, Tuple
+from typing import Any, List, Sequence, Tuple
 
 import click
 
@@ -39,10 +39,19 @@ TO = click.option("--to", "to", metavar="NAME", help="Keep the result as your ow
 FORCE = click.option("--force", is_flag=True, help="Replace a diagram of yours that has this name.")
 
 
-def _open(ctx: click.Context, name: str) -> Any:
+CHANGE = click.option("--change", "-c", "changes", multiple=True, metavar="SENTENCE", help="Change the diagram first, only for this once, such as \"remove AVAL\". Repeat it for more. `lab connectome edit` lists the kinds.")
+
+
+def _open(ctx: click.Context, name: str, changes: Sequence[str] = ()) -> Any:
+    from ..engine.connectomes.edits import change
     from ..engine.connectomes.shelf import open_connectome
 
-    return open_connectome(name, ctx.obj["workspace"])
+    c = open_connectome(name, ctx.obj["workspace"])
+    return change(c, *changes) if changes else c
+
+
+def _changed(changes: Sequence[str]) -> List[str]:
+    return [w for text in changes for w in ("--change", text)]
 
 
 def _said(*words: Any) -> str:
@@ -149,11 +158,12 @@ def get(names, again):
 @click.argument("name")
 @click.argument("neurons", nargs=-1)
 @click.option("--chance", type=click.IntRange(0, 100), default=0, metavar="N", help="Compare with N diagrams joined at random.")
+@CHANGE
 @REPORT
 @JSON
 @SAVE
 @click.pass_context
-def show(ctx, name, neurons, chance, report, as_json, save):
+def show(ctx, name, neurons, chance, changes, report, as_json, save):
     """Describe a diagram, or some of its NEURONS and their partners.
 
     \b
@@ -164,10 +174,10 @@ def show(ctx, name, neurons, chance, report, as_json, save):
     from ..engine.connectomes.findings import card, overview
 
     with explained():
-        c = _open(ctx, name)
+        c = _open(ctx, name, changes)
         who = ", ".join(neurons)
         rec = card(c, who) if who else overview(c, chance)
-    rec.meta["command"] = _said("show", name, *neurons, *(["--chance", chance] if chance else []))
+    rec.meta["command"] = _said("show", name, *neurons, *(["--chance", chance] if chance else []), *_changed(changes))
     _present(ctx, screen(), rec, report=report, as_json=as_json, save=save)
 
 
@@ -198,17 +208,18 @@ def find(ctx, name, words, most):
 @click.argument("name")
 @click.argument("start")
 @click.argument("end")
+@CHANGE
 @REPORT
 @JSON
 @SAVE
 @click.pass_context
-def path(ctx, name, start, end, report, as_json, save):
+def path(ctx, name, start, end, changes, report, as_json, save):
     """Follow the strongest way from START to END."""
     from ..engine.connectomes.findings import way
 
     with explained(), progress("Looking for the way"):
-        rec = way(_open(ctx, name), start, end)
-    rec.meta["command"] = _said("path", name, start, end)
+        rec = way(_open(ctx, name, changes), start, end)
+    rec.meta["command"] = _said("path", name, start, end, *_changed(changes))
     _present(ctx, screen(), rec, report=report, as_json=as_json, save=save)
 
 
@@ -222,11 +233,12 @@ def path(ctx, name, start, end, report, as_json, save):
 @click.option("--trials", type=click.IntRange(1, 200), default=5, show_default=True, help="How often, for neurons that fire.")
 @click.option("--seed", type=int, default=1, show_default=True)
 @WAY
+@CHANGE
 @REPORT
 @JSON
 @SAVE
 @click.pass_context
-def run(ctx, name, drive, silent, watch, ms, until, trials, seed, how, report, as_json, save):
+def run(ctx, name, drive, silent, watch, ms, until, trials, seed, how, changes, report, as_json, save):
     """Drive some neurons and see who answers.
 
     \b
@@ -240,7 +252,7 @@ def run(ctx, name, drive, silent, watch, ms, until, trials, seed, how, report, a
     from ..engine.connectomes.run import best_way, let_run
 
     with explained():
-        c = _open(ctx, name)
+        c = _open(ctx, name, changes)
         if not drive:
             sets = ", ".join(list(c.sets)[:6])
             raise ValueError(f"Say whom to drive, such as -d \"{next(iter(c.sets), c.names(0))}={100 if (how or best_way(c)) == 'spikes' else 2000}\"." + (f" Groups with a name: {sets}." if sets else ""))
@@ -250,12 +262,13 @@ def run(ctx, name, drive, silent, watch, ms, until, trials, seed, how, report, a
             answer = let_run(c, list(drive), silent=silent, ms=ms, trials=trials, seed=seed, how=how or "", until=until, progress=lambda p: told(p / both))
             intact = let_run(c, list(drive), ms=ms, trials=trials, seed=seed, how=how or "", until=until, progress=lambda p: told((1 + p) / both)) if silent else None
         rec = outcome(answer, intact, watch)
+        rec.meta["edits"] = list(changes)
     words: List[Any] = ["run", name]
     for who, much in drive:
         words += ["-d", f"{who}={much:g}"]
     for flag, value in (("--silence", silent), ("--watch", watch), ("--time", f"{ms:g}ms"), ("--until", f"{until:g}ms" if until else ""), ("--trials", trials if trials != 5 else ""), ("--seed", seed if seed != 1 else ""), ("--how", how or "")):
         words += [flag, value] if value else []
-    rec.meta["command"] = _said(*words)
+    rec.meta["command"] = _said(*words, *_changed(changes))
     _present(ctx, screen(), rec, report=report, as_json=as_json, save=save)
 
 
@@ -269,11 +282,12 @@ def run(ctx, name, drive, silent, watch, ms, until, trials, seed, how, report, a
 @click.option("--trials", type=click.IntRange(1, 200), default=5, show_default=True)
 @click.option("--seed", type=int, default=1, show_default=True)
 @WAY
+@CHANGE
 @REPORT
 @JSON
 @SAVE
 @click.pass_context
-def needs(ctx, name, drive, watch, among, most, ms, trials, seed, how, report, as_json, save):
+def needs(ctx, name, drive, watch, among, most, ms, trials, seed, how, changes, report, as_json, save):
     """Silence one neuron after another: whom does an answer need?
 
     \b
@@ -282,7 +296,7 @@ def needs(ctx, name, drive, watch, among, most, ms, trials, seed, how, report, a
     from ..engine.connectomes.findings import needed
 
     with explained():
-        c = _open(ctx, name)
+        c = _open(ctx, name, changes)
         if not drive:
             raise ValueError("Say whom to drive, such as -d sugar-shiu=100.")
         with progress("Silencing one after another") as told:
@@ -290,7 +304,7 @@ def needs(ctx, name, drive, watch, among, most, ms, trials, seed, how, report, a
     words: List[Any] = ["needs", name]
     for who, much in drive:
         words += ["-d", f"{who}={much:g}"]
-    rec.meta["command"] = _said(*words, "--watch", watch, *(["--among", among] if among else []), *(["--most", most] if most != 20 else []), *(["--seed", seed] if seed != 1 else []))
+    rec.meta["command"] = _said(*words, "--watch", watch, *(["--among", among] if among else []), *(["--most", most] if most != 20 else []), *(["--seed", seed] if seed != 1 else []), *_changed(changes))
     _present(ctx, screen(), rec, report=report, as_json=as_json, save=save)
 
 

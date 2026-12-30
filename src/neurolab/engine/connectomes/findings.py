@@ -10,6 +10,7 @@ import numpy as np
 from ..analysis import panels
 from ..recording import Recording
 from .diagram import CHEMICAL, ELECTRICAL, SIGNS, Connectome, Who, _some
+from .edits import change
 from .measure import against_chance, summary
 from .run import GRADED, SPIKES, Answer, called, let_run
 
@@ -237,6 +238,8 @@ def again(rec: Recording, workspace: Any = None, **changes: Any) -> Recording:
 
     m = rec.meta
     c = open_connectome(m["connectome"], workspace)
+    if m.get("edits"):
+        c = change(c, *m["edits"])
     if len(c) != m["neurons"] or c.chemical.size + c.electrical.size != m["connections"] or list(c.notes) != list(m.get("changes") or []):
         raise ValueError(f"The diagram '{m['connectome']}' has changed since this run, so it cannot be repeated")
     own = {k: v for k, v in changes.items() if k in ("seed", "duration") and v is not None}
