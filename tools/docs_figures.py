@@ -61,6 +61,14 @@ def spikes(title: str, start: float, stop: float, rows: int = 100, note: str = "
     return pick
 
 
+def numbers(title: str) -> Callable[[Recording], List[Any]]:
+    """A table of `lab accuracy`, without its last two columns."""
+    def pick(rec: Recording) -> List[Any]:
+        found = panel(title, "", "-")(rec)[0]
+        return [{**found, "columns": found["columns"][:5], "rows": [r[:5] for r in found["rows"]]}]
+    return pick
+
+
 FIGURES: Dict[str, Tuple[str, Callable[[Recording], List[Any]]]] = {
     "regular": ("lab sim izhikevich regular", voltage("A regular spiking neuron")),
     "chattering": ("lab sim izhikevich chattering", voltage("A chattering neuron")),
@@ -97,6 +105,10 @@ FIGURES: Dict[str, Tuple[str, Callable[[Recording], List[Any]]]] = {
     "brain-match": ("lab brain build", None),
     "lesion": ("lab brain lesion \"right superior frontal\"", panel("Where the change is most certain")),
     "brain-waves": ("lab brain build", panel("Brain waves at the back")),
+    "accuracy": ("lab accuracy", panel("Digits that agree", "", "-")),
+    "accuracy-exact": ("lab accuracy", numbers("Solved on paper")),
+    "accuracy-papers": ("lab accuracy", numbers("Printed in papers")),
+    "accuracy-simulators": ("lab accuracy", numbers("Other simulators")),
     "zoom": ("lab brain zoom \"right superior parietal\"", spikes("One region, rebuilt from copies of human neurons", 500, 1000, 120)),
 }
 
@@ -171,8 +183,17 @@ def worm_swing() -> List[Any]:
     return [pn.xy("The swing begins at one strength", [pn.line("", currents, np.array(most), style="both")], "Current into the two touch neurons (pA)", "Largest swing (mV)")]
 
 
+def axon_pieces() -> List[Any]:
+    """The speed of a spike in the squid axon of 1952, for finer and finer pieces and steps."""
+    from neurolab.engine.accuracy.published import axon_speed
+
+    pieces = [30, 60, 120, 240, 480, 960]
+    speeds = [axon_speed(n, 0.6 / n) for n in pieces]
+    return [pn.xy("Finer pieces, better answer", [pn.line("NeuroLab", pieces, speeds, style="both")], "Pieces for 6 cm of axon", "Speed of the spike (m/s)", log_x=True, marks=[{"y": 18.8, "label": "Hodgkin and Huxley 1952: 18.8"}], y_range=[14, 19.4])]
+
+
 #: Charts that take more than one run. The wiring diagrams have to be there: lab connectome get fly worm-1986
-COMPUTED: Dict[str, Callable[[], List[Any]]] = {"fly-taste": fly_taste, "worm-swing": worm_swing}
+COMPUTED: Dict[str, Callable[[], List[Any]]] = {"fly-taste": fly_taste, "worm-swing": worm_swing, "axon-pieces": axon_pieces}
 
 
 def main() -> None:

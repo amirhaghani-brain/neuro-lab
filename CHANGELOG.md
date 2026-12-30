@@ -18,6 +18,9 @@ connect networks that learn, and look into a brain, with every tool beside it.
 - **One file for any Linux**: an AppImage with its own Python. A double click opens
   the Studio in a window of its own. `lab desktop` adds NeuroLab to the
   application menu.
+- **How right is NeuroLab?** `lab accuracy` calculates 72 known answers again on
+  your computer: problems solved on paper, numbers printed in papers from 1952 to
+  2026, and what NEURON and NEST say. Each comes with its source and its error.
 - **Eleven learning projects**, from one leaking neuron to a brain that follows a
   rule of yours. They teach the science, the maths, the code and the vocabulary
   together.
@@ -57,6 +60,8 @@ connect networks that learn, and look into a brain, with every tool beside it.
 
 - One look for the window, the reports, the guide, the pages and the terminal.
 - The code of the engine is sorted into folders by what it is for.
+- `lab bifurcation` closes in on the points where a neuron starts or stops firing,
+  instead of reading them off a grid. They now agree with proven values to ten digits.
 - A run keeps going when a file of yours is called `random.py` or `numpy.py`.
 
 ### Fixed

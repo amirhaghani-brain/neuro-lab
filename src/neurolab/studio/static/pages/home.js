@@ -44,7 +44,7 @@
   const offers = async (f, values) => { const l = f.label || f.name; if (l === "model" || l === "network") return (await NL.models()).filter(m => l === "model" || m.sort === "circuit").map(m => [m.id, m.name]); if (l === "preset" && values.model) return (await NL.ask("/api/model?name=" + encodeURIComponent(values.model))).presets.map(p => [p.name, p.label]); if (["result", "run", "first", "second"].includes(l)) return [["last", "The newest result"], ...(await runs()).map(r => [r.id, r.title])]; if (["recording", "file"].includes(l)) return [...(await files()).recordings.map(r => [r.path, "Your data"]), ...PRACTICE.map(p => [p, p.startsWith("practice") ? "Practice, with a known answer" : "Open data"]), ["last", "The newest result"]]; if (l === "regions" || l === "region") return (await NL.brainData()).head.regions.map(r => [r.title.toLowerCase(), r.lobe]); return []; };
   let lists = 0;
   NL.pages.tools = {
-    name: "Tools", icon: "tools", about: "29 instruments, each for one question", same: (a, b) => true,
+    name: "Tools", icon: "tools", about: "30 instruments, each for one question", same: (a, b) => true,
     open(host, params, ctx) {
       const all = NL.state.tools; let tool = null, form = null, values = {}, extra = [], job = null, mine = 0;
       const list = el("nav", { class: "toollist", "aria-label": "Tools" }), sheet = el("div", { class: "sheet" }), result = new NL.Result(), out = el("pre", { class: "output" }), side = el("div", { class: "answer" }, result.host), box = el("div", { class: "toolbox" }, list, sheet, side); host.append(box); side.hidden = true;

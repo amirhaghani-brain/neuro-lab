@@ -10,7 +10,7 @@ lab check last                        # does this run hold up?
 lab check data/example-cell.csv       # is this recording clean?
 ```
 
-**The engine.** `lab check` compares it with cases that have an exact answer: how a membrane charges, how fast a leaky neuron fires for a given current or in noise, the rhythm of the Hodgkin-Huxley neuron, published firing patterns. It takes about 20 seconds.
+**The engine.** `lab check` compares it with cases that have an exact answer: how a membrane charges, how fast a leaky neuron fires for a given current or in noise, the rhythm of the Hodgkin-Huxley neuron, published firing patterns. It takes about 20 seconds. [How right is NeuroLab?](#accuracy) goes much further, with 72 numbers and every source.
 
 **A simulation.** The run is repeated in three ways: exactly as it was, with half the time step, and with other random numbers. If the finer step changes the answer, the first answer was an accident of the calculation. If other random numbers change it, you were looking at one draw of a lottery.
 

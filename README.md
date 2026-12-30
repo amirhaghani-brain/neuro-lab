@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>Learn how neurons compute by building them. Then measure, model and connect your own.</b><br>
-  One window on your own computer, with 29 instruments behind it. Free, open, and offline.
+  One window on your own computer, with 30 instruments behind it. Free, open, and offline.
 </p>
 
 <p align="center">
@@ -211,10 +211,15 @@ Every score comes from data that the method has not seen, next to what luck give
 ### Know whether to trust it
 
 ```bash
-lab check         # the engine against exact solutions and published results
+lab accuracy      # 72 known answers, calculated again on your computer
 lab check last    # does this run survive a finer time step and other random seeds?
                   # for a fit: which values does the recording really pin down?
 ```
+
+`lab accuracy` compares NeuroLab with problems that were solved on paper, with
+numbers printed in papers, and with NEURON and NEST. It shows how far off each one
+is: the spike that Hodgkin and Huxley sent down a squid axon in 1952 runs at 18.7
+metres per second here, and at 18.8 in their paper.
 
 Single `lif`, `izhikevich` and `adex` neurons are checked every time you simulate
 them. A time step that is too coarse quietly gives wrong spikes, and this catches
@@ -307,7 +312,7 @@ Reports are single files that open offline.
 | `lab sim` · `lab models` | Simulate; list models, presets and parameters |
 | `lab open` · `lab fit` · `lab example` | Recordings: look, fit a neuron, make one to try |
 | `lab analyze` | Look deeper: `cell`, `trains`, `pairs`, `rhythm`, `trigger`, `crowd` |
-| `lab check` | Test the engine, a run or a recording |
+| `lab check` · `lab accuracy` | Test a run, a recording, or NeuroLab itself |
 | `lab phase` · `bifurcation` · `map` · `sensitivity` | Understand a model |
 | `lab sort` · `lab decode` · `lab stim` | Neuroengineering |
 | `lab data` | Open measurements, and practice recordings |

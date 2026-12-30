@@ -10,11 +10,13 @@ What NeuroLab computes and where each method comes from, for your methods sectio
 | `izhikevich`, `adex` | Small steps, with the moment of each spike found inside the step. `lab sim` repeats the run with a finer step |
 | `hh` | Exponential Euler in alternating steps, as in NEURON. `lab sim` repeats the run with a finer step |
 | Models from equations | Fourth-order Runge-Kutta, unless the file names another method |
+| Neurons with branches | Cut into pieces, all solved together in each step with the implicit Euler method, as NEURON does by default (Hines and Carnevale 1997) |
 | Networks | Fixed steps. Synapses decay exactly, delays are rounded to a step |
+| Connectomes | The spiking model of Shiu and others 2024 in steps of 0.1 ms, or the graded one of Kunert and others 2014 |
 | The brain | Jansen-Rit circuits with delays, in steps of 1 ms |
 | fMRI | The balloon model of blood flow with the values of Friston and others (2003) |
 
-`lab check` compares the engine with exact solutions and published numbers on your own computer.
+`lab accuracy` compares all of this with exact solutions, published numbers, NEURON and NEST on your own computer. [How right is NeuroLab?](#accuracy) shows the results.
 
 ## Analysis
 
@@ -51,8 +53,8 @@ Each report names the source of the method and the model it used.
 
 | You need | Use |
 | :-- | :-- |
-| Neurons with branches | NEURON, Brian 2 |
-| More than about 10,000 spiking neurons | Brian 2, NEST |
+| Dendrites with many kinds of channels, or calcium inside them | NEURON, Arbor |
+| More than 30 million synapses | NEST, or Brian 2 on a graphics card |
 | Probes with hundreds of channels | Kilosort, SpyKING CIRCUS |
 | Cleaning and sources of EEG and MEG | MNE-Python, EEGLAB |
 | The brain of one patient from their scans | The Virtual Brain |

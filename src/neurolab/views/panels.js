@@ -102,7 +102,7 @@ function rasterPanel(s,P){const T=P.trains,n=T.length,[lo,hi]=P.span,named=P.nam
     if(named){g.fillStyle=C.soft;g.textAlign='right';P.names.forEach((t,k)=>g.fillText(t.length>13?t.slice(0,12)+'…':t,b.x-8,b.y+(k+.5)*h))}},
   {pad:[10,14,46,named?110:64],tip:(u,v)=>{const k=Math.min(n-1,Math.max(0,Math.floor(v*n))),x=lo+u*(hi-lo);let q=null;for(const t of T[k])if(q===null||Math.abs(t-x)<Math.abs(q-x))q=t;return[P.names[k]||`row ${k+1}`,q===null?'no spikes':`spike at ${num(q,5)}`]}})}
 
-function tablePanel(s,P){const cell=v=>$('td',typeof v==='number'?{class:'n'}:{},v==null?'–':num(v));s.append($('div',P.rows.length>30?{class:'scroll tall',tabindex:0}:{class:'scroll'},$('table',{},$('tr',{},...P.columns.map(c=>$('th',{},c))),...P.rows.map(r=>$('tr',{},...r.map(cell))))))}
+function tablePanel(s,P){const cell=v=>$('td',typeof v==='number'?{class:'n'}:{},v==null?'–':num(v));s.append($('div',P.rows.length>30?{class:'scroll tall',tabindex:0}:{class:'scroll'},$('table',P.columns.length>5?{class:'wide'}:{},$('tr',{},...P.columns.map(c=>$('th',{},c))),...P.rows.map(r=>$('tr',{},...r.map(cell))))))}
 
 // Who talks to whom: circles for groups, arrows that excite and arrows that hold back.
 function graphPanel(s,P){const n=P.nodes.length,top=Math.max(...P.edges.map(e=>e.size||1),1e-9);const where=(b,i)=>{const cx=b.x+b.w/2,cy=b.y+b.h/2,r=n===2?Math.min(b.w*.2,130):Math.min(b.w*.36,b.h*.36);if(n===1)return[cx,cy];const a=-Math.PI/2-Math.PI/n*(n%2?0:1)+i*2*Math.PI/n;return[cx+Math.cos(a)*r*(n===2?1.25:1.35),cy+Math.sin(a)*r]};

@@ -464,12 +464,55 @@ def follow(s: Setting, name: str, low: float, high: float) -> Tuple[List[Dict[st
             lead = np.array([eig[j].real[np.argmin(np.abs(eig[j].real))] for j in (k, k + 1)])
             part = float(np.clip(lead[0] / (lead[0] - lead[1]), 0, 1)) if lead[0] * lead[1] < 0 else 0.5
             spot = curve[k] + part * (curve[k + 1] - curve[k])
+            if change in (1, 2):
+                sharp = _pinned(s, name, curve[k], curve[k + 1], growing[k], growing[k + 1])
             if change == 2 and ring > 1e-9:
-                turns.append(Turn(float(spot[0]), float(spot[1]), "Hopf", float(ring * 1000 / (2 * np.pi))))
+                at, v, ring = sharp or (spot[0], spot[1], ring)
+                turns.append(Turn(float(at), float(v), "Hopf", float(ring * 1000 / (2 * np.pi))))
             elif change == 1:  # a fold: the curve turns around here, so the tip is the best estimate
                 near = slice(max(0, k - 3), k + 5)
-                turns.append(Turn(float(_tip(curve[near])), float(spot[1]), "saddle-node"))
+                at, v = sharp[:2] if sharp else (_tip(curve[near]), spot[1])
+                turns.append(Turn(float(at), float(v), "saddle-node"))
     return branches, sorted(_without_twins(turns), key=lambda t: t.at)
+
+
+def _pinned(s: Setting, name: str, one: np.ndarray, two: np.ndarray, before: int, after: int) -> Optional[Tuple[float, float, float]]:
+    """Close in on a turn between two points of the curve, by halving: where it is, the voltage there, and how fast it rings."""
+    def there(v: float, guess: float) -> Optional[Tuple[float, int, float]]:
+        a, b = guess, guess + 1e-4 * (1 + abs(guess))
+        fa, fb = (float(pull(s, np.array([v]), s.with_(**{name: q}))[0][0]) for q in (a, b))
+        for _ in range(40):
+            if not (np.isfinite(fa) and np.isfinite(fb)) or fb == fa:
+                break
+            a, fa, b = b, fb, b - fb * (b - a) / (fb - fa)
+            if abs(b - a) < 1e-13 * (1 + abs(b)):
+                break
+            fb = float(pull(s, np.array([v]), s.with_(**{name: b}))[0][0])
+        if not np.isfinite(b) or abs(b - guess) > 5 * abs(two[0] - one[0]) + 1e-2 * (1 + abs(guess)):
+            return None
+        p = s.with_(**{name: b})
+        rest = pull(s, np.array([v]), p)[1]
+        eig = eigenvalues(s, np.stack([np.array([v]) if n == "v" else rest[n] for n in s.model.states]), p)[0]
+        if not np.isfinite(eig).all():
+            return None
+        near = eig[np.argmin(np.abs(eig.real))]
+        return b, int((eig.real > 0).sum()), abs(near.imag)
+
+    low, high = float(one[1]), float(two[1])
+    if abs(high - low) < 1e-9:
+        return None
+    ends = there(low, float(one[0])), there(high, float(two[0]))
+    if ends[0] is None or ends[1] is None or ends[0][1] != before or ends[1][1] != after:
+        return None
+    last = ends[0]
+    for _ in range(45):
+        middle = (low + high) / 2
+        got = there(middle, last[0])
+        if got is None or got[1] not in (before, after):
+            return None
+        last = got
+        low, high = (middle, high) if got[1] == before else (low, middle)
+    return last[0], (low + high) / 2, last[2]
 
 
 def _tip(points: np.ndarray) -> float:
