@@ -16,6 +16,8 @@ import sys
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional
 
+from .package import pip
+
 # Import name -> pip package name, for packages this field commonly uses.
 PACKAGE_HINTS: Dict[str, str] = {
     "neurolab": "neurolab-cli",
@@ -143,7 +145,7 @@ def install_hint(module: str) -> str:
     a stranger's look-alike package, so unknown names get no command.
     """
     if module in PACKAGE_HINTS:
-        return f"pip install {PACKAGE_HINTS[module]}"
+        return pip(PACKAGE_HINTS[module])
     return "not a package NeuroLab knows. Check the spelling, or which package provides it"
 
 
@@ -154,5 +156,5 @@ def format_missing_report(path: Path, missing: List[str]) -> str:
         lines.append(f"  {module}  ->  {install_hint(module)}")
     if any(m in NEURO_FRAMEWORKS for m in missing):
         lines.append("")
-        lines.append('Install the whole neuroscience stack with:  pip install "neurolab-cli[all]"')
+        lines.append(f"Install the whole neuroscience stack with:  {pip('neurolab-cli[all]')}")
     return "\n".join(lines)

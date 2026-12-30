@@ -13,7 +13,7 @@ Type `lab` to open it. It has six pages, and everything on them is also a comman
 | `f` | Files | Open recordings and scripts |
 | `c` | Checks | See what is installed, and test the engine against theory |
 
-`d` opens this documentation, `b` opens the 3D brain, and `?` lists all keys.
+`o` opens [the Studio](#studio), which stops again when you leave the dashboard. `d` opens this documentation, `b` opens the 3D brain, and `?` lists all keys.
 
 ## The Workbench
 

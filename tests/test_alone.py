@@ -69,8 +69,11 @@ def test_an_empty_page_says_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> 
         alone.render_shown([])
 
 
-@pytest.mark.parametrize("name, code", re.findall(r"^```python ([^\n]*)\n(.*?)^```", (Path(docs.__file__).parents[1] / "docs" / "maths.md").read_text(encoding="utf-8"), re.M | re.S))
-def test_every_program_of_the_maths_page_runs(name: str, code: str, workspace: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
+PROGRAMS = [found for page in ("maths", "python") for found in re.findall(r"^```python ([^\n]*)\n(.*?)^```", (Path(docs.__file__).parents[1] / "docs" / f"{page}.md").read_text(encoding="utf-8"), re.M | re.S)]
+
+
+@pytest.mark.parametrize("name, code", PROGRAMS)
+def test_every_program_of_the_guide_runs(name: str, code: str, workspace: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
     monkeypatch.chdir(workspace)
     monkeypatch.setattr("webbrowser.open", lambda link: None)
     exec(compile(code, name, "exec"), {"__name__": "__main__"})

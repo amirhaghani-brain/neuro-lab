@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import List, Optional, Tuple
 
+from .package import packed, pip
+
 SCIENCE = [
     ("numpy", "numpy", "NumPy", "The engine is built on it"),
     ("scipy", "scipy", "SciPy", "Reads MATLAB files; used by most frameworks"),
@@ -108,7 +110,7 @@ def run_diagnostics(deep: bool = False) -> List[DiagnosticCheck]:
         category="Environment",
         status="OK" if sys.version_info >= (3, 10) else "FAIL",
         version=".".join(map(str, sys.version_info[:3])),
-        details=f"{sys.executable} ({'virtual environment' if is_venv else 'system Python'})",
+        details=f"{sys.executable} ({'virtual environment' if is_venv else 'inside the AppImage' if packed() else 'system Python'})",
     ))
 
     cc_path = next((p for p in map(shutil.which, ("gcc", "clang", "cc")) if p), None)
@@ -130,7 +132,7 @@ def run_diagnostics(deep: bool = False) -> List[DiagnosticCheck]:
     for ((module, package, label, purpose), category), version, error in zip(listed, versions, errors):
         if version is None:
             status = "FAIL" if module == "numpy" else "WARN"
-            details = f"Not installed ({purpose}). Install with `pip install {package}`"
+            details = f"Not installed ({purpose}). Install with `{pip(package)}`"
         elif error:
             status, details = "FAIL", f"Installed, but does not start: {error}"
         else:

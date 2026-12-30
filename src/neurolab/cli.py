@@ -19,6 +19,7 @@ from .core.launcher import run_script_interactive
 from .core.workspace import (
     TOOLS,
     create_file_from_template,
+    Found,
     find_workspace,
     list_workspace_registry,
     locate_file,
@@ -35,7 +36,7 @@ SECTIONS = (
     ("Neuroengineering", ("stim", "sort", "decode")),
     ("Saved runs", ("results", "show", "repeat", "compare", "export")),
     ("Workspace", ("new", "run", "list", "find", "editor", "projects", "doctor")),
-    ("Other ways in", ("studio", "tui", "shell", "mcp", "docs")),
+    ("Other ways in", ("studio", "desktop", "tui", "shell", "mcp", "docs")),
 )
 OWN = ("cell", "network", "brain")
 REASONS = {
@@ -81,7 +82,7 @@ def main(ctx: click.Context, workspace: Optional[Path]) -> None:
             launch_tui(path)
         else:
             interactive_repl(path)
-    elif not workspace and found.reason in REASONS and ctx.invoked_subcommand not in ("doctor", "models", "tui", "shell", "mcp", "docs", "studio"):
+    elif not workspace and found.reason in REASONS and ctx.invoked_subcommand not in ("doctor", "models", "tui", "shell", "mcp", "docs", "studio", "desktop"):
         # Never work somewhere else without saying so.
         click.echo(click.style(f"Workspace: {path} ({REASONS[found.reason]})", dim=True), err=True)
 
@@ -108,8 +109,9 @@ def tui(ctx: click.Context) -> None:
 @click.option("--port", type=click.IntRange(0, 65535), default=0, help="Use this port. Without it, any free one.")
 @click.option("--browser/--no-browser", default=True, show_default=True, help="Open the window. Without it, only the address is printed.")
 @click.option("--at", default="", help="The page to open first, such as station, learn or brain.")
+@click.option("--window", is_flag=True, help="Open it as an application: a window of its own that ends the Studio when you close it.")
 @click.pass_context
-def studio(ctx: click.Context, port: int, browser: bool, at: str) -> None:
+def studio(ctx: click.Context, port: int, browser: bool, at: str, window: bool) -> None:
     """Learn and work in one window: lessons, the Station, the brain and every tool.
 
     The window opens in your browser, but nothing leaves this computer: only
@@ -117,10 +119,31 @@ def studio(ctx: click.Context, port: int, browser: bool, at: str) -> None:
     """
     from .studio.server import run_studio
 
+    if window:
+        from .studio.app import run_app
+
+        # An icon has no folder that it is started in. So the usual places count, and the first start makes one.
+        found = Found(ctx.obj["workspace"], "asked") if ctx.parent and ctx.parent.params.get("workspace") else find_workspace(Path.home())
+        run_app(Path.home() / "neuro-lab" if found.reason == "none" else found.path, at)
+        return
     try:
         run_studio(ctx.obj["workspace"], port, browser, at)
     except OSError as error:
         raise click.ClickException(f"The Studio could not start: {error.strerror or error}" + (". Is it already open? Leave out --port to use another one." if port else "")) from None
+
+
+@main.command()
+@click.option("--remove", is_flag=True, help="Take it out again.")
+def desktop(remove: bool) -> None:
+    """Add NeuroLab to the application menu of your desktop.
+
+    The AppImage also gives your terminal the word lab. A command of that name
+    that you have already is left as it is.
+    """
+    from .studio.app import add_to_menu, remove_from_menu
+
+    for path in remove_from_menu() if remove else add_to_menu():
+        click.echo(f"{'Removed' if remove else 'Wrote'} {path}")
 
 
 @main.command()

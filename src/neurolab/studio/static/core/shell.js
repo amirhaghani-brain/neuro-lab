@@ -6,7 +6,7 @@
   // -- talking to the server --------------------------------------------------------------------------
   NL.ask = async (path, body, { raw = false } = {}) => {
     let r; try { r = await fetch(path, body === undefined ? { cache: raw === "keep" ? "default" : "no-store" } : { method: "POST", headers: { "X-NeuroLab": "1", ...(body instanceof Blob ? {} : { "Content-Type": "application/json" }) }, body: body instanceof Blob ? body : JSON.stringify(body) }); }
-    catch { throw new Error("NeuroLab does not answer. Is the terminal where you started it still open?"); }
+    catch { throw new Error("NeuroLab does not answer. It was stopped. Start it again to go on."); }
     if (!r.ok) { let t = r.statusText; try { t = (await r.json()).error || t; } catch { /* the status says enough */ } const e = new Error(t); e.status = r.status; throw e; }
     return raw ? r.arrayBuffer() : r.json();
   };

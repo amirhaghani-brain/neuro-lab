@@ -4,8 +4,11 @@ The Studio is NeuroLab in a window. Learning and working happen in the same plac
 
 ```sh
 lab studio                # opens in your browser
+lab studio --window       # opens as a window of its own, and ends when you close it
 lab studio --no-browser   # only prints the address
 ```
+
+A double click on [the AppImage](#install) does the same, and `o` in the terminal dashboard.
 
 It runs on your computer and nowhere else. No other computer can reach it, and other pages in your browser cannot either. It needs no network.
 

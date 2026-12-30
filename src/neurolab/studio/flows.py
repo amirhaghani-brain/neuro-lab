@@ -17,7 +17,8 @@ from pathlib import Path
 from time import time
 from typing import Any, Dict, List, Mapping, Optional
 
-from .jobs import SOURCE, _end
+from ..core.package import only_neurolab
+from .jobs import _end
 
 MOST_OPEN = 8                       # processes at once
 QUIET = 1800.0                      # seconds after which an unused one is closed
@@ -40,7 +41,7 @@ class Canvas:
         self.process: Optional[subprocess.Popen] = None
 
     def _start(self) -> None:
-        env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(SOURCE), *filter(None, [os.environ.get("PYTHONPATH")])]), "PYTHONIOENCODING": "utf-8", "MPLBACKEND": "Agg",
+        env = {**os.environ, "PYTHONPATH": os.pathsep.join([only_neurolab(self.folder), *filter(None, [os.environ.get("PYTHONPATH")])]), "PYTHONIOENCODING": "utf-8", "MPLBACKEND": "Agg",
                "NEUROLAB_WORKSPACE": str(self.workspace), "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
         self.process = subprocess.Popen([sys.executable, "-u", "-m", "neurolab.studio.flows", str(self.folder)], cwd=self.folder, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", start_new_session=True)

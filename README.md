@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b>A workbench for neuroscience: simulate, analyse, fit, stimulate, decode, and know whether to trust the result.</b><br>
-  In the terminal, on your own computer, next to Brian 2, NEURON, Nengo, snnTorch and Neo.
+  <b>Learn how neurons compute by building them. Then measure, model and connect your own.</b><br>
+  One window on your own computer, with 28 instruments behind it. Free, open, and offline.
 </p>
 
 <p align="center">
@@ -16,45 +16,95 @@
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/dashboard.png" alt="The dashboard: a turning anatomical brain on the left, your jobs and last runs on the right" width="860">
+  <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/station.jpg" alt="The Station: seventeen lines of text on the left, the hundred neurons they describe firing in rhythm on the right, and the equation of one of them below" width="900">
 </p>
 
-## Install
+## Get it
+
+**One file, nothing to install.** Download `NeuroLab-x86_64.AppImage` from the
+[releases](https://github.com/amirhaghani-brain/neuro-lab/releases), allow it to
+run, and double-click it. It works on any 64-bit Linux since 2019 and brings its
+own Python.
+
+```bash
+chmod +x NeuroLab-*-x86_64.AppImage
+```
+
+**Or with Python** 3.10 or newer:
 
 ```bash
 pip install neurolab-cli
+lab studio                  # the window
+lab                         # the same tools in the terminal
 ```
 
-Linux, Python 3.10 or newer. Nothing else is needed for the commands below.
 `pip install "neurolab-cli[files]"` adds readers for NWB, ABF, MATLAB and other
-files, and `"neurolab-cli[all]"` also the other simulators.
+files, and `"neurolab-cli[all]"` also Brian 2, NEURON, Nengo and snnTorch.
 
-## Five minutes
+## The Studio
 
-```bash
-lab example                        # make a recording to try things with
-lab open data/example-cell.csv     # what is in it, and is it clean?
-lab fit data/example-cell.csv      # find the model neuron that behaves like it
-lab show last --report             # the interactive report, in your browser
-lab                                # the dashboard
-lab docs                           # how to use all of it
-```
+### Learn by building
 
-## Three ways in
-
-- **You want to learn.** `lab docs lesson-1` is the first of eight lessons. It
-  makes one neuron fire. The last one builds a brain from the measured wiring of
-  real people. No knowledge of neuroscience is needed to start.
-- **You have an idea to test.** Write equations or a network in a text file with
-  `lab new cell` or `lab new network`. Every tool then works with it.
-- **You know what you need.** Press `w` in the dashboard. Each of the 28 tools
-  stands under the question it answers, with a command that works.
+Eleven projects, from one leaking neuron to a brain that follows your rule. You
+guess first, write the missing line, and see at once what it does. The maths and
+the vocabulary are explained at the moment you need them, not before.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/workbench.png" alt="The Workbench: tools on the left, and on the right the question, the command and the answer of a decoder that follows a hand from 40 neurons" width="860">
+  <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/learn.jpg" alt="The list of learning projects, each with the maths it teaches" width="800">
 </p>
 
-## What it does
+### Write a neuron
+
+**Neuro** is a small language for neurons. An equation in the text is an equation
+in the cell: one more line gives it one more current, one more word gives it a
+neighbour.
+
+```
+neuron leaky
+  v' = (rest - v + I) / tau
+  rest = -65 mV, tau = 20 ms
+  fire when v > -50, then v = -60, pause 2 ms
+
+cell leaky A
+push A with 20
+```
+
+The Station shows it alive while you type: the cell in 3D, its voltage, its
+spikes, and every term of its equation with the value it has right now. Python
+scripts run there too, with the whole engine as `import neurolab as nl`.
+
+### Connect networks
+
+On the canvas you draw what goes where. A block can be data, an equation, a
+neuron, a network that learns, a script, or a block you made yourself.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/canvas.jpg" alt="Ten small networks, each of which knows one digit, read a 3 that was drawn by hand" width="900">
+</p>
+
+Here ten networks each learned to find one number. Together they name 96.4% of
+1,797 handwritten numbers that none of them had seen before.
+
+### Look into a brain
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/brain.jpg" alt="The living brain: 76 regions with their activity, the knobs of the model and the waves of five lobes" width="900">
+</p>
+
+76 regions, their rhythms and their wiring. Send it to sleep, start a seizure and
+cut the bridge between the halves, or give it a rule of your own in a script.
+`lab brain build` makes one from the measured wiring of healthy adults and scores
+it against their fMRI.
+
+**What is real:** the numbers, the activity, the wiring, and the anatomy (an
+average of scanned people). **What is drawn for the eye:** the branches of the
+neurons, which are grown by rule, and the light that travels along them. The
+picture says so itself, under "What is real here?".
+
+## The instruments
+
+Every tool stands in the Studio under the question it answers, and in the terminal
+as a command. What you do in one place you find again in the other.
 
 ### Open a recording and understand it
 
@@ -176,47 +226,22 @@ import neurolab
 neurolab.save(spike_monitor, voltage_monitor, title="My network")
 ```
 
-## The dashboard
+## In the terminal
 
-`lab` opens it. Everything in it is also a command.
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/live-neuron.png" alt="The live neuron: its voltage, its knobs, and voltage against its slow variable" width="860">
-</p>
-
-On the live page a neuron runs while you turn its knobs. Press space to touch it,
-`m` for another model, `n` for noise, and `s` to keep what you see as a run.
-`?` lists every key. It works from 80 x 24 up, in dark and light terminals.
-
-## A brain to learn from
-
-```bash
-lab brain
-```
+`lab` opens a dashboard with the same tools, a live neuron to turn knobs on, and
+your runs. `o` opens the Studio from there, and `?` lists every key.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/brain.jpg" alt="The 3D brain in the browser, coloured by simulated activity" width="860">
+  <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/dashboard.png" alt="The dashboard in the terminal: a turning brain on the left, what you can do and your last runs on the right" width="800">
 </p>
 
-One web page that works without the internet. Click a region to read what it
-does, stimulate it or switch it off. Put the brain to sleep, or start a seizure
-and then cut the link between the halves.
-
-**What is real here:** the anatomy (the ICBM 152 average brain with CerebrA regions)
-and the equations of each region (Jansen & Rit).
-**What is a sketch:** the wiring, which follows well-known pathways and distances.
-
-### And one from measurements
-
 ```bash
-lab brain build                           # wiring from MRI, tested against fMRI and EEG
-lab brain zoom "right superior parietal"  # one region, from copies of human neurons
-lab brain lesion "left thalamus"          # what changes elsewhere, beyond chance
+lab example                        # make a recording to try things with
+lab open data/example-cell.csv     # what is in it, and is it clean?
+lab fit data/example-cell.csv      # find the model neuron that behaves like it
+lab show last --report             # the interactive report, in your browser
+lab docs                           # the guide: lessons, methods and every command
 ```
-
-This one takes the measured wiring of healthy adults (Human Connectome Project)
-and is scored against their functional MRI. It says how much of the match comes
-from the wiring alone. It is a model of an average brain, and not a medical tool.
 
 ## Your scripts and frameworks
 
@@ -260,7 +285,9 @@ Reports are single files that open offline.
 
 | Command | What it does |
 | :--- | :--- |
-| `lab` | The dashboard |
+| `lab studio` · `lab` | The window; the dashboard in the terminal |
+| `lab flow` | Run a canvas without the window |
+| `lab desktop` | Add NeuroLab to your application menu |
 | `lab sim` · `lab models` | Simulate; list models, presets and parameters |
 | `lab open` · `lab fit` · `lab example` | Recordings: look, fit a neuron, make one to try |
 | `lab analyze` | Look deeper: `cell`, `trains`, `pairs`, `rhythm`, `trigger`, `crowd` |
@@ -297,8 +324,11 @@ pytest
 The tests compare the engine with exact solutions and, when they are installed,
 with Brian 2 and Neo. They pass without any framework too.
 
+`python tools/appimage/build.py` makes the AppImage. Every download it uses is
+named and checked by its sum.
+
 The version lives in `src/neurolab/__init__.py`. Change it, add a
-`CHANGELOG.md` entry, and push a tag such as `v0.4.0`. The release workflow
+`CHANGELOG.md` entry, and push a tag such as `v0.5.0`. The release workflow
 builds the package, creates the GitHub release and publishes to PyPI without
 stored passwords.
 

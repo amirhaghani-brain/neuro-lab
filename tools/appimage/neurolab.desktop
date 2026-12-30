@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=NeuroLab
+GenericName=Neuroscience workbench
+Comment=Learn, build and simulate neurons, networks and brains
+Exec=AppRun
+Icon=neurolab
+Terminal=false
+Categories=Science;Education;
+Keywords=neuron;brain;simulation;
+StartupWMClass=NeuroLab

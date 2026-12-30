@@ -25,7 +25,7 @@ from functools import lru_cache
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from time import time
+from time import monotonic, time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
@@ -64,6 +64,7 @@ class Studio:
         self.canvases = Canvases(self.workspace, self.jobs.scratch)
         self.live: Dict[str, str] = {}
         self.lock = threading.RLock()
+        self.seen = monotonic()                            # when a page last asked for something
 
     def ticket(self) -> str:
         """A key that opens the window once, within two minutes. Other people on this computer can see how a browser
@@ -353,6 +354,7 @@ class Handler(BaseHTTPRequestHandler):
         for part in self.headers.get("Cookie", "").split(";"):
             name, _, value = part.strip().partition("=")
             if name == f"neurolab_{self.port}" and hmac.compare_digest(value.encode(), self.studio.key.encode()):
+                self.studio.seen = monotonic()
                 return True
         return False
 
@@ -551,9 +553,11 @@ class Handler(BaseHTTPRequestHandler):
     def _api(self, what: str, ask: Dict[str, List[str]]) -> None:
         studio = self.studio
         if what == "state":
+            from ..core.package import packed
+            from .app import in_menu
             from .forms import all_tools
 
-            self._json({"version": __version__, "workspace": str(studio.workspace), "name": studio.workspace.name, "at_once": studio.jobs.at_once, "tools": all_tools(),
+            self._json({"packed": bool(packed()), "in_menu": in_menu(), "version": __version__, "workspace": str(studio.workspace), "name": studio.workspace.name, "at_once": studio.jobs.at_once, "tools": all_tools(),
                         "desk": studio.desk(), "python": sys.version.split()[0]})
         elif what == "files":
             self._json(studio.files())
@@ -609,6 +613,14 @@ class Handler(BaseHTTPRequestHandler):
         studio = self.studio
         if path == "/api/upload":
             self._upload((ask.get("name") or [""])[0])
+            return
+        if path == "/api/ticket":                                   # NeuroLab was started a second time: it opens another window here
+            self._json({"ticket": studio.ticket()})
+            return
+        if path == "/api/menu":
+            from .app import add_to_menu
+
+            self._json({"made": [str(p) for p in add_to_menu()]})
             return
         given = json.loads(self._body() or b"{}")
         if not isinstance(given, dict):

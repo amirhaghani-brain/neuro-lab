@@ -53,7 +53,7 @@ def test_a_program_that_dies_at_once_is_not_called_started(tmp_path: Path, monke
     fake = tmp_path / "jupyter"
     fake.write_text("#!/bin/sh\necho 'no such option' >&2\nexit 2\n")
     fake.chmod(0o755)
-    monkeypatch.setattr(launcher, "_beside", lambda python, command: str(fake))
+    monkeypatch.setattr(launcher, "_beside", lambda python, command: [str(fake)])
     monkeypatch.setattr(launcher.shutil, "which", lambda name: str(fake))
     (tmp_path / "a.ipynb").write_text("{}")
     assert launcher.launch_jupyter(tmp_path / "a.ipynb", settle=1.0) is None

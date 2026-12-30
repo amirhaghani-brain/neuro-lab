@@ -7,7 +7,6 @@ import queue
 import re
 import shlex
 import subprocess
-import sys
 import threading
 from pathlib import Path
 from time import monotonic
@@ -22,6 +21,7 @@ from textual.widgets import Input, OptionList, Static
 from textual.widgets.option_list import Option
 
 from ..engine.files.opendata import DATASETS, size_text
+from ..core.package import ourselves
 from ..core.toolbox import BY_ID, LEVELS, Tool, groups
 from ..views.ink import ACCENT, HOT, MUTED, WARM
 from .background import aside, keep_going, tell
@@ -185,10 +185,9 @@ class BenchPane(Horizontal):
         """Run the command as a process of its own, so it can be stopped at any moment."""
         env = {**os.environ, "COLUMNS": str(width), "LINES": "40", "FORCE_COLOR": "1", "COLORTERM": "truecolor", "TERM": "xterm-256color", "NEUROLAB_PROGRESS": "1", "PYTHONIOENCODING": "utf-8"}
         env.pop("NO_COLOR", None)
-        env["PYTHONPATH"] = os.pathsep.join([str(Path(__file__).resolve().parents[2]), *filter(None, [env.get("PYTHONPATH")])])
         began = monotonic()
         shown = "lab " + shlex.join(words)
-        self.process = subprocess.Popen([sys.executable, "-m", "neurolab.cli", "-w", str(self.workspace), *words], cwd=self.workspace, env=env, stdin=subprocess.DEVNULL,
+        self.process = subprocess.Popen(ourselves("-w", str(self.workspace), *words), cwd=self.workspace, env=env, stdin=subprocess.DEVNULL,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         lines: "queue.Queue[tuple]" = queue.Queue()
         readers = [threading.Thread(target=lambda s, k: [lines.put((k, line)) for line in s], args=(stream, kind), daemon=True)

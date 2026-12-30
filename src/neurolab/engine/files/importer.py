@@ -19,6 +19,7 @@ from .edf import read_edf
 from .nwb import is_first_version, read_first_version
 from .opendata import name_events
 from ..recording import Recording, Trace
+from ...core.package import pip
 
 TEXT = {".csv", ".tsv", ".txt", ".dat", ".asc"}
 LAB_FORMATS = {
@@ -102,7 +103,7 @@ def open_recording(
         name_events(rec, path)
     elif suffix == ".nwb" and is_first_version(path) in (True, None):
         if is_first_version(path) is None:
-            raise CannotRead("Reading NWB files needs the h5py library: pip install h5py")
+            raise CannotRead(f"Reading NWB files needs the h5py library: {pip('h5py')}")
         try:
             rec = read_first_version(path, sweep)
         except (ValueError, KeyError, OSError) as error:
@@ -338,7 +339,7 @@ def _read_mat(path: Path) -> Dict[str, np.ndarray]:
     try:
         from scipy.io import loadmat
     except ImportError:
-        raise CannotRead("Reading MATLAB files needs SciPy: pip install scipy") from None
+        raise CannotRead(f"Reading MATLAB files needs SciPy: {pip('scipy')}") from None
     try:
         box = loadmat(path)
     except NotImplementedError:
@@ -395,7 +396,7 @@ def _from_neo(path: Path, sweep: str = "") -> Recording:
         import neo
     except ImportError:
         what = f"{label} files" if label else f"'{path.suffix or path.name}' files"
-        raise CannotRead(f"Reading {what} needs the Neo library: pip install neo") from None
+        raise CannotRead(f"Reading {what} needs the Neo library: {pip('neo')}") from None
     try:
         reader = neo.io.get_io(str(path))
         block = reader.read_block() if hasattr(reader, "read_block") else reader.read()[0]

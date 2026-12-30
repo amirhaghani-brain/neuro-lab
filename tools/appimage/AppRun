@@ -1,0 +1,26 @@
+#!/bin/sh
+# Starts the NeuroLab inside this AppImage.
+#
+#   ./NeuroLab.AppImage                  opens the Studio, like a double click
+#   ./NeuroLab.AppImage sim hh           any command of NeuroLab
+#   ./NeuroLab.AppImage python file.py   runs a script with the Python in here
+#   ./NeuroLab.AppImage pip install X    adds a package, kept in your home folder
+here=$(dirname "$(readlink -f "$0")")
+python="$here/python/bin/python3"
+
+# Settings for the Python of this computer must not reach the one in here.
+unset PYTHONHOME PYTHONPATH PYTHONSTARTUP
+export PYTHONUSERBASE="${XDG_DATA_HOME:-$HOME/.local/share}/neurolab/packages"
+export NEUROLAB_APP="${APPIMAGE:-$here/AppRun}"
+
+case "$1" in
+    python) shift; exec "$python" "$@" ;;
+    pip) shift; exec "$python" -P -m pip "$@" ;;
+esac
+if [ $# -eq 0 ]; then
+    case "$(basename "${ARGV0:-$0}")" in
+        lab | neurolab) ;;                  # called by the word lab: the dashboard
+        *) set -- studio --window ;;
+    esac
+fi
+exec "$python" -P -m neurolab "$@"

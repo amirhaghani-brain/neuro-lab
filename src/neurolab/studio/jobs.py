@@ -16,9 +16,10 @@ from time import time
 from typing import Any, Deque, Dict, List, Optional, Sequence
 from collections import deque
 
+from ..core.package import PACKAGE, only_neurolab, ourselves
 from ..engine.stage import FOLDER
 
-SOURCE = Path(__file__).resolve().parents[2]
+SCRATCH = "neurolab-studio-"
 MOST_TEXT = 400_000        # characters of output that are kept
 MOST_JOBS = 60             # finished ones that are remembered
 _PROGRESS = re.compile(r"^\x1e([\d.]+) (.*)")
@@ -70,14 +71,15 @@ class Jobs:
         self.waiting: Deque[Job] = deque()
         self.lock = threading.RLock()
         self.count = 0
-        self.scratch = Path(tempfile.mkdtemp(prefix="neurolab-studio-"))
+        _sweep()
+        self.scratch = Path(tempfile.mkdtemp(prefix=f"{SCRATCH}{os.getpid()}-"))
         self.changed = 0
 
     def command(self, words: List[str], tag: str = "") -> Job:
         return self._add(Job(self._id(), " ".join(words[:4]), words, "command", tag=tag))
 
     def script(self, path: Path, title: str, tag: str = "", python: str = "") -> Job:
-        job = Job(self._id(), title, [python or sys.executable, "-u", "-m", "neurolab.studio.runner", str(path)], "script", tag=tag)
+        job = Job(self._id(), title, [python or sys.executable, "-u", str(PACKAGE / "studio" / "runner.py"), str(path)], "script", tag=tag)
         return self._add(job)
 
     def _id(self) -> str:
@@ -113,8 +115,8 @@ class Jobs:
                "NEUROLAB_PROGRESS": "1", "NEUROLAB_STUDIO": "1", FOLDER: str(job.stage), "PYTHONIOENCODING": "utf-8", "MPLBACKEND": "Agg", "PYTHONUNBUFFERED": "1",
                "NEUROLAB_WORKSPACE": str(self.workspace)}
         env.pop("NO_COLOR", None)
-        env["PYTHONPATH"] = os.pathsep.join([str(SOURCE), *filter(None, [env.get("PYTHONPATH")])])
-        words = job.words if job.kind == "script" else [sys.executable, "-m", "neurolab.cli", "-w", str(self.workspace), *job.words]
+        env["PYTHONPATH"] = os.pathsep.join([only_neurolab(self.scratch), *filter(None, [env.get("PYTHONPATH")])])
+        words = job.words if job.kind == "script" else ourselves("-w", str(self.workspace), *job.words)
         job.began, job.state = time(), "running"
         try:
             job.process = subprocess.Popen(words, cwd=self.workspace, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -181,6 +183,19 @@ class Jobs:
                 job.state = "stopped"
                 _end(job.process)
         shutil.rmtree(self.scratch, ignore_errors=True)
+
+
+def _sweep() -> None:
+    """Remove what a Studio left behind that was cut off, by a power cut for example."""
+    for folder in Path(tempfile.gettempdir()).glob(SCRATCH + "*-*"):
+        number = folder.name[len(SCRATCH):].split("-")[0]
+        try:
+            if number.isdigit() and folder.stat().st_uid == os.getuid() and not folder.is_symlink():
+                os.kill(int(number), 0)
+        except ProcessLookupError:
+            shutil.rmtree(folder, ignore_errors=True)
+        except OSError:
+            pass
 
 
 def _end(process: subprocess.Popen) -> None:

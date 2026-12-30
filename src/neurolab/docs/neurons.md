@@ -57,4 +57,4 @@ NeuroLab gives every neuron a pattern: silent, single spike, tonic, adapting, ac
 
 ## What these models leave out
 
-They are points. A real neuron is a tree, and a synapse far out on a branch acts differently from one near the cell body. If that matters for you, use NEURON or Brian 2: `lab new neuron` and `lab new brian2` write a first script for you, and `neurolab.save()` puts its result next to your other runs.
+They are points. A real neuron is a tree, and a synapse far out on a branch acts differently from one near the cell body. If that matters for you, use [`nl.Cell`](#python): it has branches, an axon and synapses at any place. For models that others published for NEURON or Brian 2, `lab new neuron` and `lab new brian2` write a first script for you, and `neurolab.save()` puts its result next to your other runs.

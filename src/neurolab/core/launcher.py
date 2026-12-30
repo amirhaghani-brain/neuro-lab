@@ -4,6 +4,7 @@ import os
 import platform
 import shlex
 import shutil
+import site
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,7 @@ from typing import List, Optional, Sequence
 
 from .calm import your_env
 from .deps import format_missing_report, missing_imports, script_imports
+from .package import packed, pip
 
 
 def get_default_editor() -> str:
@@ -75,21 +77,29 @@ def _same_or(python: Path) -> str:
     return str(python)
 
 
-def _beside(python: str, command: str) -> Optional[str]:
-    """A command that was installed together with ``python``, or on the PATH."""
+def _beside(python: str, command: str) -> List[str]:
+    """How to start a command that was installed together with ``python``, or is on the PATH. Empty when there is none."""
     candidate = Path(python).parent / command
-    return str(candidate) if candidate.exists() else shutil.which(command)
+    if candidate.exists():
+        return [str(candidate)]
+    if python == sys.executable and site.USER_BASE:
+        # Packages that were added to the AppImage. Their first line names a folder that was there only once.
+        added = Path(site.USER_BASE) / "bin" / command
+        if packed() and added.exists():
+            return [python, str(added)] if b"python" in added.read_bytes()[:200].split(b"\n")[0] else [str(added)]
+    found = shutil.which(command)
+    return [found] if found else []
 
 
-def _start_in_background(name: str, command: Optional[str], args: List[str], cwd: Path, package: str,
+def _start_in_background(name: str, command: List[str], args: List[str], cwd: Path, package: str,
                          settle: float) -> Optional[subprocess.Popen]:
     """Start a server and make sure it survives its first moments."""
     if not command:
-        _say(f"{name} is not installed. Install it with: pip install {package}", bad=True)
+        _say(f"{name} is not installed. Install it with: {pip(package)}", bad=True)
         return None
     log = tempfile.TemporaryFile()
     try:
-        process = subprocess.Popen([command, *args], cwd=str(cwd), env=your_env(), stdout=log, stderr=subprocess.STDOUT,
+        process = subprocess.Popen([*command, *args], cwd=str(cwd), env=your_env(), stdout=log, stderr=subprocess.STDOUT,
                                    stdin=subprocess.DEVNULL, start_new_session=True)
     except OSError as error:
         _say(f"{name} could not start: {error}", bad=True)
@@ -142,11 +152,11 @@ def compile_mechanisms(folder: Path, python: str) -> bool:
         return True
     compiler = _beside(python, "nrnivmodl")
     if not compiler:
-        _say(f"{folder.name}/ has NEURON .mod files, but nrnivmodl was not found. Install it with: pip install neuron",
+        _say(f"{folder.name}/ has NEURON .mod files, but nrnivmodl was not found. Install it with: {pip('neuron')}",
              bad=True)
         return False
     _say(f"Compiling {len(sources)} NEURON .mod file{'s' if len(sources) != 1 else ''}...")
-    done = subprocess.run([compiler], cwd=str(folder), env=your_env(), capture_output=True, text=True)
+    done = subprocess.run(compiler, cwd=str(folder), env=your_env(), capture_output=True, text=True)
     if done.returncode != 0:
         print((done.stdout + done.stderr).strip()[-3000:])
         _say("The .mod files did not compile, so the model was not started.", bad=True)
@@ -205,9 +215,9 @@ def _run(target_file: Path, kind: str, args: List[str], workspace: Optional[Path
     else:
         nrniv = _beside(python, "nrniv")
         if not nrniv:
-            _say("Running .hoc files needs NEURON. Install it with: pip install neuron", bad=True)
+            _say(f"Running .hoc files needs NEURON. Install it with: {pip('neuron')}", bad=True)
             return 1
-        command = [nrniv, str(target_file), "-c", "quit()", *args]
+        command = [*nrniv, str(target_file), "-c", "quit()", *args]
         uses_neuron = True
 
     if uses_neuron and not compile_mechanisms(target_file.parent, python):

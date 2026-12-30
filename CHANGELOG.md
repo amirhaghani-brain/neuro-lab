@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+NeuroLab gets a window. In it you learn by building, write neurons as equations,
+connect networks that learn, and look into a brain, with every tool beside it.
+
+### Added
+
+- **NeuroLab Studio**: `lab studio`, or `o` in the dashboard. Pages open side by
+  side in one window and stand where you left them. It runs on your computer only:
+  other computers and other websites cannot reach it.
+- **One file for any Linux**: an AppImage with its own Python. A double click opens
+  the Studio in a window of its own. `lab desktop` adds NeuroLab to the
+  application menu.
+- **Eleven learning projects**, from one leaking neuron to a brain that follows a
+  rule of yours. They teach the science, the maths, the code and the vocabulary
+  together.
+- **Neuro**, a small language for neurons and networks. An equation in the text
+  is an equation in the cell. `.neuro` files work with `lab sim` and in Python.
+- **The Station**: text on one side, the living cells, their charts and their
+  equations on the other. Python scripts run there as well.
+- **The canvas** (`lab flow`, `nl.Flow`): data, equations, neurons, networks that
+  learn and scripts as connected blocks. New blocks can be made from others or
+  written in Neuro or Python.
+- **Networks that learn** from any table or pictures, scored on examples they have
+  not seen. Ten of them, one for each digit, name 96.4% of 1,797 new numbers.
+- **Neurons with their full shape** in Python: `nl.Cell` and `nl.grow` make
+  branched cells of seven kinds and solve their cable equations.
+- **A brain that takes orders**: `nl.Brain` runs step by step, and a script can
+  read and change any region while it runs.
+- `nl.show(...)` draws results in 3D and in charts, in the Studio or as one page
+  that opens anywhere.
+- **"The maths you need"** in the guide: eleven ideas, each with a small program.
+
+### Changed
+
+- One look for the window, the reports, the guide, the pages and the terminal.
+- The code of the engine is sorted into folders by what it is for.
+- A run keeps going when a file of yours is called `random.py` or `numpy.py`.
+
+### Fixed
+
+- Facts and sources in the guide and the tools were checked against the papers and
+  the original data, and thirty of them were corrected or worded more carefully.
+
 ## [0.4.0] - 2026-12-24
 
 One workbench for three groups of people: those who learn, those who test ideas
