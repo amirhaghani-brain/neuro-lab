@@ -185,9 +185,10 @@ class Wiring:
         head = {"name": c.name, "about": c.about, "source": c.source, "licence": c.licence, "home": c.home, "notes": list(c.notes), "counted": c.counted, "neurons": len(c), "connections": int(c.chemical.size),
                 "gaps": int(c.electrical.size), "synapses": float(c.chemical.count.sum()), "how": best_way(c), "measured": c.place is not None, "labels": shown, "group": c.groups if c.groups != "name" else "",
                 "sets": [[k, int(v.size)] for k, v in c.sets.items()], "effects": {str(s): int((c.sign == s).sum()) for s in SIGNS}, "names": list(c.names(np.arange(len(c)))) if len(c) <= 3000 else None,
-                "columns": [k for k in c.labels if k != "name"], "worm": c.home == "https://openworm.org",
+                "columns": [k for k in c.labels if k != "name"], "worm": c.home == "https://openworm.org", "own": c.name not in PUBLISHED,
                 "tries": [vars(t) for t in PUBLISHED[c.name].tries] if c.name in PUBLISHED else []}
-        return packed(head, ("place", self.place(c).reshape(-1)), ("sign", (c.sign + 1).astype(np.uint8)), ("weight", (255 * weight / top).astype(np.uint8)), *codes, *threads)
+        few = [] if c.chemical.size + c.electrical.size > LINES else [("lines", np.concatenate([np.c_[x.pre, x.post, x.count, np.full(x.size, float(x is c.electrical))] for x in (c.chemical, c.electrical)]).astype(np.float32).reshape(-1))]
+        return packed(head, *few, ("place", self.place(c).reshape(-1)), ("sign", (c.sign + 1).astype(np.uint8)), ("weight", (255 * weight / top).astype(np.uint8)), *codes, *threads)
 
     # -- questions -------------------------------------------------------------------------------------------
 

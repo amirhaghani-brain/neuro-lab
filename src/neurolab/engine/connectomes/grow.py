@@ -17,6 +17,10 @@ from .diagram import Connectome
 RULES = ("space", "chance", "layers", "ring")
 
 
+GROWN = {"space": "Grown: near neurons are joined more often than far ones", "ring": "Grown: a ring whose neighbours excite each other", "layers": "Grown: groups in a row, from the senses to the muscles",
+         "chance": "Grown: every pair is joined with the same chance"}
+
+
 def grow(name: str, rule: str = "space", neurons: int = 200, *, partners: float = 12, calming: float = 0.2, synapses: float = 20, reach: float = 40.0, layers: int = 4,
          seed: int = 1) -> Connectome:
     """``partners`` is how many neurons each one sends to on average, ``calming`` the share that holds others back.
@@ -66,7 +70,7 @@ def grow(name: str, rule: str = "space", neurons: int = 200, *, partners: float 
     count = np.maximum(1, np.rint(rng.lognormal(np.log(synapses) - width ** 2 / 2, width, pre.size)))
     labels.setdefault("class", ["exciting" if s > 0 else "calming" for s in sign])
     names = [f"n{k + 1}" for k in range(n)]
-    return Connectome.made(name, names, (pre, post, count), sign=sign, place=place, labels={"name": names, **labels}, about=f"Grown by the rule '{rule}'",
+    return Connectome.made(name, names, (pre, post, count), sign=sign, place=place, labels={"name": names, **labels}, about=GROWN[rule],
                            notes=(f"grown by the rule '{rule}': {n} neurons, {partners:g} partners each, {calming:.0%} calming, {synapses:g} synapses for each connection"
                                   + (f", reach {reach:g} micrometres" if rule == "space" else f", {layers} layers" if rule == "layers" else "") + f", seed {seed}",))
 

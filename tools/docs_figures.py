@@ -151,8 +151,8 @@ def fly_taste() -> List[Any]:
     from neurolab.engine.connectomes.run import let_run
 
     fly = nl.connectome("fly")
-    tastes = [("Sugar", {"sugar-shiu": 100}), ("Something bitter", {"bitter-shiu": 100}), ("Sugar with water", {"sugar-shiu": 100, "water-shiu": 100}),
-              ("Sugar with a little bitter", {"sugar-shiu": 100, "bitter-shiu": 100}), ("Sugar with much bitter", {"sugar-shiu": 100, "bitter-shiu": 200})]
+    tastes = [("sugar", {"sugar-shiu": 100}), ("bitter", {"bitter-shiu": 100}), ("sugar, water", {"sugar-shiu": 100, "water-shiu": 100}),
+              ("sugar, bitter", {"sugar-shiu": 100, "bitter-shiu": 100}), ("sugar, much bitter", {"sugar-shiu": 100, "bitter-shiu": 200})]
     who = sorted(fly.find("MN9"), key=lambda i: str(fly.labels["side"][int(i)]))
     values = [let_run(fly, drive, trials=5).rate[who] for _, drive in tastes]
     return [pn.bars("The two feeding neurons of the fly", [name for name, _ in tastes], np.array(values).T.tolist(), "spikes per second", names=["left", "right"])]

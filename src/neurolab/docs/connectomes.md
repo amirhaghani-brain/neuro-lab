@@ -7,9 +7,9 @@ A few brains have been cut into thin slices, photographed with an electron micro
 ## Fetch one
 
 ```sh
-lab connectome                        # what there is, and what you have
-lab connectome get worm               # 17 MB
-lab connectome get fly                # 860 MB, 170 MB when it is done
+lab connectome            # what there is, and what you have
+lab connectome get worm   # 17 MB
+lab connectome get fly    # 860 MB, 170 MB when done
 ```
 
 | Name | What it is | Size |
@@ -27,9 +27,9 @@ In the [Studio](#studio), the page **Wiring** shows each one in 3D, and has read
 ## Look around
 
 ```sh
-lab connectome show worm              # how it is joined
-lab connectome show worm AVAL         # one neuron and its partners
-lab connectome find fly "MN*"         # which neurons does a word mean?
+lab connectome show worm        # how it is joined
+lab connectome show worm AVAL   # one neuron and its partners
+lab connectome find fly "MN*"   # who is meant by a word
 lab connectome path fly sugar-shiu MN9
 ```
 

@@ -20,7 +20,7 @@
     setTimeout(() => { addEventListener("pointerdown", out, true); addEventListener("keydown", key, true); const f = box.querySelector("button"); if (f) f.focus({ preventScroll: true }); }); return shut;
   };
   // A page tells the others what happened: a model was saved, a run is ready, a region was chosen.
-  const ears = new Map(); NL.on = (what, f) => { if (!ears.has(what)) ears.set(what, new Set()); ears.get(what).add(f); return () => ears.get(what).delete(f); }; NL.tell = (what, value) => (ears.get(what) || []).forEach(f => { try { f(value); } catch (e) { console.error(e); } });
+  const ears = new Map(); NL.on = (what, f) => { if (!ears.has(what)) ears.set(what, new Set()); ears.get(what).add(f); return () => ears.get(what).delete(f); }; NL.tell = (what, value) => [...(ears.get(what) || [])].forEach(f => { try { f(value); } catch (e) { console.error(e); } });
 
   // -- what is open -------------------------------------------------------------------------------------
   const desk = $("desk"), open = new Map(); let tree = null, front = null, grown = null, made = 0;

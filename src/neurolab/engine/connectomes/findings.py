@@ -173,16 +173,18 @@ def outcome(answer: Answer, intact: Optional[Answer] = None, watch: str = "") ->
         errors = None if not spikes or answer.trials < 2 else [answer.spread[top]] if intact is None else [intact.spread[top], answer.spread[top]]
         shown.insert(0, panels.bars("Who answers", [c.names(int(i)) for i in top], rows if intact is not None else rows[0], "spikes per second" if spikes else "largest change (mV)", errors=errors, names=[] if intact is None else ["all working", "silenced"],
                                     note=f"Mean and spread of {answer.trials} trials." if errors else ""))
+    listed: List[Any] = []
     table = answer.table(most=200)
     if table:
+        ids = any(r["id"] != r["name"] for r in table)
         more = [k for k in ("type", "class", "side", "transmitter") if any(r.get(k) for r in table)]
-        shown.append(panels.table("Every answer" if who.size <= 200 else f"The strongest 200 of {who.size:,}", ["Neuron", *[k.capitalize() for k in more], "Spikes per second" if spikes else "Largest change (mV)", "Spread" if spikes else "Swing (mV)", "Id"],
-                                  [[r["name"], *[r[k] for k in more], r["rate"], r["spread"], r["id"]] for r in table]))
+        listed.append(panels.table("Every answer" if who.size <= 200 else f"The strongest 200 of {who.size:,}", ["Neuron", *[k.capitalize() for k in more], "Spikes per second" if spikes else "Largest change (mV)", "Spread" if spikes else "Swing (mV)", *(["Id"] if ids else [])],
+                                   [[r["name"], *[r[k] for k in more], round(r["rate"], 2), round(r["spread"], 2), *([r["id"]] if ids else [])] for r in table]))
     if c.groups != "name" and who.size:
         words = c.labels[c.groups]
         took = sorted(((words.words[k] or "not named", int(n)) for k, n in enumerate(np.bincount(words.codes[who], minlength=len(words.words))) if n), key=lambda r: -r[1])[:14]
         shown.append(panels.bars(f"Answering neurons of each {c.groups}", [w for w, _ in took], [n for _, n in took], "neurons"))
-    rec.meta["extra_panels"], rec.meta["summary"], rec.meta["watch"] = shown, said, watch
+    rec.meta["extra_panels"], rec.meta["summary"], rec.meta["watch"] = [*shown, *listed], said, watch
     rec.meta["compared"] = intact is not None
     rec.meta["key"] = [["Neurons that answer", int(who.size), ""], *[[c.names(int(i)), float(answer.rate[i]), answer.unit] for i in seen[:6]]]
     rec.meta["notes"] = [SAME, *(["Silenced neurons can still be reached and may answer themselves, but nobody hears them."] if answer.silent.size else []),
