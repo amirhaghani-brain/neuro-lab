@@ -73,6 +73,7 @@ class Program:
     equations: Dict[str, List[Dict[str, Any]]] = field(default_factory=dict)
     numbers: List[Dict[str, Any]] = field(default_factory=list)
     seed: int = 1
+    origin: Dict[str, Dict[str, Any]] = field(default_factory=dict)       # groups that come from a wiring diagram: which one, and which of its neurons
 
     def run(self, duration: Optional[float] = None, seed: Optional[int] = None, progress: Any = None) -> Any:
         rec = C.simulate_circuit(self.spec, duration=duration, seed=self.seed if seed is None else seed, progress=progress)
@@ -82,7 +83,7 @@ class Program:
     def told(self) -> Dict[str, Any]:
         """Everything a page needs to show the program."""
         return {"name": self.name, "spec": self.spec, "lines": self.lines, "shapes": self.shapes, "watch": self.watch, "equations": self.equations,
-                "numbers": self.numbers, "seed": self.seed}
+                "numbers": self.numbers, "seed": self.seed, "origin": self.origin}
 
 
 def quantity(text: str, line: int, what: str = "") -> Quantity:
@@ -922,7 +923,8 @@ class _Reader:
                 same["paths"] += paths
                 continue
             numbers.append({**{k: v for k, v in n.items() if k != "path"}, "paths": paths})
-        return Program(self.text, self.data["name"], data, spec, self.lines, self.shapes, watch, equations, numbers, self.seed)
+        return Program(self.text, self.data["name"], data, spec, self.lines, self.shapes, watch, equations, numbers, self.seed,
+                       {g: {"diagram": d, "rows": those.tolist()} for g, (d, _, those) in self.origin.items()})
 
     def _told(self, kind: str) -> List[Dict[str, Any]]:
         """The equations of a kind of neuron, line by line, for the page that writes them out."""
