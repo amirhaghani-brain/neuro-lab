@@ -183,7 +183,7 @@ def write_neuron(plan: Plan, answer: Optional[Mapping[str, Any]] = None) -> str:
     if plan.inputs:
         out += ["trains = {name: moments(row, row[\"count\"]) for name, row in senders.items()}", ""]
     if plan.ways:
-        out += ["for row in connections:", '    listeners = cells[row["to"]]', '    inside = row["from"] in cells', f'    many = len(cells[row["from"]]) if inside else {"senders[row[\"from\"]][\"count\"]" if plan.inputs else "0"}',
+        out += ["for row in connections:", '    listeners = cells[row["to"]]', '    inside = row["from"] in cells', '    many = len(cells[row["from"]]) if inside else ' + ('senders[row["from"]]["count"]' if plan.inputs else "0"),
                 '    for i, j, weight, delay in zip(*wire(row, many, len(listeners), row["from"] == row["to"])):', "        if inside:",
                 '            wire_ = h.NetCon(cells[row["from"]][i], listeners[j], 0, delay, weight)', '            wire_.weight[1] = row["receptor"]']
         if plan.inputs:
