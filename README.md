@@ -33,13 +33,15 @@ chmod +x NeuroLab-*-x86_64.AppImage
 **Or with Python** 3.10 or newer:
 
 ```bash
-pip install neurolab-cli
+pip install https://github.com/amirhaghani-brain/neuro-lab/releases/download/v0.5.0/neurolab_cli-0.5.0-py3-none-any.whl
 lab studio                  # the window
 lab                         # the same tools in the terminal
 ```
 
-`pip install "neurolab-cli[files]"` adds readers for NWB, ABF, MATLAB and other
-files, and `"neurolab-cli[all]"` also Brian 2, NEURON, Nengo and snnTorch.
+PyPI still has the older 0.1.7, without the window, so `pip install neurolab-cli`
+alone does not give you this version. Once 0.5.0 is installed,
+`pip install neo h5py scipy` adds readers for NWB, ABF, MATLAB and other files, and
+`pip install brian2 neuron nengo snntorch` adds other simulators.
 
 ## The Studio
 
