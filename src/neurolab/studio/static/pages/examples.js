@@ -103,7 +103,7 @@ rain on I at 1200 Hz strength 0.5 mV
 
 cell leaky N[120]
 N -> N  strength 9 mV near 0.02 delay 2 ms
-push N with 40 from 5 to 9 ms part 0% to 4%
+push N with 60 from 5 to 9 ms part 0% to 4%
 rain on N at 30 Hz strength 2 mV
 ` },
     { id: "learn", name: "Synapses that learn", about: "Inputs that arrive just before a spike grow stronger", text: `# Spike timing: what helped to fire is kept.
@@ -114,7 +114,7 @@ neuron leaky
 
 cell leaky A
 source S[40] at 14 Hz
-S -> A  strength 1.1 mV learns
+S -> A  strength 1.5 mV learns
 ` },
     { id: "py-cell", lang: "python", name: "A whole neuron, and an electrode", about: "Python: a pyramidal cell with 960 pieces of membrane", text: `# A neuron with all its branches. Every piece of membrane is computed.
 import neurolab as nl

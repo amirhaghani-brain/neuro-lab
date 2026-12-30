@@ -70,6 +70,8 @@ def rerun(rec: Recording, **changes: Any) -> Recording:
     kind = m.get("kind")
     if kind == "analysis":
         raise ValueError(f"'{rec.name}' is an analysis. Make it again with: {m.get('command') or 'the same command'}")
+    if kind == "shape" or m.get("scripted"):
+        raise ValueError(f"'{rec.name}' came from a script. What the script did on the way is not in the result, so run the script again to repeat it.")
     params = {**(m.get("params") or {}), **changes.get("params", {})}
     duration = float(changes.get("duration", rec.duration))
     seed, dt = int(changes.get("seed", m.get("seed", 1))), float(changes.get("dt", m.get("dt", 0.1)))
