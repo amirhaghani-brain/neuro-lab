@@ -50,7 +50,7 @@ Large type is set closer: `-.02em` from about 26 px, `-.035em` for the greeting.
 
 ## Controls
 
-A button is 36 px high, the big one 46, a field 38. An answer in the welcome is 62 to 88. Where a finger goes, nothing is less than 44. Take them from `NL.button` and `NL.segment`, and they behave the same everywhere: `--raise` under the pointer, `--press` when pressed, 45 % when closed.
+A button is 36 px high, the big one 46, a field 38. An answer in the welcome is 56 to 88, a language 44. Where a finger goes, nothing is less than 44. Take them from `NL.button` and `NL.segment`, and they behave the same everywhere: `--raise` under the pointer, `--press` when pressed, 45 % when closed.
 
 ## Motion
 
@@ -67,7 +67,8 @@ Only a thing with a cause moves. Nothing loops to be looked at. At rest, a cell 
 | a layer leaves | .48 s | `ease-out` |
 
 - Move with `transform` and `opacity`. Paint what stands still once, and draw only what moves on every frame. No blur on a frame.
-- The person never waits for a motion: a click, a key or a new choice ends it.
+- The person never waits for a motion. A click or a key ends it, or is kept and done when it has arrived.
+- 60 frames a second without a graphics card is the aim. Where a machine cannot do it, what is far away goes first, never what can be touched.
 - With reduced motion nothing travels, grows or has to be pulled. Pictures change with a fade of .19 s, and everything still works.
 
 ## The charge gesture

@@ -8,11 +8,12 @@
 
   // -- lines ----------------------------------------------------------------------------------------------------
   // branch(lots, { x, y, a, w, long }) grows a branch from a point, in direction A and with width W, into a list of lines.
-  // A line is a list of [x, y, width, way from the soma]. It bends a little at every step and keeps its direction on the whole.
+  // A line is a list of [x, y, width, way from the soma]. It keeps its direction on the whole, and turns away from where ROOM(x, y) says no.
   const branch = (lots, { x, y, a, w, end = .8, long, far = 0, deep = 2, room = null, u = 1, forks = 1 }, out = []) => {
-    const step = 5 * u, n = max(4, round(long / step)), pts = [[x, y, w, far]]; let way = a, bend = 0, side = lots() < .5 ? 1 : -1, since = 0;
+    const step = 5 * u, n = max(4, round(long / step)), pts = [[x, y, w, far]]; let way = a, bend = 0, side = lots() < .5 ? 1 : -1, since = 0; const free = (to, steps) => room(x + cos(to) * step * steps, y + sin(to) * step * steps);
     for (let i = 1; i <= n; i++) {
-      bend = bend * .84 + (lots() - .5) * .13; way += bend + (a - way) * .045; x += cos(way) * step; y += sin(way) * step; if (room && !room(x, y)) break;
+      bend = bend * .84 + (lots() - .5) * .13; way += bend + (a - way) * .045; if (room && !free(way, 11)) way += (free(way + .7, 11) ? 1 : free(way - .7, 11) ? -1 : side) * .15;
+      x += cos(way) * step; y += sin(way) * step; if (room && !room(x, y)) { const m = min(pts.length - 1, 16); for (let k = 0; k < m; k++) { const q = pts[pts.length - 1 - k]; q[2] = min(q[2], end * u + (w - end * u) * (k / m) ** .8); } break; }
       const s = i / n; since++; pts.push([x, y, (w + (end * u - w) * s ** .75) * (1 + .1 * sin(i * .7 + a * 9)), far + i * step]);
       if (deep > 0 && s > .1 && s < .86 && since > 5 && lots() < .1 * forks) { since = 0; side = -side; branch(lots, { x, y, a: way + side * (.5 + .5 * lots()), w: pts[i][2] * (.6 + .16 * lots()), end, long: long * (1 - s) * (.55 + .5 * lots()) + 26 * u, far: far + i * step, deep: deep - 1, room, u, forks }, out); way -= side * .13; }
     }
