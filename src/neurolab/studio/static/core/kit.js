@@ -204,7 +204,7 @@ window.NL = Object.assign(window.NL || {}, { pages: {}, lessons: [], data: {} })
     const host = el("div", { class: "knob" }, el("label", { for: id }, short ? el("b", {}, short) : null, short ? ` ${label}` : label), el("span", { class: "value" }, field, shown ? el("i", {}, shown) : null), range);
     const paint = () => {
       const part = (into(now) - into(low)) / (into(high) - into(low)) * 100;
-      range.style.setProperty("--p", NL.clamp(part, 0, 100) + "%"); field.value = num(now, digits); field.style.width = `calc(${Math.max(2.5, field.value.length)}.0ch + 11px)`;
+      range.style.setProperty("--p", NL.clamp(part, 0, 100) + "%"); field.value = num(now, digits); field.style.width = `calc(${Math.max(2, field.value.length)}ch + 11px)`;
       host.classList.toggle("changed", usual != null && Math.abs(now - usual) > 1e-9 * (1 + Math.abs(usual)));
     };
     range.addEventListener("input", () => { now = +from(+range.value).toPrecision(4); if (step && !log) now = +(Math.round(now / step) * step).toPrecision(8); paint(); onInput(now); });
