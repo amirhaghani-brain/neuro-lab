@@ -2,7 +2,7 @@
 
 from typing import Any
 
-__version__ = "0.5.0b2"
+__version__ = "0.5.0"
 
 _API = ("Brain", "Cell", "connectome", "Flow", "Network", "Recording", "Run", "Stimulus", "Trace", "Shape", "decode", "digits", "export", "grow", "neuro", "open_model", "open_recording", "plot",
         "practice", "read_swc", "recording", "save", "show", "simulate", "sort")

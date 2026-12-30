@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
 NeuroLab gets a window. In it you learn by building, write neurons as equations,
 connect networks that learn, and look into a brain, with every tool beside it.
 
@@ -80,7 +82,7 @@ connect networks that learn, and look into a brain, with every tool beside it.
 
 One workbench for three groups of people: those who learn, those who test ideas
 of their own, and those who know what they need. It has 28 tools, 28 pages of
-documentation, and a new part for neuroengineering. (0.3.0 was never released.)
+documentation, and a new part for neuroengineering. (0.3.0 and 0.4.0 were never released on their own.)
 
 ### Added
 
@@ -281,7 +283,7 @@ Initial release: the terminal-native Neuro-Lab command center.
 - LazyVim / Neovim workspace integration.
 - Adaptive layout that scales from compact split panes to widescreen.
 
-[Unreleased]: https://github.com/amirhaghani-brain/neuro-lab/compare/v0.3.0...HEAD
-[0.3.0]: https://github.com/amirhaghani-brain/neuro-lab/compare/v0.1.7...v0.3.0
+[Unreleased]: https://github.com/amirhaghani-brain/neuro-lab/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/amirhaghani-brain/neuro-lab/compare/v0.1.7...v0.5.0
 [0.1.7]: https://github.com/amirhaghani-brain/neuro-lab/compare/v0.1.0...v0.1.7
 [0.1.0]: https://github.com/amirhaghani-brain/neuro-lab/releases/tag/v0.1.0

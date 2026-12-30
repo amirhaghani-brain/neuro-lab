@@ -144,6 +144,20 @@ def test_a_saved_run_can_be_repeated_exactly(ask: Request, tmp_path: Path) -> No
     assert run.report.read_text(encoding="utf-8").startswith("<!doctype html>")
 
 
+def test_a_run_that_a_script_changed_on_the_way_says_so() -> None:
+    from neurolab.engine.brains.program import Brain
+
+    b = Brain(seed=1)
+
+    @b.at(50)
+    def stop(ms: float) -> None:
+        b["left precentral"].silence()
+
+    out = b.run(100)
+    with pytest.raises(ValueError, match="run the script again"):
+        rerun(out)
+
+
 def test_runs_are_found_by_number_name_and_last(tmp_path: Path) -> None:
     from datetime import datetime
 
