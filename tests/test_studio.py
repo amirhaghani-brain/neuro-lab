@@ -281,3 +281,24 @@ def test_the_window_makes_tools_and_packs_and_looks_before_it_adds(window, tmp_p
         assert other.raw("/api/packs/look", b"not a zip")[0] == 400 and not [f for f in (other.studio.jobs.scratch / "packs").iterdir() if f.stem != seen["token"]]
     finally:
         other.close()
+
+
+def test_every_space_leads_to_pages_that_exist():
+    """A space names its pages. Each of them is made somewhere, and every space has a start of its own."""
+    spaces = (STATIC / "core" / "spaces.js").read_text(encoding="utf-8")
+    code = "\n".join(p.read_text(encoding="utf-8") for p in STATIC.rglob("*.js"))
+    rows = dict(re.findall(r"^    (\w+): \{ name: \"\w+\".*?pages: \[([^\]]*)\]", spaces, re.M))
+    assert set(rows) == {"learn", "work", "build"}
+    for space, pages in rows.items():
+        for page in re.findall(r"\"(\w+)\"", pages):
+            assert re.search(rf"NL\.pages\.{page} = ", code), f"{space} leads to {page}, which nobody makes"
+        assert "S.start = " in (STATIC / "spaces" / f"{space}.js").read_text(encoding="utf-8")
+
+
+def test_larger_text_enlarges_every_text_of_the_window(window):
+    """The style sheets have plain sizes. The server hands them out so that one setting enlarges them all."""
+    for name in ("studio.css", "spaces/learn.css", "spaces/work.css", "spaces/build.css", "welcome/welcome.css"):
+        status, body, _ = window.ask(f"/static/{name}")
+        assert status == 200
+        plain = [s for s in re.findall(r"font(?:-size)?:([^;}]*\d(?:\.\d+)?px[^;}]*)", body.decode()) if "var(--t" not in s]
+        assert not plain, f"{name} has sizes that do not grow: {plain[:3]}"
