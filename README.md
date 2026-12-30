@@ -3,6 +3,15 @@
 </p>
 
 <p align="center">
+  <b>English</b> ·
+  <a href="https://github.com/amirhaghani-brain/neuro-lab/blob/main/translations/README.fr.md">Français</a> ·
+  <a href="https://github.com/amirhaghani-brain/neuro-lab/blob/main/translations/README.de.md">Deutsch</a> ·
+  <a href="https://github.com/amirhaghani-brain/neuro-lab/blob/main/translations/README.fa.md">فارسی</a> ·
+  <a href="https://github.com/amirhaghani-brain/neuro-lab/blob/main/translations/README.ar.md">العربية</a> ·
+  <a href="https://github.com/amirhaghani-brain/neuro-lab/blob/main/translations/README.zh-CN.md">简体中文</a>
+</p>
+
+<p align="center">
   <b>Learn how neurons compute by building them. Then measure, model and connect your own.</b><br>
   One window on your own computer, with 30 instruments behind it. Free, open, and offline.
 </p>
