@@ -5,7 +5,8 @@
 // where the browser cannot do that. Places are points of the window in CSS pixels.
 //   P = NL.sight.deep({ host, lost })   throws where there is no 3D, and calls LOST when the graphics card is taken away
 //   P.fit(F)               everything stands anew. F: { W, H, u, up, low, rtl, dark, at, turns, names: [{ id, node }],
-//                          spots: [{ ends: [[x, y], ...], body: [x, y], top }] } with one spot for every question; TURNS is the one that may change the colours
+//                          spots: [{ ends: [[x, y], ...], body: [x, y], top }] } with one spot for every question; TURNS is the one that may change the colours,
+//                          WORDS where those of the end begin: [left, top, right]
 //   P.arm(k, i, s)         where a light stands on branch I of cell K, 0 at the answer, 1 at the body
 //   P.open()               the first moment
 //   P.set(k, id)           be at cell K at once, or at the end, with the space ID chosen
@@ -80,8 +81,8 @@
     const dark = () => got.theme === "dark" || (got.theme === "" && matchMedia("(prefers-color-scheme: dark)").matches);
     const layout = () => {
       W = layer.clientWidth; H = layer.clientHeight; up = W <= 760 && H > W * .9; low = !up && H < 560; u = up ? clamp(min(W / 560, H / 1000), .56, .95) : clamp(min(W / 1440, H / 860), .66, 1.35); ratio = clamp(Math.sqrt(3.1e6 / (W * H)), 1, min(devicePixelRatio || 1, 2)); layer.classList.toggle("up", up); layer.classList.toggle("low", low); layer.classList.toggle("tight", up && H < 740); panels.forEach(fit);
-      spots = ask.map((_, k) => stand(k)); lights.width = round(W * ratio); lights.height = round(H * ratio); C = palette(dark()); dirty = true;
-      const key = JSON.stringify([W, H, rtl, spots]); if (key === fitted) return; fitted = key; P.fit({ W, H, u, ratio, up, low, rtl, dark: C.dark, at, turns: ask.findIndex(q => q.key === "theme"), names: panels[ask.length].names, spots });
+      spots = ask.map((_, k) => stand(k)); const coda = panels[ask.length].node.firstChild, [x, y] = spot(coda), words = rtl ? [x, y, x + coda.offsetWidth] : [x - coda.offsetWidth, y, x]; lights.width = round(W * ratio); lights.height = round(H * ratio); C = palette(dark()); dirty = true;
+      const key = JSON.stringify([W, H, rtl, spots]); if (key === fitted) return; fitted = key; P.fit({ W, H, u, ratio, up, low, rtl, dark: C.dark, at, turns: ask.findIndex(q => q.key === "theme"), names: panels[ask.length].names, words, spots });
     };
     const repaint = () => { if (C.dark === dark()) return; C = palette(dark()); P.paint(C.dark); dirty = true; };
 
@@ -119,7 +120,7 @@
     const rest = () => { busy = false; P.ahead(at); };
     const move = k => { at = k; v = REST; input = null; P.set(k, got.goal || "learn"); show(k); if (k === ask.length) finale(); else rest(); };
     const fade = (f, ms = 190) => { busy = true; stage.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: "forwards" }); scene.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: "forwards" }).finished.then(() => { if (shut) return; f(); busy = at === ask.length; for (const e of [stage, scene]) { e.getAnimations().forEach(a => a.cancel()); e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms }); } if (!busy) rest(); }); };
-    const back = k => { if (busy || k < 0 || k >= at) return; if (calm()) { fade(() => move(k)); return; } busy = true; input = null; away(at, 220); at = going = k; const mine = P; setTimeout(() => { if (!shut) show(k); }, 380); P.back(k).then(() => { if (shut || mine !== P) return; going = -1; v = REST; rest(); }); };
+    const back = k => { if (busy || k < 0 || k >= at) return; if (calm()) { fade(() => move(k)); return; } busy = true; input = null; away(at, 220); at = going = k; const mine = P; setTimeout(() => { if (!shut) show(k); }, plain ? 380 : 620); P.back(k).then(() => { if (shut || mine !== P) return; going = -1; v = REST; rest(); }); };
 
     // -- the end: your network, and the space you start in --
     // After the last answer a click or any key goes straight in.

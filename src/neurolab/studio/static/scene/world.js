@@ -27,7 +27,7 @@
       if (pts.length > 1) out.push({ pts, rad, path, level, arm }); return [q, e, from + n * step, pts, path, end];
     };
     const tree = (p, d, long, w, from, level, pull) => {
-      const [q, e, at, pts, path, end] = walk(p, d, long * (.75 + .5 * r()), w, w * .72, from, level, pull, -1);
+      const [q, e, at, pts, path, end] = walk(p, d, long * (.75 + .5 * r()), w, w * (level >= forks ? .22 : .72), from, level, pull, -1);
       if (level >= forks || end) return; const side = unit(cross(e, dir())), a = .3 + .34 * r();
       for (const s of [1, -1]) tree(q, unit(add(mul(e, cos(a)), side, sin(a) * s * (s > 0 ? 1 : .8))), long * (.7 + .4 * r()), w * (s > 0 ? .7 : .56), at, level + 1, pull);
       if (level === 0) for (let k = 0; k < 2; k++) { const i = floor(pts.length * (.4 + .5 * r())); tree(pts[i], unit(add(mul(e, .55), dir())), long * .7, w * .46, path[i], max(2, forks - 1), pull); }
@@ -194,14 +194,15 @@ void main(){float k=off(texture(z,q).r);vec4 s=texture(x,q),A=texture(a,q),B=tex
     // How far the air reaches before things are lost in it: HAZE of a view, or what fits its distance.
     haze(G, d = G.dist) { return G.haze || max(46, d * 1.5); }
     // The flight along an axon. The camera leaves the place where it stands, falls in behind the tip, and rises in front of the next cell.
-    // ON is told how far it is, 0 to 1. GROWING: the axon grows in front of the camera instead of carrying a spike, and the next cell opens at the end.
-    ride(l, view, { ms = 3400, on = null, growing = false, close = 12, lead = 6, blur = 1.5 } = {}) {
+    // ON is told how far it is, 0 to 1. CLOSE, LEAD, BLUR and SHIFT say how the camera goes along: how near, how far ahead it looks, how much of
+    // the rest is out of focus, and where the tip stands in the window on the way. GROWING: the axon grows in front of the camera instead of carrying a spike, and the next cell opens at the end.
+    ride(l, view, { ms = 3400, on = null, growing = false, close = 12, lead = 6, blur = 1.5, shift = null } = {}) {
       const a = { ...this.now, shift: [...this.now.shift] }, b = this.whole(a, view), d0 = facing(a.yaw, a.pitch), d1 = facing(b.yaw, b.pitch), next = l.to; let side = null;
       if (growing) { l.grow = 0; next.grow = 0; next.faint = l.faint = 0; } const run = k => {
         const s = clamp((k - .06) / .8), tip = s * l.long; if (growing) { l.grow = tip / l.long; next.grow = soft((k - .74) / .26); next.life = max(next.life, soft((k - .8) / .2) * .8); } else { l.pulse = k >= .9 ? tip + (k - .9) / .1 * l.tail * 6 : tip; l.power = 1 - soft((k - .88) / .12); if (k > .84) next.flash = max(0, 1 - abs(k - .9) / .06) * .5; } if (k >= 1) { l.pulse = -1; }
         const [p, t] = this.point_(l.line, min(l.long, tip + lead * .4)), off = side = side || unit(cross(t, [0, 0, 1])), out = 1 - soft(k / .3), into = glide((k - .56) / .44), chase = unit(add(add(mul(t, .92), off, -.34), [0, 0, -.2]));
         let at = between(p, a.at, out); at = between(at, b.at, into); let d = unit(add(mul(d0, soft(1 - k / .42)), chase, soft(k / .3) * (1 - soft((k - .5) / .42)))); d = unit(add(mul(d, 1 - into + 1e-4), d1, into)); const cruise = log(close), dist = exp(mixed(mixed(cruise, log(a.dist), 1 - soft(k / .36)), log(b.dist), into)), m = clamp(soft(k / .25) - into);
-        this.now = { ...this.mixed(a, b, soft(k)), at, along: k >= 1 ? undefined : d, dist, shift: [mixed(a.shift[0], b.shift[0], k < .3 ? soft(k / .3) * .5 : .5 + .5 * into), mixed(a.shift[1], b.shift[1], k < .3 ? soft(k / .3) * .5 : .5 + .5 * into)], roll: .1 * sin(k * PI) * m, blur: mixed(mixed(a.blur, b.blur, soft(k)), blur, m) }; if (k >= 1) { this.now = { ...b, shift: [...b.shift] }; delete this.now.along; } if (on) on(k);
+        this.now = { ...this.mixed(a, b, soft(k)), at, along: k >= 1 ? undefined : d, dist, shift: [0, 1].map(i => mixed(mixed(a.shift[i], b.shift[i], k < .3 ? soft(k / .3) * .5 : .5 + .5 * into), shift ? shift[i] : 0, shift ? m : 0)), roll: .1 * sin(k * PI) * m, blur: mixed(mixed(a.blur, b.blur, soft(k)), blur, m) }; if (k >= 1) { this.now = { ...b, shift: [...b.shift] }; delete this.now.along; } if (on) on(k);
       };
       return this.move(ms, run, x => x < .5 ? soft(x * .92 + .0) * 1.0 + x * .08 : soft(x * .92) + x * .08 + (1 - soft(.92) - .08) * (x * 2 - 1));
     }
@@ -220,17 +221,21 @@ void main(){float k=off(texture(z,q).r);vec4 s=texture(x,q),A=texture(a,q),B=tex
     // -- the picture --
     // The colours come from the page, so that the picture stands in it without an edge.
     colours(night = null) { const read = n => { const i = document.createElement("i"); i.style.color = `var(--${n})`; (this.canvas.isConnected ? this.canvas.parentElement : document.body).append(i); const m = getComputedStyle(i).color.match(/[\d.]+/g).map(Number); i.remove(); return m.slice(0, 3).map(x => (x / 255) ** 2.2); }, bg = read("bg"), a = read("a"); this.night = night ?? bg[1] < .2; this.ground = bg; this.teal = this.night ? a.map(x => min(1, x * 1.5)) : a; this.skin = this.night ? [.50, .54, .60] : [.30, .335, .38]; this.wake(); return this; }
-    wake() { if (this.due || this.closed) return; this.due = requestAnimationFrame(t => { this.due = 0; this.frame(t); }); }
+    wake() { this.still = false; if (this.due || this.closed) return; this.due = requestAnimationFrame(t => { this.due = 0; this.frame(t); }); }
     frame(t) {
       const dt = min(.05, this.last && t - this.last < 200 ? (t - this.last) / 1000 : .016), real = this.last ? t - this.last : 16; this.last = t; if (this.closed || !this.canvas.clientWidth) return; this.clock += dt;
       for (const m of [...this.moves]) { m.rate += (m.pace - m.rate) * (1 - exp(-min(real, 50) / 70)); m.t += min(real, 50) * m.rate; const k = min(1, m.t / m.ms); m.step(k >= 1 ? 1 : m.ease(k)); if (k >= 1) { this.moves.delete(m); m.done(); } }
       let left = 0; const q = 1 - exp(-dt * 4); for (const i of [0, 1]) { const d = this.lean[i] - this.sway[i]; this.sway[i] += d * q; left += abs(d); }
       if (this.tick) this.tick(dt); this.draw(); if (this.after) this.after(this);
-      if (this.auto && this.moves.size && real < 200) { this.slow = mixed(this.slow, real, .08); if (this.slow > 27) { this.slow = 16; if (!this.plain && this.quality <= .75) { this.plain = true; this.quality = .85; this.T = null; } else this.quality = max(.45, this.quality - .15); } }
-      if (this.moves.size || left > 2e-4 || this.busy) this.wake(); else { this.last = 0; this.slow = min(this.slow, 16); }
+      if (this.auto && this.moves.size && real < 200) { this.slow = mixed(this.slow, real, .08); if (this.slow > 27) { this.slow = 16; this.easy = 0; if (this.raised) this.most = this.quality - .15; if (!this.plain && this.quality <= .75) { this.plain = true; this.quality = .85; this.T = null; } else this.quality = max(.45, this.quality - .15); }
+        // A slow start is no reason to stay coarse: after a second of easy frames it goes up again, once for every time it went down.
+        else if (this.slow < 18.5 && this.quality < (this.most ?? .85)) { if ((this.easy = (this.easy || 0) + 1) > 60) { this.easy = 0; this.raised = true; this.quality += .15; } } else this.easy = 0; }
+      if (this.moves.size || left > 2e-4 || this.busy) this.wake(); else { this.last = 0; this.slow = min(this.slow, 16); this.settle(); }
     }
+    // Where the graphics are weak, the picture is coarser while it moves. As soon as it stands still it is drawn once more, sharp.
+    settle() { clearTimeout(this.later); if (this.quality >= 1) return; this.later = setTimeout(() => { if (this.closed || this.due || this.moves.size) return; this.still = true; this.draw(); if (this.after) this.after(this); }, 160); }
     fit() {
-      const gl = this.gl, c = this.canvas, most = this.plain ? 1.5 : 2, r = min(devicePixelRatio || 1, most) * this.quality, w = max(2, round(c.clientWidth * r)), h = max(2, round(c.clientHeight * r)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; this.T = null; } if (this.plain || this.T) return;
+      const gl = this.gl, c = this.canvas, most = this.plain ? 1.5 : 2, r = min(devicePixelRatio || 1, most) * (this.still ? 1 : this.quality), w = max(2, round(c.clientWidth * r)), h = max(2, round(c.clientHeight * r)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; this.T = null; } if (this.plain || this.T) return;
       if (this.old) this.old.forEach(f => f()); this.old = []; const T = this.T = [], many = min(4, gl.getParameter(gl.MAX_SAMPLES)), fb = gl.createFramebuffer(), rb = [gl.createRenderbuffer(), gl.createRenderbuffer()]; gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
       gl.bindRenderbuffer(gl.RENDERBUFFER, rb[0]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, many, gl.RGBA16F, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb[0]); gl.bindRenderbuffer(gl.RENDERBUFFER, rb[1]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, many, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb[1]); T.push({ fb, w, h }); this.old.push(() => { gl.deleteFramebuffer(fb); rb.forEach(x => gl.deleteRenderbuffer(x)); });
       const flat = (a, b, deep) => { const f = gl.createFramebuffer(), tx = []; gl.bindFramebuffer(gl.FRAMEBUFFER, f); const put = (kind, at, filter) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, kind, a, b); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, filter); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); gl.framebufferTexture2D(gl.FRAMEBUFFER, at, gl.TEXTURE_2D, t, 0); tx.push(t); }; put(gl.RGBA16F, gl.COLOR_ATTACHMENT0, gl.LINEAR); if (!deep) { put(gl.R16F, gl.COLOR_ATTACHMENT1, gl.LINEAR); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); } if (deep) put(gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT, gl.NEAREST); T.push({ fb: f, tx, w: a, h: b }); this.old.push(() => { gl.deleteFramebuffer(f); tx.forEach(x => gl.deleteTexture(x)); }); };
@@ -259,7 +264,7 @@ void main(){float k=off(texture(z,q).r);vec4 s=texture(x,q),A=texture(a,q),B=tex
       }
       gl.bindVertexArray(null); for (const it of this.labels) { const p = it.place(); if (!p) { it.node.style.visibility = "hidden"; continue; } const [x, y, w] = this.project(p, M); it.node.style.visibility = w > 0 ? "visible" : "hidden"; it.node.style.transform = `translate(${x.toFixed(1)}px,${(y - it.up * near / max(.1, w)).toFixed(1)}px)`; it.node.style.setProperty("--far", (w / M.d).toFixed(3)); }
     }
-    close() { this.closed = true; cancelAnimationFrame(this.due); this.see.disconnect(); this.canvas.removeEventListener("webglcontextlost", this.lost); this.moves.clear(); const x = this.gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); }
+    close() { this.closed = true; cancelAnimationFrame(this.due); clearTimeout(this.later); this.see.disconnect(); this.canvas.removeEventListener("webglcontextlost", this.lost); this.moves.clear(); const x = this.gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); }
   };
   NL.World.glide = glide; NL.World.soft = soft;
 })(globalThis.NL || (globalThis.NL = {}));
