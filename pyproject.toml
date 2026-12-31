@@ -71,7 +71,7 @@ where = ["src"]
 version = { attr = "neurolab.__version__" }
 
 [tool.setuptools.package-data]
-"neurolab" = ["templates/*", "tui/*.tcss", "views/*.html", "views/*.css", "views/*.js", "views/fonts/*", "studio/DESIGN.md", "studio/static/**/*", "data/*", "data/flows/*", "data/neurons/*.toml", "data/networks/*.toml", "docs/*.md", "docs/figures/*"]
+"neurolab" = ["templates/*", "tui/*.tcss", "views/*.html", "views/*.css", "views/*.js", "views/fonts/*", "studio/*.md", "studio/static/**/*", "data/*", "data/flows/*", "data/neurons/*.toml", "data/networks/*.toml", "docs/*.md", "docs/figures/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

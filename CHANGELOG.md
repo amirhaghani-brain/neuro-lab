@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A welcome** at the first start: three questions that you answer by pulling a
+  light into a neuron until it fires. They decide how much is explained, where you
+  start and how the Studio looks. You can skip them, and change every answer later
+  under **You**. The answers stay on your computer.
+- **Three spaces** in the Studio: **Learn**, a path of projects; **Work**, a desk for
+  one recording and the questions you ask it; and **Build**, a workshop for code,
+  blocks and tools of your own. Each shows only what belongs there.
+- **Spaces side by side**: two or all three stand next to each other, and a model, a
+  recording, a program or a result can be dragged from one to the next.
+- **Larger text** for the whole window, the guide and the reports, in three sizes.
+- Under many tools, a link to the project in which you build what is behind it.
+- The Studio is ready for other languages, also for those that run from right to left.
 - **Questions that come back.** The ideas of a finished project return after 7,
   21, 60 and 150 days, mixed and with new numbers. An idea counts as learned
   when you still knew it, without help, three weeks later.
@@ -31,6 +43,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- "Look at it", after a recording was dropped on the window, opened the wrong tool.
+- A tool could keep the settings of the tool before it when you changed quickly.
+- NeuroLab opens in a window of its own when the browser comes from Flatpak, as it
+  often does on Fedora. Until now it opened as an ordinary page of that browser.
+- When a browser fails to open the window, NeuroLab tries the next one that is
+  installed before it falls back to an ordinary page.
 - A slider with whole steps on a logarithmic scale could give a fraction. In
   project 9 that stopped the decoder.
 
