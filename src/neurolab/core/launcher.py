@@ -14,7 +14,9 @@ from typing import List, Optional, Sequence
 
 from .calm import your_env
 from .deps import format_missing_report, missing_imports, script_imports
-from .package import packed, pip
+from .package import WINDOWS, packed, pip
+
+PYTHON = Path("Scripts/python.exe" if WINDOWS else "bin/python")       # in a virtual environment
 
 
 def get_default_editor() -> str:
@@ -26,7 +28,7 @@ def get_default_editor() -> str:
     for candidate in ["nvim", "vim", "micro", "nano", "code", "gedit"]:
         if shutil.which(candidate):
             return candidate
-    return "nano"
+    return "notepad" if WINDOWS else "nano"
 
 
 def get_editor_name() -> str:
@@ -56,14 +58,14 @@ def python_for(script: Path, workspace: Optional[Path] = None) -> str:
         if folder == Path.home() or folder == folder.parent:
             break
         for name in (".venv", "venv"):
-            candidate = folder / name / "bin" / "python"
+            candidate = folder / name / PYTHON
             if candidate.exists() and os.access(candidate, os.X_OK):
                 return _same_or(candidate)
         if stop and folder == stop:
             break
     active = os.environ.get("VIRTUAL_ENV")
-    if active and (Path(active) / "bin" / "python").exists():
-        return _same_or(Path(active) / "bin" / "python")
+    if active and (Path(active) / PYTHON).exists():
+        return _same_or(Path(active) / PYTHON)
     return sys.executable
 
 
@@ -79,6 +81,11 @@ def _same_or(python: Path) -> str:
 
 def _beside(python: str, command: str) -> List[str]:
     """How to start a command that was installed together with ``python``, or is on the PATH. Empty when there is none."""
+    if WINDOWS:
+        # Beside python.exe in a virtual environment, in the folder Scripts otherwise. The word needs an ending such as .exe.
+        added = os.path.join(site.USER_BASE or "", f"Python{sys.version_info[0]}{sys.version_info[1]}", "Scripts")
+        found = shutil.which(command, path=os.pathsep.join([str(Path(python).parent), str(Path(python).parent / "Scripts"), added])) or shutil.which(command)
+        return [found] if found else []
     candidate = Path(python).parent / command
     if candidate.exists():
         return [str(candidate)]
@@ -241,7 +248,7 @@ def _run(target_file: Path, kind: str, args: List[str], workspace: Optional[Path
 def open_in_editor(target_file: Path, editor_cmd: Optional[str] = None) -> int:
     """Open target file or directory in editor interactively."""
     editor = editor_cmd or get_default_editor()
-    cmd_parts = shlex.split(editor)
+    cmd_parts = [editor] if WINDOWS and shutil.which(editor) else shlex.split(editor, posix=not WINDOWS)
     cmd = cmd_parts + [str(target_file)]
     cwd_dir = target_file if target_file.is_dir() else target_file.parent
     if not cwd_dir.exists():
@@ -252,7 +259,7 @@ def open_in_editor(target_file: Path, editor_cmd: Optional[str] = None) -> int:
     except Exception as e:
         print(f"\033[1;31m[-] Error launching editor ({editor}): {e}\033[0m")
         # Fallback to direct nvim or nano
-        for fallback in ["nvim", "nano", "vi"]:
+        for fallback in ["nvim", "nano", "vi", "notepad"]:
             if shutil.which(fallback):
                 print(f"\033[1;33m[!] Falling back to {fallback}...\033[0m")
                 try:

@@ -110,7 +110,7 @@ def run_diagnostics(deep: bool = False) -> List[DiagnosticCheck]:
         category="Environment",
         status="OK" if sys.version_info >= (3, 10) else "FAIL",
         version=".".join(map(str, sys.version_info[:3])),
-        details=f"{sys.executable} ({'virtual environment' if is_venv else 'inside the AppImage' if packed() else 'system Python'})",
+        details=f"{sys.executable} ({'virtual environment' if is_venv else 'inside the application' if packed() else 'system Python'})",
     ))
 
     cc_path = next((p for p in map(shutil.which, ("gcc", "clang", "cc")) if p), None)

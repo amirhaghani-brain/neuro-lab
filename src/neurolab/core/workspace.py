@@ -442,7 +442,7 @@ def create_file_from_template(tool_id: str, filename: str, workspace: Path) -> P
     home = workspace / tool.target_dir
 
     # Prevent absolute path escaping outside target directory
-    if fn_path.is_absolute():
+    if fn_path.anchor:                       # also C:name and \name on Windows, which count as relative there
         if fn_path.is_relative_to(home):
             fn_path = fn_path.relative_to(home)
         elif fn_path.is_relative_to(workspace):

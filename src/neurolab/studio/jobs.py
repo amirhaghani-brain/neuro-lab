@@ -16,7 +16,7 @@ from time import time
 from typing import Any, Deque, Dict, List, Optional, Sequence
 from collections import deque
 
-from ..core.package import PACKAGE, only_neurolab, ourselves
+from ..core.package import PACKAGE, WINDOWS, only_neurolab, ourselves
 from ..engine.stage import FOLDER
 
 SCRATCH = "neurolab-studio-"
@@ -190,16 +190,48 @@ def _sweep() -> None:
     for folder in Path(tempfile.gettempdir()).glob(SCRATCH + "*-*"):
         number = folder.name[len(SCRATCH):].split("-")[0]
         try:
-            if number.isdigit() and folder.stat().st_uid == os.getuid() and not folder.is_symlink():
-                os.kill(int(number), 0)
-        except ProcessLookupError:
-            shutil.rmtree(folder, ignore_errors=True)
+            if number.isdigit() and not folder.is_symlink() and (WINDOWS or folder.stat().st_uid == os.getuid()) and not _runs(int(number)):
+                shutil.rmtree(folder, ignore_errors=True)
         except OSError:
             pass
 
 
+def _runs(number: int) -> bool:
+    """Whether there is a process with this number."""
+    if WINDOWS:                              # there os.kill would end it, or press Ctrl C in it
+        import ctypes
+        from ctypes import wintypes
+
+        system = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+        system.OpenProcess.restype = wintypes.HANDLE
+        found = system.OpenProcess(0x00100000, False, number)                            # only to wait for it
+        if not found:
+            return ctypes.get_last_error() == 5                                          # type: ignore[attr-defined]  # it is somebody else's
+        try:
+            return system.WaitForSingleObject(wintypes.HANDLE(found), 0) != 0
+        finally:
+            system.CloseHandle(wintypes.HANDLE(found))
+    try:
+        os.kill(number, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
 def _end(process: subprocess.Popen) -> None:
     """Ask a process and everything it started to stop, and insist after two seconds."""
+    if WINDOWS:                              # there nobody can ask, and an open file cannot be deleted: so end them all, and wait
+        try:
+            subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except (OSError, subprocess.TimeoutExpired):
+            process.terminate()
+        try:
+            process.wait(2.0)
+        except subprocess.TimeoutExpired:
+            process.terminate()
+        return
+
     def send(what: int) -> None:
         try:
             os.killpg(process.pid, what)

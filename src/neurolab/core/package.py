@@ -9,16 +9,19 @@ from pathlib import Path
 from typing import List
 
 PACKAGE = Path(__file__).resolve().parents[1]
+WINDOWS = os.name == "nt"
 
 
 def packed() -> str:
-    """The AppImage that this NeuroLab runs from, or nothing."""
+    """The AppImage, or the lab.exe on Windows, that this NeuroLab runs from, or nothing."""
     return os.environ.get("NEUROLAB_APP", "")
 
 
 def pip(*packages: str) -> str:
     """What to type to add a package to this NeuroLab."""
     names = " ".join(f'"{p}"' if "[" in p else p for p in packages)
+    if packed() and WINDOWS:
+        return f"lab pip install {names}"
     return f"{shlex.quote(packed())} pip install {names}" if packed() else f"pip install {names}"
 
 
@@ -36,8 +39,17 @@ def only_neurolab(scratch: Path) -> str:
     folder = scratch / "path"
     if not folder.is_dir():
         folder.mkdir(parents=True)
-        (folder / PACKAGE.name).symlink_to(PACKAGE, target_is_directory=True)
+        _link(folder / PACKAGE.name)
     return str(folder)
 
 
-__all__ = ["PACKAGE", "only_neurolab", "ourselves", "packed", "pip"]
+def _link(place: Path) -> None:
+    if WINDOWS:                              # there a link needs special rights, and a junction needs none
+        import _winapi
+
+        _winapi.CreateJunction(str(PACKAGE), str(place))  # type: ignore[attr-defined]
+    else:
+        place.symlink_to(PACKAGE, target_is_directory=True)
+
+
+__all__ = ["PACKAGE", "WINDOWS", "only_neurolab", "ourselves", "packed", "pip"]

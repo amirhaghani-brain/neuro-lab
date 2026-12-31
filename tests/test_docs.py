@@ -143,7 +143,7 @@ def test_the_docs_open_at_the_page_that_was_asked_for(workspace: Path, pages: Li
     monkeypatch.setenv("NEUROLAB_DATA", str(tmp_path / "data"))
     run = CliRunner()
     assert run.invoke(main, ["docs", "decode"]).exit_code == 0
-    assert pages[0].endswith("docs.html") and 'data-start="commands-decode"' in (tmp_path / "docs.html").read_text()
+    assert pages[0].endswith("docs.html") and 'data-start="commands-decode"' in (tmp_path / "docs.html").read_text(encoding="utf-8")
     wrong = run.invoke(main, ["docs", "lesson1"])
     assert wrong.exit_code == 1 and "lesson-1" in wrong.output
     kept = run.invoke(main, ["docs", "--no-browser", "-o", str(tmp_path / "x.html")])

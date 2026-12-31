@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Dict, Any
 
 from .doctor import compute_status, gpu_name
+from .package import WINDOWS
 from .workspace import list_workspace_registry
 
 DAILY_CONCEPTS = [
@@ -55,6 +56,18 @@ def get_daily_concept(day: int = 0) -> Dict[str, str]:
     return DAILY_CONCEPTS[idx]
 
 
+def _memory_of_windows() -> str:
+    import ctypes
+
+    class Status(ctypes.Structure):
+        _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong), *((name, ctypes.c_ulonglong) for name in ("total", "free", "a", "b", "c", "d", "e"))]
+
+    found = Status(length=ctypes.sizeof(Status))
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(found)):  # type: ignore[attr-defined]
+        return "Unknown"
+    return f"{(found.total - found.free) / 1024 ** 3:.1f}G / {found.total / 1024 ** 3:.1f}G"
+
+
 def get_system_telemetry(workspace_path: Path) -> Dict[str, Any]:
     # Python Version
     py_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
@@ -62,8 +75,8 @@ def get_system_telemetry(workspace_path: Path) -> Dict[str, Any]:
     # Ask the driver, not torch: importing torch takes seconds.
     cuda_status = f"CUDA ({gpu_name()})" if compute_status()[0] else "CPU Mode"
 
-    # RAM Usage (Linux)
-    ram_str = "Unknown"
+    # RAM Usage
+    ram_str = _memory_of_windows() if WINDOWS else "Unknown"
     try:
         with open("/proc/meminfo", "r") as f:
             lines = f.readlines()

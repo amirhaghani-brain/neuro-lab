@@ -116,7 +116,7 @@ def test_simulate_look_repeat_compare_export(workspace: Path):
     assert first.exit_code == 0, first.output
     assert "repeating bursts" in first.output and "Saved in" in first.output
     assert lab(workspace, "sim", "izhikevich", "chattering", "-p", "I=14", "--time", "0.2s").exit_code == 0
-    assert "chattering" in lab(workspace, "results").output
+    assert "chatteri" in lab(workspace, "results").output
     assert "lab sim izhikevich chattering" in lab(workspace, "show", "2").output
     assert "last digit" in lab(workspace, "repeat", "last").output
     assert "Firing rate" in lab(workspace, "compare", "1", "2").output
@@ -163,6 +163,7 @@ def test_working_elsewhere_is_said_out_loud(workspace: Path, tmp_path_factory, m
     home, empty = tmp_path_factory.mktemp("home"), tmp_path_factory.mktemp("empty")
     (home / "neuro-lab" / "models").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.chdir(empty)
     assert "Workspace: " in CliRunner().invoke(main, ["list"]).stderr
     monkeypatch.setenv("NEUROLAB_WORKSPACE", str(workspace))

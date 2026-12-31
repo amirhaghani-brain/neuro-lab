@@ -18,13 +18,17 @@ from neurolab.studio import app, jobs
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = ROOT / "tools" / "appimage"
+EXE = ROOT / "tools" / "windows"
+linux = pytest.mark.skipif(package.WINDOWS, reason="only Linux has this")
 
 
 @pytest.fixture
 def home(tmp_path: Path, monkeypatch) -> Path:
     for name in ("XDG_DATA_HOME", "XDG_CACHE_HOME", "NEUROLAB_APP"):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     run = tmp_path / "run"
     run.mkdir()
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(run))
@@ -67,7 +71,7 @@ def test_the_window_opens_a_second_start_joins_it_and_closing_ends_it(home: Path
 
     def window(link: str) -> subprocess.Popen:
         note = app._note(home / "lab")
-        assert stat.S_IMODE(note.stat().st_mode) == 0o600 and stat.S_IMODE(note.parent.stat().st_mode) == 0o700
+        assert package.WINDOWS or stat.S_IMODE(note.stat().st_mode) == 0o600 and stat.S_IMODE(note.parent.stat().st_mode) == 0o700
         again = app.already_open(home / "lab")
         with urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor()).open(again) as page:
             seen["page"] = page.read()
@@ -77,7 +81,7 @@ def test_the_window_opens_a_second_start_joins_it_and_closing_ends_it(home: Path
 
     monkeypatch.setattr(app, "open_window", window)
     monkeypatch.setattr(app, "AFTER_CLOSING", 0.3)
-    before = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGHUP)}
+    before = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGBREAK if package.WINDOWS else signal.SIGHUP)}
     try:
         app.run_app(home / "lab")
     finally:
@@ -103,6 +107,7 @@ def test_a_run_is_finished_before_the_studio_ends() -> None:
     assert app._finished(Studio, closed)
 
 
+@linux
 def test_no_browser_in_a_box_is_used_as_a_window(home: Path, monkeypatch) -> None:
     folder = home / "bin"
     folder.mkdir()
@@ -125,6 +130,7 @@ def _flatpak(place: Path, name: str, does: str) -> Path:
     return start
 
 
+@linux
 def test_a_browser_from_flatpak_opens_the_window_in_a_folder_that_it_can_see(home: Path, monkeypatch) -> None:
     said = home / "said"
     start = _flatpak(home / "system", "com.google.Chrome", f'echo "$@" > "{said}"')
@@ -139,6 +145,7 @@ def test_a_browser_from_flatpak_opens_the_window_in_a_folder_that_it_can_see(hom
     assert said.read_text().startswith(f"--app=http://127.0.0.1:1/?key=x --user-data-dir={folder} ")
 
 
+@linux
 def test_your_own_flatpak_comes_first_and_an_installed_command_before_both(home: Path, monkeypatch) -> None:
     monkeypatch.setattr(app, "FLATPAK", home / "system")
     _flatpak(home / "system", "com.google.Chrome", "exit 0")
@@ -151,6 +158,7 @@ def test_your_own_flatpak_comes_first_and_an_installed_command_before_both(home:
     assert [start for start, _ in app.find_browsers()] == [str(command), str(own)]
 
 
+@linux
 def test_a_browser_that_fails_at_once_leaves_the_window_to_the_next(home: Path, monkeypatch) -> None:
     said = home / "said"
     monkeypatch.setattr(app, "BROWSERS", ())
@@ -164,6 +172,7 @@ def test_a_browser_that_fails_at_once_leaves_the_window_to_the_next(home: Path, 
 
 # -- the menu of the desktop -----------------------------------------------------------------------------------
 
+@linux
 def test_the_menu_entry_follows_the_file_and_leaves_no_trace(home: Path, monkeypatch) -> None:
     monkeypatch.setenv("NEUROLAB_APP", str(home / "NeuroLab 100%.AppImage"))
     made = app.add_to_menu()
@@ -178,6 +187,7 @@ def test_the_menu_entry_follows_the_file_and_leaves_no_trace(home: Path, monkeyp
     assert not any(p.exists() or p.is_symlink() for p in made)
 
 
+@linux
 def test_a_lab_command_of_your_own_stays(home: Path, monkeypatch) -> None:
     monkeypatch.setenv("NEUROLAB_APP", str(home / "NeuroLab.AppImage"))
     own = home / ".local" / "bin" / "lab"
@@ -194,6 +204,7 @@ def test_signs_with_a_meaning_are_written_as_the_rules_of_menu_entries_ask() -> 
 
 # -- the AppImage -----------------------------------------------------------------------------------------------
 
+@linux
 @pytest.mark.parametrize("called,words,expected", [
     ("./NeuroLab.AppImage", [], "-P -m neurolab studio --window"),
     ("/home/x/.local/bin/lab", [], "-P -m neurolab"),
@@ -222,8 +233,47 @@ def test_every_library_in_the_appimage_is_one_exact_file() -> None:
     assert re.findall(r'"([0-9a-f]{64})"', (IMAGE / "build.py").read_text())
 
 
+# -- the installer for Windows ------------------------------------------------------------------------------------
+
+def test_windows_shows_the_studio_in_a_browser_that_is_there(home: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app, "WINDOWS", True)
+    for name in ("PROGRAMFILES", "PROGRAMFILES(X86)"):
+        monkeypatch.setenv(name, str(home / name))
+    assert app.find_browsers() == []
+    edge, chrome = home / "PROGRAMFILES(X86)" / "Microsoft/Edge/Application/msedge.exe", home / "Local" / "Google/Chrome/Application/chrome.exe"
+    for file in (edge, chrome):
+        file.parent.mkdir(parents=True)
+        file.write_text("")
+    assert app.find_browsers() == [(str(chrome), home / "Local" / "NeuroLab" / "window" / "chrome"), (str(edge), home / "Local" / "NeuroLab" / "window" / "msedge")]
+    assert app._note(home / "lab").parent == home / "Local" / "NeuroLab" / "open"
+    assert app.add_to_menu() == [] and not app.in_menu()
+    monkeypatch.setenv("NEUROLAB_APP", str(home / "lab.exe"))
+    assert app.in_menu()
+
+
+def test_every_library_in_the_installer_is_one_exact_file_and_the_same_as_in_the_appimage() -> None:
+    here, there = ({re.sub(r"[-_.]+", "-", n).lower(): v for n, v in re.findall(r"^([\w.-]+)==([\w.]+) ", (folder / "packages.txt").read_text(encoding="utf-8"), re.M)} for folder in (EXE, IMAGE))
+    assert here == {**{n: v for n, v in there.items() if n in here}, **{n: v for n, v in here.items() if n not in there}}
+    assert set(there) <= set(here)
+    assert (EXE / "packages.txt").read_text(encoding="utf-8").count("--hash=sha256:") >= len(here)
+
+
+def test_the_start_programs_name_their_python_and_hold_the_start_file() -> None:
+    import io
+    import runpy
+    import zipfile
+
+    made = runpy.run_path(str(EXE / "build.py"))["program"](b"MZ launcher", "..\\python\\python.exe")
+    assert made.startswith(b"MZ launcher#!<launcher_dir>\\..\\python\\python.exe -I -X utf8\n")
+    with zipfile.ZipFile(io.BytesIO(made)) as inside:
+        assert inside.read("__main__.py") == (EXE / "start.py").read_bytes()
+
+
 def test_hints_name_the_file_to_add_packages_to(monkeypatch) -> None:
     monkeypatch.delenv("NEUROLAB_APP", raising=False)
     assert package.pip("neo") == "pip install neo"
     monkeypatch.setenv("NEUROLAB_APP", "/my apps/NeuroLab.AppImage")
+    if package.WINDOWS:                                      # the installer puts the word lab on the path
+        assert package.pip("neurolab-cli[all]") == 'lab pip install "neurolab-cli[all]"'
+        return
     assert package.pip("neurolab-cli[all]") == "'/my apps/NeuroLab.AppImage' pip install \"neurolab-cli[all]\""

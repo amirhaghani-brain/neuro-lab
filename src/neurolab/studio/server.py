@@ -30,6 +30,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from .. import __version__
+from ..core.package import WINDOWS
 from ..core.packs import homes, trust, use
 from ..core.workspace import _settings_file, ensure_workspace_dirs
 from .exports import Exports, imported
@@ -820,13 +821,17 @@ def _on_stage(job: Any) -> Dict[str, Any]:
     return {"tracks": tracks, "figures": [n for n in names if n.endswith(".png")], "charts": charts}
 
 
+class _Server(ThreadingHTTPServer):
+    allow_reuse_address = not WINDOWS                       # there it would let another program take the same port
+    daemon_threads = True
+
+
 def serve(workspace: Path, port: int = 0, key: str = "") -> Tuple[ThreadingHTTPServer, Studio]:
     """A server that is ready to run. Port 0 takes any free one."""
     ensure_workspace_dirs(workspace)
     studio = Studio(workspace, key)
     handler = type("StudioHandler", (Handler,), {"studio": studio})
-    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
-    server.daemon_threads = True
+    server = _Server(("127.0.0.1", port), handler)
     return server, studio
 
 

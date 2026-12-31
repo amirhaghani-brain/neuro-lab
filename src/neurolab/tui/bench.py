@@ -21,7 +21,7 @@ from textual.widgets import Input, OptionList, Static
 from textual.widgets.option_list import Option
 
 from ..engine.files.opendata import DATASETS, size_text
-from ..core.package import ourselves
+from ..core.package import WINDOWS, ourselves
 from ..core.toolbox import BY_ID, LEVELS, Tool, groups
 from ..views.ink import ACCENT, HOT, MUTED, WARM
 from .background import aside, keep_going, tell
@@ -49,6 +49,15 @@ def split_command(text: str) -> List[str]:
     return words
 
 
+def _stop(process: subprocess.Popen) -> None:
+    if WINDOWS:                              # there the process may be a small one that started the real one
+        from ..studio.jobs import _end
+
+        _end(process)
+    else:
+        process.terminate()
+
+
 class BenchPane(Horizontal):
     BINDINGS = [
         Binding("enter", "start", "Run", priority=True),
@@ -68,6 +77,7 @@ class BenchPane(Horizontal):
         self.typed: Dict[str, str] = {}
         self.answers: Dict[str, Any] = {}
         self.process: Optional[subprocess.Popen] = None
+        self.halted = False
         self.busy = ""
 
     def compose(self) -> ComposeResult:
@@ -163,7 +173,8 @@ class BenchPane(Horizontal):
 
     def action_stop(self) -> None:
         if self.process is not None:
-            self.process.terminate()
+            self.halted = True
+            _stop(self.process)
         else:
             self.query_one(OptionList).focus()
 
@@ -187,6 +198,7 @@ class BenchPane(Horizontal):
         env.pop("NO_COLOR", None)
         began = monotonic()
         shown = "lab " + shlex.join(words)
+        self.halted = False
         self.process = subprocess.Popen(ourselves("-w", str(self.workspace), *words), cwd=self.workspace, env=env, stdin=subprocess.DEVNULL,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         lines: "queue.Queue[tuple]" = queue.Queue()
@@ -213,10 +225,10 @@ class BenchPane(Horizontal):
                     pass
                 self.busy = f"{step}   {monotonic() - began:.0f} s   Escape stops it"
                 tell(self.app, self.state)
-            code = self.process.wait()
+            code = -1 if self.halted else self.process.wait()          # Windows has no exit code of its own for this
         finally:
             if self.process.poll() is None:
-                self.process.terminate()
+                _stop(self.process)
             self.process, self.busy = None, ""
         text = Text.from_ansi("".join(out[-MOST_LINES:]).strip("\n"))
         if wrong:
