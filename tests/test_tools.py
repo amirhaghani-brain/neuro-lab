@@ -42,7 +42,7 @@ def test_the_projects_own_python_is_used(tmp_path: Path, monkeypatch) -> None:
     script.parent.mkdir()
     script.write_text("")
     assert launcher.python_for(script, tmp_path) == sys.executable
-    own = tmp_path / ".venv" / "bin" / "python"
+    own = tmp_path / ".venv" / launcher.PYTHON
     own.parent.mkdir(parents=True)
     own.write_text("#!/bin/sh\n")
     own.chmod(0o755)

@@ -38,7 +38,7 @@ def run(*words: object, wait: float = 300.0, ok: bool = True, **more: object) ->
 def path_of_person() -> str:
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
         try:
-            return winreg.QueryValueEx(key, "Path")[0]
+            return winreg.QueryValueEx(key, "Path")[0].rstrip(";")
         except FileNotFoundError:
             return ""
 
@@ -104,11 +104,12 @@ def main() -> None:
     subprocess.run(f'"{SETUP}" /S /D={odd}', check=True, timeout=600)
     step(f"Installed into a folder with spaces and accents: {run(odd / 'bin' / 'lab.exe', '--version').strip()}")
     subprocess.run(f'"{odd}\\uninstall.exe" /S _?={odd}', check=True, timeout=300)
-    assert not (odd / "python").exists() and path_of_person() == before, "The first copy left something behind"
+    assert [p.name for p in odd.iterdir()] == ["uninstall.exe"], [str(p) for p in odd.rglob("*")][:20]
+    assert path_of_person() == before, (before, path_of_person())
 
     subprocess.run([SETUP, "/S"], check=True, timeout=600)
     step(f"Installed: {sum(f.stat().st_size for f in HOME.rglob('*') if f.is_file()) / 1e6:.0f} MB")
-    assert path_of_person().rstrip(";").endswith(str(HOME / "bin")), path_of_person()
+    assert path_of_person().endswith(str(HOME / "bin")), path_of_person()
     link = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "NeuroLab.lnk"
     assert link.is_file(), "It is not in the Start menu"
 
@@ -125,6 +126,7 @@ def main() -> None:
     assert str(OWN / "packages").lower() in where.lower(), where
     step(f"A package was added: {where}")
 
+    others = {h for h, _ in windows()}
     subprocess.Popen(["cmd", "/c", "start", "", str(link)])
     took = until("the Studio", lambda: list((OWN / "open").glob("*.json")) if (OWN / "open").is_dir() else False, 90)
     step(f"The Studio runs after {took:.1f} s: {ask('state')['version']}")
@@ -132,7 +134,9 @@ def main() -> None:
     step(f"The window is there after another {took:.1f} s: {ours()}")
     sleep(12)
     picture("1-first-start")
-    assert not [t for _, t in windows() if t.lower().endswith((".exe", "cmd"))], windows()
+    fresh = [(h, t) for h, t in windows() if h not in others]
+    print(fresh)
+    assert not [t for _, t in fresh if t.lower().endswith((".exe", "cmd"))], "A black window opened"
 
     did = ask("command", {"command": "sim gamma"})["id"]
     took = until("a simulation", lambda: job(did)["state"] not in ("waiting", "running"), 120)
