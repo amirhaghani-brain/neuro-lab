@@ -85,7 +85,7 @@
       const names = new Map(), nameOf = i => D && D.names ? D.names[i] : names.has(i) ? names.get(i).name : `neuron ${i + 1}`;
 
       // -- the head of the side: which diagram, and the search
-      const title = el("h2", { class: "title" }), many = el("p", { class: "from" }), ask = el("input", { type: "search", placeholder: "Find neurons", "aria-label": "Find neurons", spellcheck: "false", autocomplete: "off" }), said = el("p", { class: "soft found", role: "status" }), hints = el("div", { class: "chips small" }), room = el("div", { class: "room" });
+      const title = el("h2", { class: "title" }), many = el("p", { class: "from" }), ask = el("input", { type: "search", placeholder: "Find neurons", "aria-label": "Find neurons", spellcheck: "false", autocomplete: "off" }), said = el("p", { class: "soft found", role: "status" }), hints = el("div", { class: "chips small" }), room = el("div", { class: "whowhat" });
       ask.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); search(ask.value); } if (e.key === "Escape" && ask.value) { e.stopPropagation(); ask.value = ""; choose([]); } }); ask.addEventListener("search", () => { if (!ask.value) choose([]); });
       const parts = NL.segment({ label: "What to do", quiet: true, options: [["look", "Look"], ["run", "Run"], ["change", "Change"]], value: part, onChange: v => { part = v; paint(); ctx.keep(); } });
       side.append(el("header", { class: "whose" }, el("div", {}, title, many), button("", () => ctx.open("connectome"), { icon: "examples", title: "Other diagrams", kind: "quiet" })), el("div", { class: "field finds" }, ask), said, hints, parts.host, room);

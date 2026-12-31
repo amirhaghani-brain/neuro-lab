@@ -112,7 +112,54 @@ def test_no_browser_in_a_box_is_used_as_a_window(home: Path, monkeypatch) -> Non
     for file in (snap, real):
         file.chmod(0o755)
     monkeypatch.setenv("PATH", str(folder))
-    assert app.find_browser() == str(real)
+    monkeypatch.setattr(app, "FLATPAK", home / "nothing")
+    assert app.find_browsers() == [(str(real), home / ".cache" / "neurolab" / "window")]
+
+
+def _flatpak(place: Path, name: str, does: str) -> Path:
+    """What Flatpak leaves for a browser: a start file in a folder that is not on the path."""
+    start = place / "exports" / "bin" / name
+    start.parent.mkdir(parents=True, exist_ok=True)
+    start.write_text(f"#!/bin/sh\n{does}\n")
+    start.chmod(0o755)
+    return start
+
+
+def test_a_browser_from_flatpak_opens_the_window_in_a_folder_that_it_can_see(home: Path, monkeypatch) -> None:
+    said = home / "said"
+    start = _flatpak(home / "system", "com.google.Chrome", f'echo "$@" > "{said}"')
+    monkeypatch.setattr(app, "FLATPAK", home / "system")
+    monkeypatch.setenv("PATH", "/nowhere")
+    folder = home / ".var" / "app" / "com.google.Chrome" / "cache" / "neurolab" / "window"
+    assert app.find_browsers() == [(str(start), folder)]
+    monkeypatch.setenv("PATH", os.defpath)
+    monkeypatch.setattr(app, "BROWSERS", ())
+    assert app.open_window("http://127.0.0.1:1/?key=x") is not None
+    assert folder.is_dir()
+    assert said.read_text().startswith(f"--app=http://127.0.0.1:1/?key=x --user-data-dir={folder} ")
+
+
+def test_your_own_flatpak_comes_first_and_an_installed_command_before_both(home: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app, "FLATPAK", home / "system")
+    _flatpak(home / "system", "com.google.Chrome", "exit 0")
+    own = _flatpak(home / ".local" / "share" / "flatpak", "com.google.Chrome", "exit 0")
+    command = home / "bin" / "vivaldi"
+    command.parent.mkdir()
+    command.write_text("#!/bin/sh\nexit 0\n")
+    command.chmod(0o755)
+    monkeypatch.setenv("PATH", str(command.parent))
+    assert [start for start, _ in app.find_browsers()] == [str(command), str(own)]
+
+
+def test_a_browser_that_fails_at_once_leaves_the_window_to_the_next(home: Path, monkeypatch) -> None:
+    said = home / "said"
+    monkeypatch.setattr(app, "BROWSERS", ())
+    monkeypatch.setattr(app, "FLATPAK", home / "system")
+    _flatpak(home / "system", "com.google.Chrome", "exit 1")
+    assert app.open_window("http://127.0.0.1:1/") is None
+    _flatpak(home / "system", "org.chromium.Chromium", f'echo "$@" > "{said}"')
+    assert app.open_window("http://127.0.0.1:1/") is not None
+    assert "org.chromium.Chromium" in said.read_text()
 
 
 # -- the menu of the desktop -----------------------------------------------------------------------------------
