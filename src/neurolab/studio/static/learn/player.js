@@ -125,7 +125,7 @@
       if (step.guess) todo.push(this.guess(step)); if (step.number) todo.push(this.number(step)); if (step.write) todo.push(this.code(step));
       if (step.knobs && this.scene) todo.push(el("div", { class: "knobs" }, step.knobs.map(k => { const c = this.scene.knobs[k]; if (!c) { console.error("no such knob:", k); return null; } return c.host; })));
       if (step.act) todo.push(el("div", { class: "acts" }, step.act.map(([label, f]) => button(label, () => f(this.context()), {}))));
-      this.more = step.ask && !step.write ? button("Read on", () => this.body.scrollTo({ top: this.body.scrollHeight, behavior: NL.calm.matches ? "auto" : "smooth" }), { icon: "below", kind: "readon" }) : null; if (this.more) { this.more.hidden = true; todo.unshift(this.more); }
+      this.more = step.ask && !step.write ? button("Read on", () => this.rolls().scrollTo({ top: this.rolls().scrollHeight, behavior: NL.calm.matches ? "auto" : "smooth" }), { icon: "below", kind: "readon" }) : null; if (this.more) { this.more.hidden = true; todo.unshift(this.more); }
       if (todo.length) put.push(el("div", { class: `task${step.ask ? "" : " free"}` }, todo));
       this.then = el("div", { class: "then" }); put.push(this.then); if (step.end) put.push(this.ending());
       this.body.replaceChildren(...put.filter(Boolean)); if (!this.open && step.ask) this.reveal(false);
@@ -167,7 +167,9 @@
     }
 
     // -- solving --
-    look(gone) { if (this.more) { const b = this.body; this.more.hidden = b.scrollHeight - b.clientHeight - b.scrollTop < 16 || this.solved.has(this.at); }
+    // What scrolls: the text, or on a phone the whole lesson.
+    rolls() { return this.body.scrollHeight > this.body.clientHeight + 2 ? this.body : this.host; }
+    look(gone) { if (this.more) { const b = this.rolls(); this.more.hidden = b.scrollHeight - b.clientHeight - b.scrollTop < 16 || this.solved.has(this.at); }
       this.gone = gone; const step = this.step, c = this.context(); if (this.big) { try { const r = step.big.get(c), [v, u] = Array.isArray(r) ? r : [r, ""]; if (this.big[0].textContent !== v) this.big[0].textContent = v; if (this.big[1].textContent !== u) this.big[1].textContent = u; } catch { this.big[0].textContent = "–"; } }
       for (const [kind, box] of this.live) { if (kind === "maths" && c.live) { if (!box.maths) { box.maths = new NL.Maths(); box.append(box.maths.host); } box.maths.show(c.live); box.maths.tick(c.live); } if (kind === "sum") { let t = null; try { t = step.sum(c); } catch { t = null; } if (t && box.said !== JSON.stringify(t)) { box.said = JSON.stringify(t); try { const [f, env, more] = t; box.replaceChildren(NL.math(f, { block: true }), NL.math(f, { block: true, env, deep: true }), ...(more ? [el("p", {}, NL.rich(more))] : [])); } catch (e) { console.error(e); } } } }
       if (step.now && this.nowText) { let t = ""; try { t = step.now(c) || ""; } catch { t = ""; } const text = Array.isArray(t) ? t.join("") : t; if (this.nowText.textContent !== text) this.nowText.textContent = text; }
