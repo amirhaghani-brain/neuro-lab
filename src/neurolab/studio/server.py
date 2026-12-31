@@ -267,6 +267,14 @@ class Studio:
         return {"kept": True}
 
 
+def _sized(css: str) -> str:
+    """Every text size follows the size that was chosen in the window (--t, 1 to 1.3). Large headings follow half as much."""
+    css = re.sub(r"font-size:([\d.]+)px", r"font-size:calc(\1px*var(--t))", css)
+    css = re.sub(r"font-size:(clamp\([^()]*\))", r"font-size:calc(\1*var(--th))", css)
+    css = re.sub(r"(font:[\w ]*?)([\d.]+)px/([\d.]+)px", r"\1calc(\2px*var(--t))/calc(\3px*var(--t))", css)
+    return re.sub(r"(font:[\w ]*?)([\d.]+)px(?=/)", r"\1calc(\2px*var(--t))", css)
+
+
 def _stamp(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:16]
 
@@ -478,6 +486,8 @@ class Handler(BaseHTTPRequestHandler):
             from ..views.look import look
 
             body = (look("/static/fonts/") + "\n").encode() + body
+        if file.suffix == ".css":
+            body = _sized(body.decode()).encode()
         self._send(body, kind, keep=file.suffix == ".woff2")
 
     def _brain(self, path: str) -> None:

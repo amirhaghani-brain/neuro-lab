@@ -1,10 +1,12 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>NeuroLab Studio</title><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="/static/mark.svg"><link rel="stylesheet" href="/static/studio.css"><link rel="stylesheet" href="/static/canvas/canvas.css"></head>
-<body><div id="app"><nav id="rail" aria-label="Pages"></nav><main id="desk"></main><footer id="foot"></footer></div><div id="toasts" role="status"></div>
+<link rel="icon" href="/static/mark.svg"><link rel="stylesheet" href="/static/studio.css"><link rel="stylesheet" href="/static/spaces/learn.css"><link rel="stylesheet" href="/static/spaces/work.css"><link rel="stylesheet" href="/static/spaces/build.css"><link rel="stylesheet" href="/static/canvas/canvas.css"><link rel="stylesheet" href="/static/welcome/welcome.css"></head>
+<body><div id="app"><header id="top"></header><main id="desk"></main><footer id="foot"></footer></div><div id="toasts" role="status"></div>
 <noscript>The Studio needs JavaScript.</noscript>
 <!-- core: drawing, mathematics, the editor, the window with its tabs and panes -->
 <script src="/static/core/kit.js"></script>
+<script src="/static/core/nerve.js"></script>
+<script src="/static/core/spaces.js"></script>
 <script src="/static/core/math.js"></script>
 <script src="/static/core/editor.js"></script>
 <!-- scene: cells and networks that run, and their pictures in 3D -->
@@ -12,11 +14,15 @@
 <script src="/cells.js"></script>
 <script src="/static/scene/circuit.js"></script>
 <script src="/static/scene/lens.js"></script>
+<script src="/static/scene/world.js"></script>
+<script src="/static/scene/grove.js"></script>
 <script src="/static/scene/neuron3d.js"></script>
 <script src="/static/scene/scenes3d.js"></script>
 <script src="/static/scene/brain3d.js"></script>
 <script src="/static/core/panels.js"></script>
 <script src="/static/core/shell.js"></script>
+<script src="/static/core/desk.js"></script>
+<script src="/static/core/things.js"></script>
 <script src="/static/scene/stage.js"></script>
 <script src="/static/scene/track.js"></script>
 <script src="/static/scene/wiring3d.js"></script>
@@ -38,6 +44,11 @@
 <script src="/static/pages/connectome.js"></script>
 <script src="/static/pages/export.js"></script>
 <script src="/static/pages/extend.js"></script>
+<script src="/static/pages/settings.js"></script>
+<!-- the three spaces, each with its own start -->
+<script src="/static/spaces/learn.js"></script>
+<script src="/static/spaces/work.js"></script>
+<script src="/static/spaces/build.js"></script>
 <!-- learn: the dictionary, the player and the projects -->
 <script src="/static/learn/words.js"></script>
 <script src="/static/learn/player.js"></script>
@@ -53,4 +64,6 @@
 <script src="/static/learn/projects/09-decode.js"></script>
 <script src="/static/learn/projects/10-nerve.js"></script>
 <script src="/static/learn/projects/11-brain.js"></script>
+<!-- the first start -->
+<script src="/static/welcome/welcome.js"></script>
 <script src="/static/core/start.js"></script></body></html>
