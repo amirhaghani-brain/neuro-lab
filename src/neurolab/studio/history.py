@@ -108,6 +108,9 @@ def _tool(command: str, info: Dict[str, Any], mine: Dict[str, Any]) -> Dict[str,
     if words[:1] == ["tool"] and len(words) > 1:
         own = next((t for t in mine.values() if t["id"] == f"own/{words[1]}"), None)
         return own or {"id": "", "name": words[1], "question": words[1], "form": {}}
+    if words[:1] == ["flow"] and len(words) > 1:
+        name = Path(words[1]).name
+        return {"id": "", "name": f"Canvas {name}", "question": f"What comes out of the canvas {name}?", "form": {}}
     known = {t["id"]: t for t in all_tools()}
     if words[:1] == ["sim"]:
         return known["sweep" if "--sweep" in words else SIMULATED.get(str(info.get("kind")), "neuron")]

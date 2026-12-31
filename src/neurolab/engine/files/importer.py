@@ -260,6 +260,12 @@ def _from_table(path: Path, kind: str, time_unit: str, rate: Optional[float], va
             time_at, id_at = (1, 0) if whole[0] else (0, 1)
             notes.append(f"Took column {time_at + 1} as spike times and column {id_at + 1} as neuron numbers.")
     regular = time_at is not None and _regular(data[:, time_at])
+    rounded = None
+    if time_at is not None and not regular and id_at is None and kind != "spikes" and data.shape[1] > 1:
+        rounded = _rounded_clock(data[:, time_at])
+        regular = rounded is not None
+        if not regular:
+            _no_pause(data[:, time_at], [n for j, n in enumerate(names) if j != time_at], path)
 
     if time_at is not None and not regular and kind != "voltage":
         keep = ~np.isnan(data[:, time_at])
@@ -285,19 +291,83 @@ def _from_table(path: Path, kind: str, time_unit: str, rate: Optional[float], va
                 f"Say how fast it was sampled, for example --rate 10000, or use --kind spikes.")
         step = 1000.0 / rate
     else:
-        clean = ~np.isnan(data).any(axis=1)
-        data = data[clean]
+        data = data[~np.isnan(data[:, time_at])]
         scale = _time_scale(data[:, time_at], names[time_at], time_unit, True, notes)
-        step = float(np.median(np.diff(data[:, time_at]))) * scale
+        step = (rounded or float(np.median(np.diff(data[:, time_at])))) * scale
+        if rounded:
+            notes.append(f"The times in the file are rounded. From the first and the last one it has {1000.0 / step:,.6g} samples a second.")
     others = [j for j in range(data.shape[1]) if j != time_at]
     if variable:
         others = [j for j in others if names[j].lower() == variable.lower()]
         if not others:
             raise CannotRead(f"no column called '{variable}'. Columns: {', '.join(n or '?' for n in names)}")
+    data = _whole(names, data, others, notes, path)
+    others = [j for j in others if not np.isnan(data[:, j]).all()]
     current = [j for j in others if _is_current(names[j])]
     volts = [j for j in others if j not in current] or others
     return _signals([(names[j], data[:, j]) for j in volts],
                     [(names[j], data[:, j]) for j in current if j not in volts], step, notes)
+
+
+def _whole(names: Sequence[str], data: np.ndarray, columns: Sequence[int], notes: List[str], path: Path) -> np.ndarray:
+    """A table in which every moment has a value. A row that is thrown away in the middle would move everything after it,
+    so a hole is filled with a straight line, and the notes say where. A column without any value stays empty."""
+    holes = np.isnan(data)
+    empty = [j for j in columns if holes[:, j].all()]
+    full = [j for j in columns if j not in empty]
+    if not full:
+        raise CannotRead(f"{path.name} has no values beside its times.")
+    if empty:
+        notes.append(f"Left out, because there are no values in it: {', '.join(names[j] or f'column {j + 1}' for j in empty)}.")
+    if not holes[:, full].any():
+        return data
+    begin = max(int(np.argmin(holes[:, j])) for j in full)
+    end = min(len(data) - int(np.argmin(holes[::-1, j])) for j in full)
+    if end <= begin:
+        raise CannotRead(f"The columns of {path.name} have no moment in common.")
+    if end - begin < len(data):
+        notes.append(f"{len(data) - (end - begin):,} rows at the ends were left out, because not every column has a value there.")
+    data, holes, at = data[begin:end].copy(), holes[begin:end], np.arange(end - begin)
+    filled = [j for j in full if holes[:, j].any()]
+    for j in filled:
+        data[holes[:, j], j] = np.interp(at[holes[:, j]], at[~holes[:, j]], data[~holes[:, j], j])
+    if filled:
+        said = ", ".join(f"{int(holes[:, j].sum()):,} in {names[j] or f'column {j + 1}'}" for j in filled[:4])
+        notes.append(f"Values are missing in the file ({said}{' and more' if len(filled) > 4 else ''}). A straight line stands there, so look at those moments before you trust a number.")
+    return data
+
+
+def _rounded_clock(x: np.ndarray) -> Optional[float]:
+    """The step of a clock that was written with too few digits: 10.002, 10.004 as 10 and 10. Its times stay beside a
+    straight line and it knows only a few different gaps. Nothing for spike times."""
+    x = x[~np.isnan(x)]
+    if x.size < 200:
+        return None
+    d = np.diff(x)
+    most = float(d.max())
+    if (d < 0).any() or most <= 0 or np.unique(np.round(d / most, 6)).size > 12:
+        return None
+    step, first = float(x[-1] - x[0]) / (x.size - 1), float(d[d > 0].min())
+    if abs(first - step) * (x.size - 1) <= 1.1 * most:                # the early times still have all their digits
+        step = first
+    # After a jump the rounded time stands still until the true one has caught up. After a break it goes on at once.
+    after, still = np.flatnonzero(d > most * (1 - 1e-6)) + 1, max(0, int(most / step) - 2)
+    if (x[np.minimum(after + still, x.size - 1)] > x[after]).any():
+        return None
+    return step if float(np.abs(x - x[0] - step * np.arange(x.size)).max()) <= 1.1 * most else None
+
+
+def _no_pause(x: np.ndarray, others: Sequence[str], path: Path) -> None:
+    """A clock that stops for a while beside a signal. Read as spike times it would give a wrong answer without a word."""
+    x = x[~np.isnan(x)]
+    if x.size < 200 or not any(_unit(n, VOLT_UNITS) or _unit(n, AMP_UNITS) for n in others):
+        return
+    d = np.diff(x)
+    middle = float(np.median(d))
+    if middle > 0 and (np.abs(d - middle) < 0.2 * middle).mean() > 0.9:
+        at = int(np.argmax(np.abs(d - middle)))
+        raise CannotRead(f"The clock in {path.name} jumps from {x[at]:g} to {x[at + 1]:g}. A recording needs a time without breaks. "
+                         f"Cut the file there and open each part by itself, or add --kind spikes if these are times of spikes.")
 
 
 def _regular(x: np.ndarray) -> bool:

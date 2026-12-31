@@ -15,7 +15,7 @@ from click.testing import CliRunner
 from neurolab.cli import main
 from neurolab.engine import history
 from neurolab.engine.files.example import write_example
-from neurolab.engine.files.importer import open_recording
+from neurolab.engine.files.importer import CannotRead, open_recording
 from neurolab.engine.runs import list_runs
 from neurolab.studio import history as page
 from neurolab.studio.recordings import Recordings
@@ -318,3 +318,71 @@ def test_a_column_in_microvolts_does_not_keep_that_unit_in_its_name(workspace):
     assert "Oz has a rhythm at 10" in str(newest(workspace).info["summary"])
     got = Recordings(workspace).piece("rest.csv")
     assert got["signals"][0]["unit"] == "µV" and got["neurons"] == 0 and max(got["lanes"][0]["y"][0]) == pytest.approx(20, abs=0.1)
+
+
+# -- tables as people really save them -----------------------------------------------------------------------------
+
+
+def table(path, times, columns, names):
+    lines = [",".join(["time (s)", *names])]
+    lines += [",".join([t, *("" if np.isnan(c[i]) else f"{c[i]:.5g}" for c in columns)]) for i, t in enumerate(times)]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def test_times_that_were_rounded_do_not_turn_a_signal_into_spikes(tmp_path):
+    t = np.arange(12_000) / 500.0
+    wave = 20 * np.sin(2 * np.pi * 10 * t)
+    rec = open_recording(table(tmp_path / "round.csv", [f"{x:.4g}" for x in t], [wave, wave], ["E1 (uV)", "E2 (uV)"]))
+    assert rec.spike_times.size == 0 and rec.traces[0].data.shape == (2, 12_000)
+    assert 1000.0 / rec.traces[0].dt == pytest.approx(500.0)
+    assert any("rounded" in n for n in rec.meta["notes"])
+
+
+def test_a_hole_in_one_channel_does_not_move_the_others(tmp_path):
+    t = np.arange(4_000) / 500.0
+    first, second = np.sin(2 * np.pi * 3 * t), np.cos(2 * np.pi * 3 * t)
+    second[1000:1500] = np.nan
+    empty = np.full(t.size, np.nan)
+    rec = open_recording(table(tmp_path / "hole.csv", [f"{x:.6f}" for x in t], [first, second, empty], ["A (mV)", "B (mV)", "C (mV)"]))
+    volts = rec.traces[0]
+    assert volts.labels == ["A", "B"] and volts.data.shape == (2, 4_000)
+    assert np.allclose(volts.data[0], first, atol=1e-4) and np.allclose(volts.data[1, 1500:], second[1500:], atol=1e-4)
+    assert np.allclose(volts.data[1, 1000:1500], np.linspace(volts.data[1, 999], volts.data[1, 1500], 502)[1:-1], atol=1e-4)
+    said = " ".join(rec.meta["notes"])
+    assert "500 in B" in said and "straight line" in said and "no values in it: C" in said
+
+
+def test_a_column_that_ends_early_shortens_the_recording_and_says_so(tmp_path):
+    t = np.arange(1_000) / 500.0
+    short = np.ones(t.size)
+    short[900:] = np.nan
+    rec = open_recording(table(tmp_path / "short.csv", [f"{x:.6f}" for x in t], [np.sin(t), short], ["A (mV)", "B (mV)"]))
+    assert rec.traces[0].data.shape == (2, 900) and any("100 rows" in n for n in rec.meta["notes"])
+
+
+def test_a_clock_with_a_break_is_refused(tmp_path):
+    t = np.arange(2_000) / 500.0
+    t[1200:] += 30.0
+    with pytest.raises(CannotRead, match="jumps from 2.398 to 32.4"):
+        open_recording(table(tmp_path / "break.csv", [f"{x:.6f}" for x in t], [np.sin(t)], ["V (mV)"]))
+    trials = np.arange(2_000) / 500.0 + np.arange(2_000) // 200 * 0.5
+    with pytest.raises(CannotRead, match="jumps from"):
+        open_recording(table(tmp_path / "trials.csv", [f"{x:.6f}" for x in trials], [np.sin(t)], ["V (mV)"]))
+
+
+def test_spike_times_beside_their_size_stay_spike_times(tmp_path):
+    t = np.cumsum(np.random.default_rng(1).exponential(0.05, 800))
+    rec = open_recording(table(tmp_path / "spikes.csv", [f"{x:.3f}" for x in t], [np.full(t.size, 60.0)], ["size (uV)"]))
+    assert rec.spike_times.size == 800 and not rec.traces
+
+
+def test_a_gap_is_drawn_as_a_gap():
+    from neurolab.engine.recording import Trace
+    from neurolab.studio.recordings import _drawn
+
+    values = np.sin(np.arange(10_000) / 50.0)[None]
+    values[0, 4_000:6_000] = np.nan
+    values[0, 100] = np.nan
+    y = _drawn(Trace("voltage", values, 1.0, "mV"), 0, 10_000, 400, 1.0)["y"][0]
+    assert y[len(y) // 2] is None and y[4] is not None and all(v is None or np.isfinite(v) for v in y)

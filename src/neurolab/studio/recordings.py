@@ -180,8 +180,9 @@ def _plain(text: str) -> str:
 
 
 def _scale(t: Trace) -> Tuple[float, str]:
-    """The unit in which a signal is easy to read: what stays under one millivolt everywhere is shown in microvolts."""
-    if t.unit == "mV" and t.data.size and float(np.nanmax(np.abs(t.data), initial=0.0)) < 1.0:
+    """The unit in which a signal is easy to read: what stays under one millivolt is shown in microvolts. Most channels
+    decide, so that a single bad one does not make the others small."""
+    if t.unit == "mV" and t.data.size and float(np.median(np.nanmax(np.abs(t.data), axis=1, initial=0.0))) < 1.0:
         return 1000.0, "µV"
     return 1.0, _plain(t.unit)
 

@@ -67,7 +67,7 @@
           for (const n of nodes) { n.x = 22 + n.d * COL; n.host.style.width = `${n.kind === "file" ? 200 * size : COL - 44}px`; n.host.style.setProperty("inset-inline-start", `${n.x + R[n.kind] + 9}px`); }
           const rows = []; for (const n of nodes) { n.row = n.up && n.up.kids[0] === n ? n.up.row : rows.push([]) - 1; rows[n.row].push(n); }
           let y = 12; for (const row of rows) { const small = row.every(n => n.kind === "more" || n.kind === "file"); y += Math.max(...row.map(n => n.over.offsetHeight)); for (const n of row) { n.y = y; n.host.style.top = `${y - n.over.offsetHeight}px`; } y += Math.max(...row.map(n => n.under.offsetHeight)) + (small ? 15 : 26); } bottom = y;
-        } else { let y = 6; for (const n of nodes) { n.x = 12 + n.d * COL; n.host.style.width = `${W - n.x - 30}px`; n.host.style.setProperty("inset-inline-start", `${n.x + 17}px`); n.host.style.top = `${y}px`; n.y = y + Math.min(14 * size, n.over.offsetHeight / 2 + 3); y += n.host.offsetHeight + 12; } bottom = y; }
+        } else { let y = 6; for (const n of nodes) { n.x = 20 + n.d * COL; n.host.style.width = `${W - n.x - 30}px`; n.host.style.setProperty("inset-inline-start", `${n.x + 17}px`); n.host.style.top = `${y}px`; n.y = y + Math.min(14 * size, n.over.offsetHeight / 2 + 3); y += n.host.offsetHeight + 12; } bottom = y; }
         const across = Math.max(...nodes.map(n => n.x)) + (wide ? COL : 0); tree.style.height = `${bottom + 10}px`; tree.style.width = wide ? `${Math.max(across + 12, 0)}px` : ""; draw(R, COL, Math.max(across + 12, W), bottom + 10);
       };
       const draw = (R, COL, W, H) => {
