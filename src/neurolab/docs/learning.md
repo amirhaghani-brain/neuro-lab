@@ -9,7 +9,7 @@ lab learning              # what you solved, and what comes back when
 
 ## Four things to know
 
-**Say first what you expect.** Before some experiments you choose what will happen. Nobody tells you whether you are right: the experiment does.
+**Say first what you expect.** Before some experiments you choose what will happen. Then the experiment runs and shows whether you were right.
 
 **Only what you solve yourself counts.** `Show me` appears after a try, after the hints, or after half a minute. Then the step stays open, and you can come back and solve it. A slider counts when it rests at the right place, not when it passes by.
 
@@ -27,25 +27,18 @@ What you did in the projects stays on your computer until you ask an assistant. 
 
 ## Why like this
 
-| What NeuroLab does | What studies say | How sure |
+| What NeuroLab does | What studies found | How sure |
 | :-- | :-- | :-- |
-| Questions from memory | Tests in class raised results by half a standard deviation, over 222 studies.[^1] For maths the effect is smaller and not established | Good for facts, open for maths |
-| Weeks between them | For a test after a year, the best pause before a review was 5 to 10% of that time.[^2] In nine real science courses the gain was 2 points of 100, and it rested on one course[^3] | Good, but small in real courses |
-| A guess before the experiment | Students who only watched a demonstration could explain it hardly better than those who never saw it, 24% and 22%. With a guess first it was 30%[^4] | One physics course |
-| Counting only your own work | Students who had to work for it learned more, and felt that they learned less[^5] | Good. So do not trust the feeling |
-| A tutor that holds back | School students with a plain chatbot did 17% worse in the exam after it was taken away. With a careful one there was no such harm, but no gain either[^6] | One large trial |
+| Asks you from memory | In 222 studies in classrooms, tests raised results by half a standard deviation ([Yang and others 2021](https://doi.org/10.1037/bul0000309)). In maths alone the effect is not established | Good for facts and words, open for maths |
+| Leaves weeks between | For a test after a year, the best pause before a review was 5 to 10% of that time ([Cepeda and others 2008](https://doi.org/10.1111/j.1467-9280.2008.02209.x)). In nine real science courses the gain was 2 points of 100, and without the calculus course it was not certain ([Bego and others 2024](https://doi.org/10.1186/s40594-024-00468-5)) | Good, but small in real courses |
+| Lets you guess first | Of the students who only watched an experiment, 24% could explain it later. Of those who never saw it, 22%. Of those who had to say first what would happen, 30% ([Crouch and others 2004](https://doi.org/10.1119/1.1707018)) | One physics course |
+| Lets you do the work | Students who worked for it learned more, and felt that they learned less ([Deslauriers and others 2019](https://doi.org/10.1073/pnas.1821936116)) | Good. So do not trust the feeling |
+| A tutor that holds back | School students who had used a plain chatbot did 17% worse in the exam without it. With a careful tutor most of that harm was gone, but they did not do better either ([Bastani and others 2025](https://doi.org/10.1073/pnas.2422633122)) | One large trial |
 
-The exact days, 7, 21, 60 and 150, are a choice of ours. No study has tested them.
+The days, 7, 21, 60 and 150, are our choice. No study has tested exactly these.
 
 ## What is left out, and why
 
-- **Learning styles.** Lessons that fit "visual" or "verbal" people do not reliably help them.
-- **Points, streaks and badges.** Points can help a little, but we found no trial in which streaks made people learn more. And a broken streak is a reason to stop.
-- **A promise.** Nearly all of these studies were done with pupils and students in courses. We found none about people who teach themselves this subject alone.
-
-[^1]: Yang and others, 2021, [doi 10.1037/bul0000309](https://doi.org/10.1037/bul0000309)
-[^2]: Cepeda and others, 2008, [doi 10.1111/j.1467-9280.2008.02209.x](https://doi.org/10.1111/j.1467-9280.2008.02209.x)
-[^3]: Bego and others, 2024, [doi 10.1186/s40594-024-00468-5](https://doi.org/10.1186/s40594-024-00468-5)
-[^4]: Crouch and others, 2004, [doi 10.1119/1.1707018](https://doi.org/10.1119/1.1707018)
-[^5]: Deslauriers and others, 2019, [doi 10.1073/pnas.1821936116](https://doi.org/10.1073/pnas.1821936116)
-[^6]: Bastani and others, 2025, [doi 10.1073/pnas.2422633122](https://doi.org/10.1073/pnas.2422633122)
+- **Learning styles.** Lessons made for "visual" or "verbal" people help little on average, and most of the studies that say so are weak.
+- **Streaks.** We found no trial in which they made people learn more, and a broken streak makes people stop.
+- **A promise.** Most of these studies were done with pupils and students in courses. We found none about people who teach themselves this subject alone.

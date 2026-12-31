@@ -30,7 +30,7 @@ CSP = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'
 
 #: The order of the pages, in groups.
 CONTENTS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
-    ("Start", ("welcome", "install", "studio", "dashboard")),
+    ("Start", ("welcome", "install", "studio", "learning", "dashboard")),
     ("Learn, one step at a time", ("lesson-1", "lesson-2", "lesson-3", "lesson-4", "lesson-5", "lesson-6", "lesson-7", "lesson-8")),
     ("Guides", ("maths", "neuro", "canvas", "python", "neurons", "networks", "own-models", "dynamics", "recordings", "fitting", "trust", "accuracy", "brain", "connectomes", "engineering", "keeping", "extend", "elsewhere")),
     ("Reference", ("tools", "commands", "models", "file-formats", "data", "methods", "words")),

@@ -7,7 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
 
+- **Questions that come back.** The ideas of a finished project return after 7,
+  21, 60 and 150 days, mixed and with new numbers. An idea counts as learned
+  when you still knew it, without help, three weeks later.
+- **A task from an empty page** for each of the eleven projects. The engine
+  tests whether what you wrote does what it should.
+- **Say first what you expect**, before 15 of the experiments in the projects.
+- **An AI as tutor.** The server of `lab mcp` has a tool, `learning`, and a
+  prompt, `teach`. The assistant sees the step that is open and what you tried,
+  and is told to ask and hint, not to give the answer away.
+- `lab learning` shows what you solved in the projects and what comes back when.
+- The guide says [how the projects teach](src/neurolab/docs/learning.md), what
+  studies found, and how sure that is.
+
+### Changed
+
+- A project counts what you solved yourself. Steps that you skipped, or that
+  NeuroLab showed you, stay open. `Show me` comes after a try, after the hints
+  or after half a minute, and a slider counts when it rests at the right place.
+- The projects work with a thumb on a small screen.
+
+### Fixed
+
+- A slider with whole steps on a logarithmic scale could give a fraction. In
+  project 9 that stopped the decoder.
 
 ## [0.5.0] - 2026-12-30
 

@@ -165,7 +165,7 @@ def learning(as_json: bool) -> None:
     console.print(table)
     days = [i["comes back in days"] for i in found["ideas"] if i["comes back in days"]]
     if found["waiting"] or days:
-        console.print(f"\nQuestions that are waiting for you: {found['waiting']}. Answer them with: lab studio --at learn" if found["waiting"] else f"\nThe next questions come in {min(days)} days.")
+        console.print(f"\nQuestions that are waiting for you: {found['waiting']}. Answer them with: lab studio --at learn" if found["waiting"] else f"\nThe next questions come in {min(days)} day{'' if min(days) == 1 else 's'}.")
     console.print("An idea counts as learned when you still knew it, without help, three weeks later.", style="dim")
 
 
