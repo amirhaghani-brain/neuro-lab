@@ -14,12 +14,14 @@ import urllib.request
 from hashlib import sha256
 from pathlib import Path
 from time import monotonic, sleep
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from ..core.calm import your_env
 from ..core.package import PACKAGE, packed
 
 BROWSERS = ("google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "brave-browser", "brave", "microsoft-edge-stable", "microsoft-edge", "vivaldi-stable", "vivaldi")
+FLATPAKS = ("com.google.Chrome", "org.chromium.Chromium", "com.brave.Browser", "com.microsoft.Edge", "com.vivaldi.Vivaldi")
+FLATPAK = Path("/var/lib/flatpak")      # what is installed for everybody; what one person installed is in their own data folder
 AFTER_CLOSING = 90.0       # seconds without a word from any page before the Studio ends, once its own window is closed
 AFTER_SILENCE = 900.0      # the same for a page in an ordinary browser, which may put a hidden page to sleep
 
@@ -74,13 +76,23 @@ def already_open(workspace: Path) -> str:
 
 # -- the window --------------------------------------------------------------------------------------------
 
-def find_browser() -> str:
-    """A browser that can show one page as a window of its own. Browsers that are locked in a box of their own cannot."""
+def find_browsers() -> List[Tuple[str, Path]]:
+    """The browsers that can show one page as a window of its own, each with the folder for what that window keeps.
+
+    A browser from Flatpak has no command on the path, and sees only its own folder of the home folder. A Snap cannot do it.
+    """
+    found = []
     for name in BROWSERS:
         path = shutil.which(name)
         if path and not os.path.realpath(path).startswith("/snap/") and not _is_snap(path):
-            return path
-    return ""
+            found.append((path, _home("XDG_CACHE_HOME", ".cache") / "neurolab" / "window"))
+    for name in FLATPAKS:
+        for place in (_home("XDG_DATA_HOME", ".local/share") / "flatpak", FLATPAK):
+            start = place / "exports" / "bin" / name
+            if os.access(start, os.X_OK):
+                found.append((str(start), Path.home() / ".var" / "app" / name / "cache" / "neurolab" / "window"))
+                break
+    return found
 
 
 def _is_snap(path: str) -> bool:
@@ -94,21 +106,20 @@ def _is_snap(path: str) -> bool:
 
 def open_window(link: str) -> Optional[subprocess.Popen]:
     """Open the page without the bars of a browser. Nothing of the person's own browser is touched or read."""
-    browser = find_browser()
-    if not browser:
-        return None
-    profile = _home("XDG_CACHE_HOME", ".cache") / "neurolab" / "window"
-    try:
-        profile.mkdir(parents=True, exist_ok=True)
-        window = subprocess.Popen([browser, f"--app={link}", f"--user-data-dir={profile}", "--class=NeuroLab", "--window-size=1440,900", "--no-first-run", "--no-default-browser-check",
-                                   "--disable-background-mode", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--password-store=basic"],
-                                  env=your_env(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    except OSError:
-        return None
-    try:
-        return None if window.wait(1.5) else window       # an error at once: another way is needed
-    except subprocess.TimeoutExpired:
-        return window
+    for browser, profile in find_browsers():
+        try:
+            profile.mkdir(parents=True, exist_ok=True)
+            window = subprocess.Popen([browser, f"--app={link}", f"--user-data-dir={profile}", "--class=NeuroLab", "--window-size=1440,900", "--no-first-run", "--no-default-browser-check",
+                                       "--disable-background-mode", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--password-store=basic"],
+                                      env=your_env(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError:
+            continue
+        try:
+            if not window.wait(1.5):
+                return window
+        except subprocess.TimeoutExpired:
+            return window
+    return None                                              # none is there, or each ended with an error at once: another way is needed
 
 
 def open_tab(link: str) -> bool:
