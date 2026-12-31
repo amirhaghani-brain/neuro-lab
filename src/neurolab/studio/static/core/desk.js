@@ -156,8 +156,9 @@
     box.querySelectorAll("[data-space]").forEach(s => { const seen = inSight().includes(s.dataset.space); s.classList.toggle("on", seen); s.classList.toggle("here", s.dataset.space === space); s.lastChild.hidden = seen; if (seen) s.firstChild.setAttribute("aria-current", "true"); else s.firstChild.removeAttribute("aria-current"); });
   };
   const foot = () => {
-    const box = $("foot"), on = inSight().some(id => NL.SPACES[id].foot) && !narrow(); if ($("app").classList.contains("nofoot") === on) { $("app").classList.toggle("nofoot", !on); }
-    const e = NL.front(), text = e && e.page && e.page.command ? e.page.command() || "" : ""; if (!box.childElementCount) { const code = el("code", { dir: "ltr" }), copy = button("", () => navigator.clipboard.writeText(code.textContent).then(() => NL.say(t("Copied. Paste it in a terminal to get the same result there.")), NL.trouble), { icon: "copy", title: t("Copy the command"), kind: "quiet" }); box.append(el("div", { class: "now" }, code, copy), button(t("Layout"), ev => layouts(ev.currentTarget), { icon: "desk", kind: "quiet layout" })); }
+    // The row is there when it has something to say: the command of this page, or the arrangement of the tabs.
+    const box = $("foot"), e = NL.front(), text = e && e.page && e.page.command ? e.page.command() || "" : "", says = NL.SPACES[space].tabs || text && NL.level() !== "new"; $("app").classList.toggle("nofoot", narrow() || !says || !inSight().some(id => NL.SPACES[id].foot));
+    if (!box.childElementCount) { const code = el("code", { dir: "ltr" }), copy = button("", () => navigator.clipboard.writeText(code.textContent).then(() => NL.say(t("Copied. Paste it in a terminal to get the same result there.")), NL.trouble), { icon: "copy", title: t("Copy the command"), kind: "quiet" }); box.append(el("div", { class: "now" }, code, copy), button(t("Layout"), ev => layouts(ev.currentTarget), { icon: "desk", kind: "quiet layout" })); }
     const now = box.querySelector(".now"); now.firstChild.textContent = text; now.lastChild.hidden = !text; box.querySelector(".layout").hidden = !NL.SPACES[space].tabs;
   };
   NL.foot = foot;
