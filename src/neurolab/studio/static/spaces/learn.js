@@ -33,6 +33,14 @@
         help ? el("p", { class: "help" }, help) : null]);
       mark();
     };
+    // What the words say after something grew: what you made, what you can do with it now, and what comes next.
+    const grown = list => {
+      const { n, over } = me, L = all[list[list.length - 1]], one = list.length === 1; me.sel = list[list.length - 1]; me.news = true;
+      const ways = list.flatMap(i => (all[i].go || []).slice(0, one ? 2 : 1)).slice(0, 3);
+      put([el("p", { class: "spot" }, one ? t("Project {0} of {1}", L.number, all.length) : t("{0} of {1} projects", all.filter(whole).length, all.length), el("b", {}, t("done"))), el("h1", {}, one ? t("A new cell in your network") : t("{0} new cells in your network", list.length)),
+        el("dl", {}, row(t("You made"), list.map(i => el("p", {}, t(all[i].make)))), ways.length ? row(t("Now you can"), ways.map(([text, go]) => el("p", {}, el("button", { type: "button", class: "way", onclick: () => go({ ctx }) }, t(text))))) : null, over ? null : row(t("Next"), t(all[n].title))),
+        el("div", { class: "go" }, over ? NL.button(t("Look at all of it"), () => choose(n), { kind: "main big" }) : NL.button(t("Start project {0}", all[n].number), () => begin(all[n]), { kind: "main big" }), NL.pages.network ? NL.button(t("Your network"), () => ctx.open("network"), { kind: "big" }) : null)]); mark();
+    };
     const mark = () => [...stops.children].forEach((li, k) => { const b = li.firstChild, on = k === me.sel && !(me.over && k === me.n); b.classList.toggle("on", on); b.tabIndex = k === me.sel ? 0 : -1; if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
     // Another project: the words change, and the picture goes there.
     const choose = (i, focus = false) => { if (i < 0 || i >= all.length) return; if (i !== me.sel || me.news) { tell(i); if (!NL.calm.matches) say.animate([{ opacity: .1, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 320, easing: "cubic-bezier(.2,.7,.2,1)" }); } view.show(i); if (focus) stops.children[i].firstChild.focus({ preventScroll: true }); };
@@ -58,7 +66,9 @@
     const fresh = () => {
       const now = JSON.stringify([memory(), NL.level(), NL.practiceDue ? NL.practiceDue() : 0]); if (now === was) return; was = now;
       const next = NL.nextLesson(), m = memory(); me.over = all.every(L => m.ended[L.id]); me.n = me.over ? all.length - 1 : max(0, all.findIndex(L => L.id === (next || {}).id)); 
-      build(); rest(); tell(me.n); draw(true);
+      // What you finished since you last looked at the network has not been seen growing yet.
+      const done = all.filter(whole).map(L => L.id), had = NL.desk.grown, news = Array.isArray(had) ? done.filter(id => !had.includes(id)).map(id => all.findIndex(L => L.id === id)) : []; if (!had || news.length || had.length !== done.length) NL.keep({ grown: done });
+      build(); rest(); if (news.length) grown(news); else tell(me.n); draw(true); if (news.length && view.grow) view.grow(news).catch(NL.trouble);
     };
     const page = { root, walk, land, stops, say, quiet, all, me, share, memory, choose, begin }, flat = () => { view = NL.learnFlat(page); root.dataset.picture = "flat"; };
     // In space where that is possible. A browser may also take the picture away later: then the flat one takes its place.

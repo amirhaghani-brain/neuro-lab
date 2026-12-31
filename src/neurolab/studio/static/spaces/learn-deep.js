@@ -65,6 +65,21 @@
       look(); free_ = free(); veil(); dress(false); if (!busy) { if (fresh || home.hidden) show(me.sel, false); } again(); w.wake();
     };
 
+    // -- what is new grows --
+    // LIST: the projects that were finished since you were here, in their order. The axon grows from the cell before, the camera flies along with it,
+    // the cell opens and fires, and the next one begins to grow. Several of them grow one after the other while the camera draws back. All of it takes less than 4 s.
+    const grow = async list => {
+      if (!on || document.hidden || calm() || !list.length) return; const now = busy = list[list.length - 1] + 1, i = now - 1, one = list.length === 1, news = list.map(cell), after = !me.over && !list.includes(me.n) ? cell(me.n) : null, ms = x => quick ? 90 : x, open = after ? after.grow : 0; quick = false; home.hidden = true; clearTimeout(clock);
+      const end = one ? me.over ? every : views[i] : NL.grove.hold(w, [rows[list[0]], ...list.map(k => rows[k + 1]), ...(after ? [after.row] : [])], (([a, b, c, d]) => [a + 60, b + 70, c - 70, d - 80])(free().room), { yaw: views[list[0]].yaw, pitch: -.42, least: 60, blur: .4 });
+      for (const c of news) { c.grow = c.life = c.charge = 0; c.way.grow = 0; } if (after) after.grow = after.way.grow = 0; w.view(viewOf(list[0] - 1)); land.classList.add("grows");
+      if (one) await w.sprout(news[0].way, end, { ms: ms(2900), close: 13 });
+      else { const each = 2700 / list.length; await Promise.all([w.turnTo(end, ms(2800)), ...news.map(async (c, k) => { await w.move(ms(each * k), () => {}); await w.move(ms(each), x => { c.way.grow = min(1, x * 1.35); c.grow = max(0, (x - .55) / .45); c.life = .8 * c.grow; }); })]); }
+      // It fires, and what comes next opens.
+      if (w.closed) return; for (const c of news) { c.grow = c.way.grow = 1; c.life = .8; } land.classList.remove("grows"); await Promise.all([w.move(ms(950), k => { for (const c of news) c.flash = (1 - k) * min(1, k * 8); }, x => x), after ? w.move(ms(950), k => { after.way.grow = min(1, k * 1.25); after.way.pulse = -1; after.grow = open * max(0, (k - .5) / .5); }) : null]);
+      busy = 0; for (const c of news) c.flash = 0; if (!on || w.closed) return; dress(true); w.wake(); again();
+    };
+    const hurry = () => { if (busy && !quick) { quick = true; w.hurry(9); } }; root.addEventListener("pointerdown", hurry, true); document.addEventListener("keydown", hurry, true);
+
     // -- at rest: now and then one spike runs to the next cell, while somebody looks --
     const last = () => cells && !me.over ? cell(me.n) : null, again = () => { clearTimeout(clock); if (on && !document.hidden && !calm() && !w.software && last()) clock = setTimeout(beat, 5200); };
     const beat = () => { const c = last(), l = c && c.way; if (!l || busy || w.moves.size) return again(); w.move(1700, k => { l.power = .75; l.pulse = k >= 1 ? -1 : k * (l.long + l.tail * 2); c.flash = k > .8 ? .4 * (1 - abs(k - .9) * 10) : 0; }, x => x).then(again); };
@@ -77,11 +92,11 @@
     } });
     canvas.addEventListener("nolight", lost);
     return {
-      deep: true, draw, show, colours: () => { w.colours(); draw(); }, world: w, get on() { return on; }, get running() { return on && !document.hidden && !!w.due; },
+      deep: true, draw, show, grow, colours: () => { w.colours(); draw(); }, world: w, get on() { return on; }, get running() { return on && !document.hidden && !!w.due; },
       seen: yes => { on = yes; seen(); },
       // The next cell fires, and then its project opens.
       fire: go => { if (calm() || busy) return go(); const c = cell(me.n); w.move(420, k => { c.flash = k; c.charge = max(c.charge, k); }); setTimeout(() => { go(); c.flash = 0; }, 260); },
-      close: () => { clearTimeout(clock); document.removeEventListener("visibilitychange", seen); NL.calm.removeEventListener("change", seen); unhand(); offs.forEach(f => f()); w.close(); canvas.remove(); home.remove(); for (const li of stops.children) li.removeAttribute("style"); },
+      close: () => { clearTimeout(clock); document.removeEventListener("visibilitychange", seen); NL.calm.removeEventListener("change", seen); unhand(); root.removeEventListener("pointerdown", hurry, true); document.removeEventListener("keydown", hurry, true); offs.forEach(f => f()); w.close(); canvas.remove(); home.remove(); for (const li of stops.children) li.removeAttribute("style"); },
     };
   };
 })(globalThis.NL || (globalThis.NL = {}));
