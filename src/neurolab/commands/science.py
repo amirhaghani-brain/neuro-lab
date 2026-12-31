@@ -10,7 +10,7 @@ import sys
 import webbrowser
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable, Iterator, Optional
+from typing import Any, Callable, Iterator, List, Optional, Tuple
 
 import click
 
@@ -183,6 +183,23 @@ def shared_sweep(text: str, sweep: str) -> str:
     return parts[part] if part else data.parts[0][1]
 
 
+def reads(ctx: click.Context, what: Any, kind: str = "") -> None:
+    """Note what this command reads: a file, a saved run, or the name of a practice recording. ``keep`` writes it into the
+    result, with a fingerprint, so that the result can always say what it was made from."""
+    from ..engine.files import opendata
+    from ..engine.history import Source
+    from ..engine.runs import Run
+
+    if isinstance(what, str):
+        sources = [Source("practice", what.lower())]
+    elif isinstance(what, Run):
+        sources = [Source.of_run(what)] if (what.folder / "recording.npz").is_file() else []
+    else:
+        shared = Path(what).resolve().is_relative_to(opendata.folder().resolve())
+        sources = [Source.of_file(what, ctx.obj["workspace"], kind or ("data" if shared else "file"), f"{Path(what).parent.name}/{Path(what).name}" if shared else "")]
+    ctx.obj.setdefault("inputs", []).extend(sources)
+
+
 def load_result(ctx: click.Context, text: str, data: bool = True, **reading: Any) -> Any:
     """The recording inside a saved run or a file. For DATA, see ``find_result``."""
     from ..engine.files import opendata
@@ -190,25 +207,79 @@ def load_result(ctx: click.Context, text: str, data: bool = True, **reading: Any
     from ..engine.files.practice import is_practice, practice
 
     if is_practice(text):
+        reads(ctx, text)
         return practice(text)
     found = find_result(ctx, text, data)
     whole = opendata.DATASETS.get(text.strip().lower())
+    joined = whole is not None and whole.one and isinstance(found, Path) and found.parent == whole.folder
+    for one in [whole.path(f.name) for f in whole.files] if joined and whole is not None else [found]:
+        reads(ctx, one)
     if whole is not None and whole.one and isinstance(found, Path) and found.parent == whole.folder:
         return opendata.joined(whole.name)
     if isinstance(found, Path):
+        _from_the_project(ctx, text, found)
         reading["sweep"] = shared_sweep(text, reading.get("sweep") or "")
         rec = open_recording(found, **reading)
         if found.parent.parent == opendata.folder():
             rec.name = text
         return rec
-    if text in ("last", "latest") or text.isdigit():
-        # Tomorrow these mean another run, so the command that is kept names this one.
+    if text != found.folder.name:
+        # Tomorrow "last" or a part of a name can mean another run, so the command that is kept names this one.
         ctx.obj.setdefault("meant", {})[text] = found.folder.name
     if data and find_result(ctx, text, False).folder != found.folder:
         click.secho(f"The newest one that holds spikes or signals is: {found.title}", err=True, dim=True)
     rec = found.load()
     rec.name = found.title
     return rec
+
+
+def _from_the_project(ctx: click.Context, text: str, file: Path) -> None:
+    """A path that was typed in another folder is kept as it is called from the folder of the project."""
+    home, file = Path(ctx.obj["workspace"]).resolve(), Path(file).resolve()
+    if file.is_relative_to(home) and (home / Path(text).expanduser()).resolve() != file:
+        ctx.obj.setdefault("meant", {})[text] = file.relative_to(home).as_posix()
+
+
+# Whether and where an answer is shown or kept does not change it.
+ASIDE = {"save", "report", "as_json", "title", "check", "browser", "output", "explore", "force"}
+
+
+def complete(ctx: click.Context, command: str) -> str:
+    """The command with every setting that was given, so that it makes the same result again.
+
+    A command writes down its own sentence. What is missing there, such as how to read the file, is added here, and
+    names with spaces get their quotes."""
+    from click.core import ParameterSource
+
+    path, here = [], ctx
+    while here.parent is not None:
+        path, here = [here.info_name or "", *path], here.parent
+    head = " ".join(["lab", *path])
+    if not command.startswith(head + " "):
+        return command
+    command = command[len(head):]                                  # the name of the command may be the name of a file as well
+    meant = {k: str(v) for k, v in ctx.obj.get("meant", {}).items()}
+    given: List[Tuple[Any, Any]] = [(p, ctx.params.get(p.name)) for p in ctx.command.params if p.name in ctx.params and p.name not in ASIDE]
+    for value in [str(v) for _, many in given for v in (many if isinstance(many, tuple) else (many,)) if isinstance(v, (str, Path))] + list(meant):
+        if value and (said := shlex.quote(meant.get(value, value))) != value:
+            command = re.sub(rf"(?<!\S){re.escape(value)}(?!\S)", lambda _, said=said: said, command, count=1)
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return head + command
+    for p, value in given:
+        if not isinstance(p, click.Option) or ctx.get_parameter_source(p.name or "") != ParameterSource.COMMANDLINE or value == p.default:
+            continue
+        if any(w == o or w.startswith(f"{o}=") for w in words for o in (*p.opts, *p.secondary_opts)):
+            continue
+        flag = max(p.opts, key=len)
+        if isinstance(value, bool):
+            command += f" {flag}" if value else f" {max(p.secondary_opts, key=len)}" if p.secondary_opts else ""
+            continue
+        for one in value if p.multiple else (value,):
+            if isinstance(one, (str, int, float, Path)):
+                command += f" {flag} " + (f"{one:.12g}" if isinstance(one, float) else shlex.quote(str(one)))
+    return head + command
 
 
 def program_or_result(ctx: click.Context, text: str) -> Any:
@@ -239,12 +310,18 @@ def print_json(value: Any) -> None:
 def keep(ctx: click.Context, console: Any, rec: Any, *, title: str = "", checks: Any = None, extra: Any = None,
          report: bool = False, quiet: bool = False) -> Any:
     """Save a run and say where it is."""
+    from ..engine.history import SLOW, rows_of
     from ..engine.runs import save_run
 
-    for text, name in ctx.obj.get("meant", {}).items():
-        if rec.meta.get("command"):
-            rec.meta["command"] = re.sub(rf"(?<!\S){text}(?!\S)", name, rec.meta["command"], count=1)
-    run = save_run(rec, results_folder(ctx), title=title, checks=checks, extra=extra)
+    if rec.meta.get("command"):
+        rec.meta["command"] = complete(ctx, rec.meta["command"])
+    sources = ctx.obj.get("inputs", [])
+    if any(s.stamp[0] > SLOW for s in sources):
+        with progress("Taking the fingerprint of the recording, which takes a moment for a large one") as tell:
+            inputs = rows_of(sources, tell)
+    else:
+        inputs = rows_of(sources)
+    run = save_run(rec, results_folder(ctx), title=title, checks=checks, extra={"inputs": inputs, **(extra or {})})
     if in_studio():
         mark("SAVED", run.folder)
         from ..engine import stage
@@ -328,6 +405,9 @@ def sim(ctx, model, preset, params, sweep, duration, seed, dt, stimulus, start, 
             Stimulus(stimulus, start, stop, frequency, width, noise), inject, pokes, silence, overexcite, split, wiring,
             ctx.obj["workspace"])
         kind = ask.kind
+        for file in (kind.file if kind.file and Path(kind.file).resolve().is_relative_to(Path(ctx.obj["workspace"]).resolve()) else None, inject, wiring):
+            if file:
+                reads(ctx, file, "file" if file is inject else "program")
         with progress(f"Simulating {kind.name.lower()}") as tick:
             rec = actions.run_request(ask, tick)
         checks = None
@@ -404,6 +484,9 @@ def open_cmd(ctx, file, kind, time_unit, rate, threshold, variable, sweep, reade
             trust(reader)
         ours = is_practice(file) and not file.expanduser().is_file()
         path = file if ours or file.expanduser().is_file() else shared_data(str(file)) or locate(ctx, file)
+        reads(ctx, str(file) if ours else path)
+        if not ours:
+            _from_the_project(ctx, str(file), path)
         with progress(f"Reading {path.name}"):
             rec = practice(str(file)) if ours else open_recording(path, kind=kind, time_unit=time_unit or "", rate=rate, threshold=threshold, variable=variable,
                                  sweep=shared_sweep(str(file), sweep), reader=str(reader or ""))
@@ -415,6 +498,9 @@ def open_cmd(ctx, file, kind, time_unit, rate, threshold, variable, sweep, reade
             return
         show_recording(console, rec, numbers=numbers, checks=checks, notes=rec.meta.get("notes") or [])
         if save or report:
+            rec.meta["command"] = f"lab open {file}"
+            if reader:
+                reads(ctx, reader, "program")
             keep(ctx, console, rec, checks=checks, report=report, extra={"notes": rec.meta.get("notes") or []})
         else:
             console.print()
@@ -662,6 +748,7 @@ def repeat(ctx, run, params, seed, duration, dt, save):
     console = screen()
     with explained():
         found = find_run(results_folder(ctx), run)
+        reads(ctx, found)
         old = found.load()
         changes = {k: v for k, v in (("seed", seed), ("duration", duration), ("dt", dt)) if v is not None}
         if params:
@@ -756,6 +843,7 @@ def export(ctx, result, output, signals, goal, check, force, kind, time_unit, ra
     lab export last model.py --to nest    or neuron, brian2, python
     lab export last model.ode         one neuron, for XPPAUT
     lab export mine.neuro model.rs    a program in Neuro, without a run
+    lab export last how.sh            the steps that made it, to run again
     """
     from ..engine.files import export as exporter
     from ..engine.translate import anywhere
@@ -770,13 +858,23 @@ def export(ctx, result, output, signals, goal, check, force, kind, time_unit, ra
             if output.suffix != written.target.ending:
                 raise ValueError(f"A file for {written.target.name} ends in {written.target.ending}.")
             output.write_text(written.text, encoding="utf-8")
+            _exported(ctx, output, f"--to {goal}" if goal else "")
             console.print(f"Wrote {short(output)}: the model for {written.target.name}.", markup=False, soft_wrap=True)
             console.print(f"Needs    {written.needs}", markup=False, soft_wrap=True)
             console.print("Run it   " + "\n         ".join(line.replace(written.file, output.name) for line in written.run), markup=False, soft_wrap=True)
             console.print(f"Checks   {written.check}", markup=False, soft_wrap=True)
             return
+        if ending == ".sh":
+            from ..engine.history import Family, as_script
+
+            family, run = Family(ctx.obj["workspace"]), find_result(ctx, result, False)
+            if isinstance(run, Path):
+                raise ValueError("The steps are written for a kept result, such as: lab export last how.sh")
+            output.write_text(as_script(family, family.way(f"results/{run.folder.name}"), run.title), encoding="utf-8")
+            console.print(f"Wrote {short(output)}: every step that made it, to keep with your data or to run again", markup=False, soft_wrap=True)
+            return
         if ending not in (".csv", ".npz", ".svg"):
-            raise ValueError("The new file should end in .csv (a table), .svg (a figure), .npz (NumPy), or in the ending of a language: "
+            raise ValueError("The new file should end in .csv (a table), .svg (a figure), .npz (NumPy), .sh (the steps that made it), or in the ending of a language: "
                              + " ".join(anywhere.ENDINGS) + ".")
         rec = load_result(ctx, result, data=signals, kind=kind, time_unit=time_unit or "", rate=rate, threshold=threshold,
                           variable=variable, sweep=sweep)
@@ -797,7 +895,16 @@ def export(ctx, result, output, signals, goal, check, force, kind, time_unit, ra
             if not rec.spike_times.size and rec.traces:
                 raise ValueError("There are no spikes in it. Add --signals to export the voltage instead.")
             said = f"{exporter.write_spikes(rec, output):,} spikes"
+        _exported(ctx, output, "--signals" if signals else "")
         console.print(f"Wrote {short(output)}: {said}", markup=False, soft_wrap=True)
+
+
+def _exported(ctx: click.Context, output: Path, more: str = "") -> None:
+    """Write it down with the result, so that a figure or a table can be traced back to it."""
+    from ..engine.runs import find_run
+
+    for source in [s for s in ctx.obj.get("inputs", []) if s.kind == "run"][:1]:
+        find_run(results_folder(ctx), str(ctx.obj["workspace"] / source.path)).keep_export(output, ctx.obj["workspace"], more)
 
 
 @click.command("import")

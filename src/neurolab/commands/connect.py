@@ -11,7 +11,7 @@ import click
 from ..core.packs import find, homes
 from .brainlab import _present
 from .expert import JSON, REPORT, SAVE
-from .science import TIME, explained, progress, screen, short
+from .science import TIME, explained, progress, reads, screen, short
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "data" / "flows"
 
@@ -101,6 +101,7 @@ def flow_cmd(ctx, name, changes, time, shown, scripts, report, as_json, save):
 
     The numbers are the same as in the window, because the same engine works.
     """
+    from ..engine.runs import find_run
     from ..flow import Flow
     from ..flow.own import asking, python_in
     from ..views.present import number, table
@@ -113,9 +114,18 @@ def flow_cmd(ctx, name, changes, time, shown, scripts, report, as_json, save):
     with explained():
         found = _find(name, workspace)
         flow = Flow(found, workspace=workspace)
+        if not isinstance(found, dict):
+            reads(ctx, found, "program")
         if time:
             flow.data["time"] = float(time)
         _changed(flow, changes)
+        for text in [str((b.get("set") or {}).get("from") or "") for b in flow.blocks() if b["kind"] == "recording"]:
+            if text.startswith("practice/"):
+                reads(ctx, text)
+            elif text.startswith("run/"):
+                reads(ctx, find_run(workspace / "results", text[4:]))
+            elif (workspace / text).is_file():
+                reads(ctx, workspace / text)
         waits = asking(workspace)
         python = [flow._said(b) for b in flow.blocks() if python_in({"blocks": [b]}, waits)]
         if python and not scripts and not isinstance(found, dict):

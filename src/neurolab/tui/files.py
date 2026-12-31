@@ -250,12 +250,15 @@ class FilesPane(Horizontal):
     def keep(self, file: Path) -> None:
         """Save the recording as a run and open its report."""
         from ..engine.files.importer import open_recording
+        from ..engine.history import Source, rows_of
         from ..engine.runs import save_run
         from ..engine.analysis.trust import check_data
 
         try:
+            source = Source.of_file(file, self.workspace)
             rec = open_recording(file)
-            run = save_run(rec, self.workspace / "results", checks=check_data(rec), extra={"notes": rec.meta.get("notes") or []})
+            rec.meta["command"] = f"lab open {shlex.quote(source.path)}"
+            run = save_run(rec, self.workspace / "results", checks=check_data(rec), extra={"notes": rec.meta.get("notes") or [], "inputs": rows_of([source])})
         except (ValueError, ImportError, OSError) as error:
             tell(self.app, self.app.say, str(error), True)
             return
@@ -266,6 +269,7 @@ class FilesPane(Horizontal):
         from ..core.actions import fit_as_run
         from ..engine.analysis.fit import fit
         from ..engine.files.importer import open_recording
+        from ..engine.history import Source, rows_of
         from ..engine.runs import save_run
 
         view, bar = self.query_one("#files-view", Static), 30
@@ -281,9 +285,10 @@ class FilesPane(Horizontal):
                     soft("The last 30% is kept back and used as an exam, so the score is honest.")))
 
         try:
+            source = Source.of_file(file, self.workspace)
             both, extra = fit_as_run(fit(open_recording(file), progress=tick), file.name)
-            both.meta["command"] = f"lab fit {file.name}"
-            run = save_run(both, self.workspace / "results", extra=extra)
+            both.meta["command"] = f"lab fit {shlex.quote(source.path)}"
+            run = save_run(both, self.workspace / "results", extra={**extra, "inputs": rows_of([source])})
         except (ValueError, ImportError, OSError) as error:
             tell(self.app, self.app.say, str(error), True)
             tell(self.app, self.look)

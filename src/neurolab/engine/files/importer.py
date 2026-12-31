@@ -197,6 +197,14 @@ def _unit(label: str, table: Dict[str, float]) -> Optional[str]:
     return next((w for w in words[::-1] if w in table and (len(w) > 1 or len(words) > 1)), None)
 
 
+def _without_unit(label: str, unit: Optional[str]) -> str:
+    """``Fz (uV)`` becomes ``Fz``: its values are kept in mV, so the unit of the file would be wrong beside them."""
+    if not unit:
+        return label
+    word = re.escape(unit).replace("u", "[uµμ]", 1) if unit[0] == "u" else re.escape(unit)
+    return re.sub(rf"\s*[\(\[]\s*{word}\s*[\)\]]|[\s_./-]+{word}$|^{word}$", "", label, flags=re.IGNORECASE).strip()
+
+
 def _is_time(label: str) -> bool:
     return bool(re.match(r"^\s*(t|time|times|timestamp|timestamps|spike[_ ]?times?)\b|^t(ime)?[_ \(\[]", label.lower()))
 
@@ -414,7 +422,7 @@ def _signals(volts: List[Tuple[str, np.ndarray]], amps: List[Tuple[str, np.ndarr
             elif named is None:
                 notes.append(f"'{label or 'the signal'}' has no unit, so it was read as {unit}.")
             out.append(np.nan_to_num(row) * factor)
-            labels.append(label or kind)
+            labels.append(_without_unit(label, named) or kind)
         return Trace(kind, np.vstack(out), step, unit, labels)
 
     traces = [to_unit(volts, VOLT_UNITS, "mV", "voltage")]
@@ -534,7 +542,7 @@ def _detect(v: np.ndarray, dt: float, threshold: Optional[float]) -> Tuple[np.nd
     down, up = _upward(-v, dt, level, 1.0), _upward(v, dt, level, 1.0)
     use = down if down.size >= up.size else up
     side = "below" if use is down else "above"
-    return use, f"Spikes are peaks more than 5 times the noise {side} the baseline ({level * 1000:.0f} uV)."
+    return use, f"Spikes are peaks more than 5 times the noise {side} the baseline ({level * 1000:.0f} µV)."
 
 
 def _upward(v: np.ndarray, dt: float, level: float, dead: float) -> np.ndarray:
