@@ -12,25 +12,62 @@ A double click on [the AppImage](#install) does the same, and `o` in the termina
 
 It runs on your computer and nowhere else. No other computer can reach it, and other pages in your browser cannot either. It needs no network.
 
-## What is in it
+## The first start
+
+The first time you open it, the Studio asks three short questions: how well you know neuroscience, what you want to do first, and how it should look. You answer by pulling a light into a neuron until it fires. A click, a tap or the keyboard does the same.
+
+| Question | What your answer changes |
+| :-- | :-- |
+| **How well do you know neuroscience?** | How often a new word is explained, which settings are open, and which program the Station begins with |
+| **What do you want to do first?** | The space you start in |
+| **How should it look?** | Dark, light or like your computer, and the size of the text |
+
+You can skip the questions. **You**, the last button at the top, holds your answers, and you can change each of them at any time. They stay on your computer, and they never lock anything.
+
+## Three spaces
+
+The Studio has three spaces, one for each way to use it. Each shows only what belongs there.
+
+| Space | What it is for | Pages |
+| :-- | :-- | :-- |
+| **Learn** | Understand it. A path of small projects, one step at a time | **Path**, **Projects**, **Models**, **Brain** |
+| **Work** | Ask your data. One recording on the desk, and the questions you can ask it | **Desk**, **Tools**, **Results** |
+| **Build** | Make your own: equations, scripts, networks from blocks, tools | **Start**, **Station**, **Canvas**, **Models**, **Brain**, **Wiring**, **Extend** |
+
+What each page does:
 
 | Page | What you do there |
 | :-- | :-- |
-| **Learn** | Small projects. You guess, you try, you write the equation yourself, and you see what it means |
-| **Station** | **Write** [Neuro](#neuro) or Python and watch it come alive. Or **Connect** blocks on [the canvas](#canvas) |
+| **Projects** | Small projects. You guess, you try, you write the equation yourself, and you see what it means |
+| **Station** | Write [Neuro](#neuro) or Python and watch it come alive |
+| **Canvas** | Connect blocks on [the canvas](#canvas) |
 | **Models** | Every neuron and network that is ready to use, alive, with its knobs |
 | **Brain** | 76 regions with their activity. A script can change it while it runs |
 | **Wiring** | Every neuron of a worm or a fly in 3D, and who is joined to whom. Drive some and see who answers. [More](#connectomes) |
 | **Tools** | All tools of NeuroLab as forms, each under the question it answers |
 | **Results** | Everything you kept, with its report and the command that repeats it |
-| **Guide** | These pages |
 | **Extend** | Tools, file readers and blocks of your own, and packs from other people. [More](#extend) |
+
+The guide you are reading opens in every space.
 
 ## Several things at once
 
-Every page opens in a tab. Drag a tab to the edge of the window and the two stand side by side. You can have as many as you like: a lesson on the left, the Station on the right, the brain below.
+**Together**, at the top, puts two or all three spaces side by side. A lesson can stand on the left while you build the same neuron on the right. Hold `Shift` while you click a space, and it comes beside the one you are in.
 
-`Ctrl K` finds any page, tool, model or file by name. Next time you open the Studio, everything stands where you left it.
+The spaces hand things to each other. Drag a recording, a result or a model from one space to another, or choose it in the menu of the thing:
+
+| You take | And let go in | What happens |
+| :-- | :-- | :-- |
+| a model | Learn | You play with it |
+| a model | Work | The tools study it |
+| a model | Build | Its equations open |
+| a recording | Work | You choose a question for it |
+| a program or a canvas | Build | It opens, ready to change |
+| a tool or its result | Learn | The project opens in which you build what is behind it |
+
+Inside Build every page opens in a tab. Drag a tab to the edge of the space and the two stand side by side, as many as you like.
+
+`Ctrl K` finds any page, tool, model or file by name. `Ctrl Alt 1`, `2` and `3` go to the spaces. Next time you open the Studio, everything stands where you left it.
 
 ## The Station
 
