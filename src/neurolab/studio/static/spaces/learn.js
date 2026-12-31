@@ -64,6 +64,8 @@
     };
     const draw = again => { if (!shut && root.clientWidth && root.clientHeight) { const other = lay(); view.draw(again === true || other); } };
     const fresh = () => {
+      // Before the page has a size there is no picture that could change. The watch below calls again as soon as it has one.
+      if (!root.clientWidth || !root.clientHeight) { was = ""; return; }
       const now = JSON.stringify([memory(), NL.level(), NL.practiceDue ? NL.practiceDue() : 0]); if (now === was) return; was = now;
       const next = NL.nextLesson(), m = memory(); me.over = all.every(L => m.ended[L.id]); me.n = me.over ? all.length - 1 : max(0, all.findIndex(L => L.id === (next || {}).id)); 
       // What you finished since you last looked at the network has not been seen growing yet.
@@ -73,7 +75,7 @@
     const page = { root, walk, land, stops, say, quiet, all, me, share, memory, choose, begin }, flat = () => { view = NL.learnFlat(page); root.dataset.picture = "flat"; };
     // In space where that is possible. A browser may also take the picture away later: then the flat one takes its place.
     try { view = NL.learnDeep(page, () => { if (shut) return; const on = view.on; view.close(); flat(); view.seen(on); was = ""; fresh(); }); root.dataset.picture = "deep"; } catch (e) { console.info(e.message); flat(); }
-    const watch = new ResizeObserver(NL.later(() => draw(), 60)), offs = [NL.onTheme(() => view.colours()), NL.on("you", fresh)]; fresh(); watch.observe(root); document.addEventListener("keydown", keys);
+    const sized = NL.later(() => draw(), 60), watch = new ResizeObserver(() => was ? sized() : fresh()), offs = [NL.onTheme(() => view.colours()), NL.on("you", fresh)]; fresh(); watch.observe(root); document.addEventListener("keydown", keys);
     return { show: on => { view.seen(on); if (on) fresh(); }, close: () => { shut = true; view.close(); watch.disconnect(); offs.forEach(f => f()); document.removeEventListener("keydown", keys); }, get running() { return view.running; }, get view() { return view; } };
   };
 

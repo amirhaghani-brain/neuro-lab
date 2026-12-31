@@ -8,7 +8,7 @@
   const PRACTICE = [["practice/tetrode", "Four wires near six neurons"], ["practice/arm", "Forty neurons while a hand reaches"], ["practice/links", "Twelve neurons, two true links"]].map(([path, name]) => ({ path, name, practice: true }));
   const ENDS = ".csv,.tsv,.txt,.npy,.npz,.mat,.edf,.bdf,.nwb,.abf,.rhd,.vhdr,.smr,.ncs", quoted = s => /[\s"'\\]/.test(s) ? `"${s.replace(/["\\]/g, "\\$&")}"` : s;
   const nameOf = path => { const p = PRACTICE.find(q => q.path === path); return p ? t(p.name) : path.split("/").pop(); }, weight = n => n >= 1e6 ? `${num(n / 1e6, 2)} MB` : `${Math.max(1, Math.round(n / 1e3))} kB`;
-  const thingOf = path => ({ kind: "recording", path, title: nameOf(path) }), resultOf = r => ({ kind: "result", id: r.id, command: r.command, sort: r.kind, title: r.title });
+  S.nameOf = nameOf; const thingOf = path => ({ kind: "recording", path, title: nameOf(path) }), resultOf = r => ({ kind: "result", id: r.id, command: r.command, sort: r.kind, title: r.title });
   let onDesk = ""; const put = path => { NL.open("home", { file: path }, { space: "work" }); };
   // A file that comes in through this page goes straight onto the desk.
   let awaited = 0; const pick = () => { const i = el("input", { type: "file", multiple: true, accept: ENDS, onchange: () => { if (i.files.length) { awaited = Date.now(); NL.take([...i.files]); } } }); i.click(); };

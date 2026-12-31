@@ -53,8 +53,9 @@
       world.sway = sway; return v;
     },
     // Of all the ways round, the one from which the bodies are large and stand well apart.
-    best(world, rows, box, { pitches = [-.8, -.62, -.46], ways = 24, least = 70, blur = .5 } = {}) {
-      let out = null, top = -1e9; for (const pitch of pitches) for (let k = 0; k < ways; k++) { const v = this.hold(world, rows, box, { yaw: k / ways * 2 * PI, pitch, least, blur }), M = world.lens(v), p = rows.map(r => world.project(r.at, M)); let s = -v.dist / 60; for (let i = 0; i < p.length; i++) for (let j = 0; j < i; j++) { const d = Math.hypot((p[i][0] - p[j][0]) * .62, p[i][1] - p[j][1]); if (d < 62) s -= (62 - d) / 62; } if (s > top) { top = s; out = v; } }
+    // TOWARDS [yaw, spread] keeps it near one side, so that a network that grows is still seen from where you know it.
+    best(world, rows, box, { pitches = [-.8, -.62, -.46], ways = 24, towards = [0, PI], least = 70, blur = .5 } = {}) {
+      let out = null, top = -1e9; for (const pitch of pitches) for (let k = 0; k < ways; k++) { const v = this.hold(world, rows, box, { yaw: towards[0] + (2 * k / ways - 1) * towards[1], pitch, least, blur }), M = world.lens(v), p = rows.map(r => world.project(r.at, M)); let s = -v.dist / 60; for (let i = 0; i < p.length; i++) for (let j = 0; j < i; j++) { const d = Math.hypot((p[i][0] - p[j][0]) * .62, p[i][1] - p[j][1]); if (d < 62) s -= (62 - d) / 62; } if (s > top) { top = s; out = v; } }
       return out;
     },
   };
