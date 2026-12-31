@@ -3,7 +3,7 @@
 (NL => {
   const t = NL.t, el = NL.el, icon = NL.icon, button = NL.button, S = NL.SPACES.build, SVG = "http://www.w3.org/2000/svg";
   // What the bench offers to begin with, and which one lies there at first, by what you said about yourself.
-  const TRY = [["leaky", "One neuron"], ["pair", "Two, joined"], ["hh", "Its channels"], ["gamma", "A rhythm"], ["wave", "A wave"], ["learn", "It learns"]], FIRST = { new: "leaky", expert: "hh" };
+  const TRY = [["leaky", "One neuron"], ["pair", "Two, joined"], ["hh", "Its channels"], ["gamma", "A rhythm"], ["wave", "A wave"], ["learn", "It learns"]];
   const SAYS = {
     new: "This neuron is alive, and the text on the bench is all it is made of. Pull a number to the side and watch it change.",
     some: "Pull a number, or write another line. It runs while you type.",
@@ -26,31 +26,57 @@
 
   // -- things you made -------------------------------------------------------------------------------------------------
   const SORT = p => /\.flow$/i.test(p) ? ["canvas", "Canvas", "group"] : /\.py$/i.test(p) ? ["program", "Python", "script"] : /\.toml$/i.test(p) ? ["model", "Model", "neuron"] : ["program", "Neuro", "equation"];
-  const thing = f => { const [kind] = SORT(f.path); return { kind, title: f.name, path: f.path, ...(kind === "model" ? { id: f.name.replace(/\.toml$/i, "") } : {}) }; };
+  // A .toml can also be the recipe of a brain. No other space plays with that, so it is not a model.
+  const thing = f => { const [sort] = SORT(f.path), kind = sort === "model" && f.what && f.what !== "neuron" ? "recipe" : sort; return { kind, title: f.name, path: f.path, ...(kind === "model" ? { id: f.name.replace(/\.toml$/i, "") } : {}) }; };
   const row = (f, ctx) => {
     const [kind, name, sign] = SORT(f.path), page = kind === "canvas" ? "canvas" : "station", go = how => ctx.open(page, { path: f.path }, how), more = button("", e => NL.menu(e.currentTarget, [{ name: t("Open"), icon: sign, go: () => go() }, { name: t("Open beside"), icon: "right", go: () => go({ beside: true, fresh: true }) }, page === "station" && !/\.py$/i.test(f.path) ? { name: t("Export"), note: "Rust, C#, C, Julia, MATLAB, NEURON", icon: "out", go: async () => { try { const r = await NL.ask("/api/file?path=" + encodeURIComponent(f.path)); ctx.open("export", { text: r.text, name: f.name }); } catch (e) { NL.trouble(e); } } } : null, ...(rows => rows.length ? ["-", ...rows] : [])(NL.handRows(thing(f), "build"))]), { icon: "more", title: t("More about {0}", f.name), kind: "quiet" });
     const open = el("button", { type: "button", class: "file", onclick: e => go(e.ctrlKey || e.metaKey ? { beside: true, fresh: true } : {}) }, icon(sign), el("b", { class: "mono" }, f.name), el("small", {}, t(name)), el("small", { class: "when" }, NL.kept.ago(f.time * 1000)));
     return el("li", {}, NL.carry(open, () => thing(f)), more);
   };
 
+  // -- the picture ----------------------------------------------------------------------------------------------------
+  const ring = L => !!L && L.cells > 14 && L.net.paths.some(q => q.row.near);
+  // Everything is in sight, with room for the words below. A ring lies flat and comes near at its front, so it is seen from farther away and more from above.
+  const whole = bench => {
+    const stage = bench.stage, build = stage.build.bind(stage), seat = jump => { const s = stage.scene, L = stage.live; if (!s || !s.things || !s.things.length || !L) return; const g = s.frame(ring(L) ? 1.42 : 1.26); s.show_({ ...g, z: g.z - g.dist * .025, yaw: .5, pitch: ring(L) ? .62 : L.cells > 14 ? .38 : .1 }, jump); };
+    stage.home = jump => seat(jump); stage.build = (...a) => { build(...a); const s = stage.scene; if (s && s.things) { s.target = NL.complexity(bench.program); seat(false); } };
+  };
+
+  // -- a slow computer ------------------------------------------------------------------------------------------------
+  // The picture is the only heavy thing here. The first second tells how long one takes. If it is too long, the picture
+  // gets a quarter of the points and comes less often, it is there at once and does not grow, and it waits while you type
+  // or scroll. The voltage and the numbers go on at every frame.
+  let cost = 0; const SLOW = 30;
+  const easy = (bench, page) => {
+    const stage = bench.stage, draw = stage.frame.bind(stage); let owed = 0, last = 0, at = 0, still = 0, drew = false, tried = 0, seen = [], jumped = null; stage.before = null;
+    const rest = () => { still = performance.now() + 380; }; for (const e of ["keydown", "wheel", "scroll", "pointerdown"]) page.addEventListener(e, rest, { capture: true, passive: true });
+    stage.frame = (dt, now) => {
+      bench.frame(dt); owed += dt; const s = stage.scene, gap = now - at; at = now; if (!s) return;
+      // How long the page stood still after a picture. The first ones also build the programs of the card, so they do not count.
+      if (drew && gap < 3000 && ++tried > 4) { seen.push(gap); if (seen.length >= (gap > 120 ? 3 : 14)) { const mid = seen.sort((a, b) => a - b)[seen.length >> 1]; if (cost || mid > SLOW) cost = Math.max(18, mid); seen = []; } } drew = false;
+      if (cost) { if (s.quality > .5) s.quality = .5; if (jumped !== s && s.things && s.things.length) { jumped = s; s.grown = s.target; stage.home(true); } if (now < still || now - last < cost * 3.5) return; }
+      last = now; const was = stage.sent; draw(Math.min(.05, owed), now); owed = 0; drew = stage.sent !== was && !!stage.sent;
+    };
+  };
+
   // -- the start ---------------------------------------------------------------------------------------------------------
   S.start = (host, params, ctx) => {
-    const level = NL.level() || "some", of = id => NL.examples.find(x => x.id === id); let now = params.example || FIRST[level] || "pair", shut = false, turn = 0, last = 0;
-    const box = el("div", { class: "scroll start build", "data-level": level }), sight = el("div", { class: "sight" }), rates = el("div", { class: "rates" }), trace = el("div", { class: "trace" });
+    const of = id => NL.examples.find(x => x.id === id), says = () => t(SAYS[NL.level()] || SAYS.some); let picked = params.example || "", now = picked || NL.firstProgram(), shut = false, turn = 0, last = 0;
+    const box = el("div", { class: "scroll start build" }), sight = el("div", { class: "sight" }), rates = el("div", { class: "rates" }), trace = el("div", { class: "trace" });
     const editor = new NL.Editor({ text: params.text ?? of(now).text, lang: "neuro", label: t("Program"), onChange: () => { soon(); ctx.keep(); }, onRun: () => station(), onDrag: (n, v) => { const L = bench.live; if (L) for (const p of n.paths) try { L.net.set(p, v * (n.factor ?? 1)); } catch { /* it is built again once the number is let go */ } } });
-    const bench = new NL.Bench({ charts: [], clock: false, small: true, onFrame: L => { volt.draw(); beat(L); } }), volt = NL.voltChart(() => bench.live); sight.append(bench.host, rates); trace.append(volt.host);
+    const bench = new NL.Bench({ charts: [], clock: false, small: true, onFrame: L => { volt.draw(); beat(L); } }), volt = NL.voltChart(() => bench.live); sight.append(bench.host, rates); trace.append(volt.host); easy(bench, box); whole(bench);
     // Over the picture the wheel moves the page, not the camera.
     sight.addEventListener("wheel", e => e.stopImmediatePropagation(), { capture: true, passive: true });
     const beat = L => { const at = performance.now(); if (at - last < 260) return; last = at; const n = L.cells, some = Math.min(n, 3), hz = i => NL.num(L.hz(i, 1, 1000), 2); if (n <= 3) rates.replaceChildren(...Array.from({ length: some }, (_, i) => el("span", { css: { "--own": `var(--${NL.hueOf(i)})` } }, el("b", {}, L.name(i)), " ", t("{0} spikes per second", hz(i))))); else { let sum = 0; for (let i = 0; i < n; i++) sum += L.hz(i, 1, 1000); rates.replaceChildren(el("span", {}, el("b", {}, String(n)), " ", t("neurons, {0} spikes per second each", NL.num(sum / n, 2)))); } };
-    // The trace does not begin empty: a third of its window has passed already, or as much of it as fits into 40 ms of work.
-    const ahead = L => L.run(L.window * .34, () => {}, 40);
+    // The trace does not begin empty (but nobody should miss how a wave begins): a third of its window has passed already, or as much of it as fits into 40 ms of work.
+    const ahead = L => ring(L) || L.run(L.window * .34, () => {}, 40);
     const compile = async (fresh = false) => {
       const mine = ++turn; let r; try { r = await NL.ask("/api/neuro", { text: editor.text }); } catch (e) { NL.trouble(e); return; } if (mine !== turn || shut) return; if (r.error) { editor.fail(r.error.line, r.error.message); return; }
       editor.fail(0); await NL.needs(r.program); if (mine !== turn || shut) return; editor.numbers = r.program.numbers || []; if (fresh) { const st = bench.stage; bench.pace = 0; st.mark = ""; st.cellsWere = 0; if (st.scene) { st.scene.close(); st.scene.canvas.remove(); st.scene = null; st.untag(); } } try { bench.run(r.program, { keep: !fresh }); ahead(bench.live); } catch (e) { editor.fail(0, e.message); }
     }, soon = NL.later(() => compile(), 260);
     const station = () => ctx.open("station", { text: editor.text, name: `${now}.neuro` }, { fresh: true });
-    const tries = NL.segment({ label: t("Begin with"), quiet: true, options: TRY.map(([id, name]) => [id, t(name)]), value: now, onChange: id => { now = id; editor.set(of(id).text, "neuro"); compile(true); ctx.keep(); } });
-    const making = el("div", { class: "making" }, el("header", {}, el("h1", {}, t("What do you want to build?")), el("p", {}, t(SAYS[level]))), tries.host, editor.host, el("div", { class: "takeit" }, button(t("Open it in the Station"), station, { icon: "network", kind: "main big" }), el("span", {}, t("Your changes come along."))));
+    const tries = NL.segment({ label: t("Begin with"), quiet: true, options: TRY.map(([id, name]) => [id, t(name)]), value: now, onChange: id => { picked = now = id; editor.set(of(id).text, "neuro"); compile(true); ctx.keep(); } });
+    const about = el("p", {}, says()), making = el("div", { class: "making" }, el("header", {}, el("h1", {}, t("What do you want to build?")), about), tries.host, editor.host, el("div", { class: "takeit" }, button(t("Open it in the Station"), station, { icon: "network", kind: "main big" }), el("span", {}, t("Your changes come along."))));
 
     // Five other things.
     const blocks = el("span", { class: "pic" }, BLOCKS()); NL.flowKinds().then(({ examples }) => { const x = examples.find(q => q.id === "digits") || examples[0]; if (x && x.blocks && !shut) blocks.replaceChildren(stamp(x)); }, () => {});
@@ -66,10 +92,12 @@
     // What you made before, the newest first.
     const pick = el("input", { type: "file", multiple: true, hidden: true, accept: ".neuro,.py,.toml,.flow,.nml,.xml,.ode,.neuropack", onchange: () => { NL.take([...pick.files]); pick.value = ""; } }), list = el("ul", { class: "files" }), all = el("div", { class: "allof" }); let many = 6;
     const mine = el("section", { class: "mine" }, el("header", {}, el("h2", {}, t("Your files")), button(t("Bring one"), () => pick.click(), { icon: "plus", kind: "quiet", title: t("A program, a canvas, or a model from NeuroML or XPPAUT") }), pick), list, all);
-    const fill = () => NL.kept.files().then(f => { if (shut) return; const own = [...(f.flows || []), ...f.programs, ...f.scripts, ...f.models].sort((a, b) => b.time - a.time); list.replaceChildren(...(own.length ? own.slice(0, many).map(q => row(q, ctx)) : [el("li", { class: "nothing" }, t("What you save in the Station or on the canvas stands here."))])); all.replaceChildren(...(own.length > many ? [button(t("All {0} files", own.length), () => { many = 400; fill(); }, { kind: "quiet" })] : [])); }, () => {}); fill(); const offs = [NL.on("files", fill)];
+    const fill = () => NL.kept.files().then(f => { if (shut) return; const own = [...(f.flows || []), ...f.programs, ...f.scripts, ...f.models].sort((a, b) => b.time - a.time); list.replaceChildren(...(own.length ? own.slice(0, many).map(q => row(q, ctx)) : [el("li", { class: "nothing" }, t("What you save in the Station or on the canvas stands here."))])); all.replaceChildren(...(own.length > many ? [button(t("All {0} files", own.length), () => { many = 400; fill(); }, { kind: "quiet" })] : [])); }, () => {}); fill(); // Another level: other words, and another first program if you have not chosen or changed one.
+    const other = () => { about.textContent = says(); if (picked || editor.text !== of(now).text) return; now = NL.firstProgram(); tries.set(now); editor.set(of(now).text, "neuro"); compile(true); };
+    const offs = [NL.on("files", fill), NL.on("you", other)];
 
     box.append(el("div", { class: "workbench" }, making, sight, trace), el("div", { class: "below" }, ways, mine)); host.append(box); compile(true);
-    return { show: on => bench.show(on), close: () => { shut = true; bench.close(); volt.close(); offs.forEach(f => f()); }, params: () => ({ example: now, ...(editor.text === of(now).text ? {} : { text: editor.text }) }), bench, editor };
+    return { show: on => bench.show(on), close: () => { shut = true; bench.close(); volt.close(); offs.forEach(f => f()); }, params: () => { const own = editor.text !== of(now).text; return { ...(picked || own ? { example: now } : {}), ...(own ? { text: editor.text } : {}) }; }, bench, editor };
   };
 
   // -- what comes from the other spaces -----------------------------------------------------------------------------------
