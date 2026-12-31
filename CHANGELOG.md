@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A welcome** at the first start: three questions that you answer by pulling a
+  light into a neuron until it fires. They decide how much is explained, where you
+  start and how the Studio looks. You can skip them, and change every answer later
+  under **You**. The answers stay on your computer.
+- **The welcome is in 3D.** The spike of the cell takes you along its axon to the next
+  question, and at the end you see the first cells of your network. Without 3D, or
+  with reduced motion, the same questions come without the flights.
+- **Three spaces** in the Studio: **Learn**, a path of projects; **Work**, a desk for
+  one recording and the questions you ask it; and **Build**, a workshop for code,
+  blocks and tools of your own. Each shows only what belongs there.
+- **Spaces side by side**: two or all three stand next to each other, and a model, a
+  recording, a program or a result can be dragged from one to the next.
+- **A network that grows.** Learn begins among the neurons of the projects you
+  finished, and a new project grows a new one. **Your network** shows them together
+  with your recordings, their answers and your models, in 3D or as a list.
+- **How a result was made.** The page **History** goes from a recording to a result,
+  step by step, with the command, the settings and a fingerprint of the file, and says
+  when the file has changed since. Run a step again, or save all of them as a script,
+  also with `lab export last how.sh`.
+- **A desk for every channel** of a recording, with what was asked before and what to
+  ask next.
 - **Questions that come back.** The ideas of a finished project return after 7,
   21, 60 and 150 days, mixed and with new numbers. An idea counts as learned
   when you still knew it, without help, three weeks later.
@@ -19,8 +40,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prompt, `teach`. The assistant sees the step that is open and what you tried,
   and is told to ask and hint, not to give the answer away.
 - `lab learning` shows what you solved in the projects and what comes back when.
+- **Larger text** for the whole window, the guide and the reports, in three sizes.
+- Under many tools, a link to the project in which you build what is behind it.
 - The guide says [how the projects teach](src/neurolab/docs/learning.md), what
   studies found, and how sure that is.
+- The Studio is ready for other languages, also for those that run from right to left.
 
 ### Changed
 
@@ -28,11 +52,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   NeuroLab showed you, stay open. `Show me` comes after a try, after the hints
   or after half a minute, and a slider counts when it rests at the right place.
 - The projects work with a thumb on a small screen.
+- A recording in a table is read with more care. A clock that jumps is refused, with
+  the place of the jump. A missing value is filled with a straight line, and the notes
+  say where. Times that were rounded in the file no longer look like spikes.
+- Below 2,000 samples a second no spikes are looked for, since a spike is too short to
+  be seen there.
 
 ### Fixed
 
+- "Look at it", after a recording was dropped on the window, opened the wrong tool.
+- A tool could keep the settings of the tool before it when you changed quickly.
 - A slider with whole steps on a logarithmic scale could give a fraction. In
   project 9 that stopped the decoder.
+- NeuroLab opens in a window of its own when the browser comes from Flatpak, as it
+  often does on Fedora. Until now it opened as an ordinary page of that browser.
+- When a browser fails to open the window, NeuroLab tries the next one that is
+  installed before it falls back to an ordinary page.
 
 ## [0.5.0] - 2026-12-30
 
