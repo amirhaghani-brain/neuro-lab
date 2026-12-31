@@ -10,7 +10,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import shlex
 from dataclasses import dataclass
 from pathlib import Path
@@ -271,6 +270,23 @@ def _comment(text: str) -> List[str]:
     return [f"# {line}".rstrip() for line in str(text).splitlines() if line.strip()]
 
 
+def _one(text: Any) -> str:
+    """One line, whatever it was: a name with a line break in it may not become a line of the script."""
+    return " ".join(str(text).split())
+
+
+def _said(command: str, names: Dict[str, str]) -> str:
+    """A kept command as a line of a script. A result can come from somebody else, so only NeuroLab itself is ever called, and
+    every word is quoted: nothing in it can become another command. NAMES are earlier results, and what stands for them."""
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return ""
+    if words[:1] not in (["lab"], ["neurolab"]):
+        return ""
+    return " ".join(names.get(w.removeprefix("results/"), shlex.quote(w)) for w in words)
+
+
 def again(command: str) -> str:
     """The command that makes a result again and keeps it. Opening and repeating keep nothing by themselves."""
     return command + (" --save" if words_of(command)[:1] in (["open"], ["repeat"]) and "--save" not in command else "")
@@ -296,11 +312,11 @@ def as_script(family: Family, keys: Sequence[str], title: str = "") -> str:
         out.append("# What it starts from")
         for path, row in first.items():
             if row.get("kind") == "practice":
-                out.append(f"#   {path}: a practice recording. NeuroLab makes it from its seed")
+                out.append(f"#   {_one(path)}: a practice recording. NeuroLab makes it from its seed")
             elif row.get("sha256"):
-                out.append(f"#   {path}: {row['bytes']:,} bytes, SHA-256 {row['sha256']}" + (f". Get it with: lab data get {path.partition('/')[0]}" if row.get("kind") == "data" else ""))
+                out.append(_one(f"#   {path}: {int(row['bytes']):,} bytes, SHA-256 {row['sha256']}" + (f". Get it with: lab data get {path.partition('/')[0]}" if row.get("kind") == "data" else "")).replace("# ", "#   ", 1))
             else:
-                out.append(f"#   {path}: {row.get('why') or 'its fingerprint was not kept (made before 0.5.1)'}")
+                out.append(f"#   {_one(path)}: {_one(row.get('why') or 'its fingerprint was not kept (made before 0.5.1)')}")
         out.append("")
         sure = [(p, r) for p, r in first.items() if r.get("sha256") and r.get("kind") in ("file", "program")]
         if sure:
@@ -312,27 +328,23 @@ def as_script(family: Family, keys: Sequence[str], title: str = "") -> str:
     for number, key in enumerate(keys, 1):
         run, info = family.runs[key], family.runs[key].info
         made = info.get("made_with") or {}
-        out += [f"# Step {number}: {run.title}", *_comment(f"  {str(info.get('when', ''))[:19].replace('T', ' ')}, " + ", ".join(f"{k} {v}" for k, v in made.items()))]
+        out += [f"# Step {number}: {_one(run.title)}", *_comment(f"  {str(info.get('when', ''))[:19].replace('T', ' ')}, " + ", ".join(f"{k} {v}" for k, v in made.items()))]
         summary = info.get("summary")
         for line in (summary if isinstance(summary, list) else [summary] if summary else [])[:3]:
             out += _comment(f"  It said: {line}")
         for check in [c for c in info.get("checks") or [] if isinstance(c, dict)][:8]:
             out += _comment(f"  Check, {check.get('result', '')}: {check.get('name', '')}. {check.get('detail', '')}")
-        command = str(info.get("command") or "")
+        command = _said(str(info.get("command") or ""), {other.partition("/")[2]: f'"$step_{k}"' for k, other in enumerate(keys[:number - 1], 1)})
         if not command:
             out += ["#   It was made by a script or in the window, and no command was kept for it.", ""]
             continue
-        for k, other in enumerate(keys[:number - 1], 1):
-            name = other.partition("/")[2]
-            command = re.sub(rf"(?<!\S)(results/)?{re.escape(name)}(?!\S)", f'"$step_{k}"', command)
         out.append(again(command))
         if key in linked:
             out.append(f"step_{number}=$(newest)")
         for row in info.get("exports") or []:
             if isinstance(row, dict) and row.get("command"):
-                name = key.partition("/")[2]
-                said = re.sub(rf"(?<!\S)(results/)?{re.escape(name)}(?!\S)", "last", str(row["command"]))
-                out += [f"# {str(row.get('when', ''))[:19].replace('T', ' ')}: {row.get('path')}" + (f", SHA-256 {row['sha256']}" if row.get("sha256") else ""), said]
+                out += [_one(f"# {str(row.get('when', ''))[:19].replace('T', ' ')}: {row.get('path')}" + (f", SHA-256 {row['sha256']}" if row.get("sha256") else "")),
+                        _said(str(row["command"]), {key.partition("/")[2]: "last"}) or "#   No command was kept for it."]
         out.append("")
     return "\n".join(out).rstrip() + "\n"
 

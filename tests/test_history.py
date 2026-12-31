@@ -244,6 +244,22 @@ def test_a_result_of_a_stranger_cannot_point_outside(workspace, cell):
     assert state(workspace) == "unknown"
 
 
+@pytest.mark.parametrize("command", ["lab open x; touch bad", "touch bad", "lab open $(touch bad)", "lab open x\ntouch bad", "lab open `touch bad` > bad", "lab open 'x"])
+def test_a_script_calls_nothing_but_neurolab(workspace, cell, command, tmp_path_factory):
+    """Its words come from run.json, and a result can come from a stranger."""
+    run = newest(workspace)
+    line = "x\ntouch bad"
+    run.info.update(command=command, title=line, summary=[line], notes=[line], inputs=[{"path": line, "kind": "file", "sha256": "", "bytes": 0, "why": line}],
+                    exports=[{"path": line, "command": command, "when": line}])
+    (run.folder / "run.json").write_text(json.dumps(run.info))
+    new, programs = tmp_path_factory.mktemp("stranger"), tmp_path_factory.mktemp("bin")
+    (programs / "lab").write_text("#!/bin/sh\nexit 0\n")
+    (programs / "lab").chmod(0o755)
+    text = page.script(workspace, run=run.folder.name)["text"]
+    subprocess.run(["sh", "-s"], input=text, cwd=new, env={**os.environ, "PATH": f"{programs}{os.pathsep}{os.environ['PATH']}"}, text=True, capture_output=True)
+    assert not (new / "bad").exists(), text
+
+
 def test_the_window_asks_for_a_history(workspace, cell, window):
     status, told = window.json("/api/history")
     assert status == 200 and told["starts"][0]["path"] == "data/my cell.csv" and told["starts"][0]["steps"] == 1
