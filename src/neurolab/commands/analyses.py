@@ -9,7 +9,7 @@ import click
 
 from .brainlab import _present
 from .expert import JSON, REPORT, SAVE
-from .science import explained, load_result, progress, reading_options, screen
+from .science import explained, load_result, progress, reading_options, reads, screen
 
 NEURONS = click.option("--neuron", "neurons", type=click.IntRange(min=0), multiple=True, help="Only this neuron, counting from 0. Repeat it for more.")
 CHANNELS = click.option("-c", "--channel", "channels", multiple=True, metavar="NAME", help="Which channel, by its label or number. Repeat it for more.")
@@ -151,6 +151,8 @@ def trigger(ctx, recording, channels, at, every, table, neuron, before, after, r
 
     with explained():
         source = _load(ctx, recording, reading)
+        if table:
+            reads(ctx, table)
         times = events_from(at, every, table, source.duration)
         rec = work(source, times, neuron=neuron, channels=channels, before=before, after=after)
         more = [f"-c {c}" for c in channels] + ([f"--at {at}"] if at else []) + ([f"--every {every:g}"] if every else []) + (

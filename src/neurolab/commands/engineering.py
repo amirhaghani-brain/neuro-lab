@@ -10,7 +10,7 @@ import click
 from .analyses import CHANNELS, _finish, _load, events_from, shared
 from .brainlab import _present
 from .expert import JSON, PARAM, REPORT, SAVE
-from .science import TIME, explained, progress, screen
+from .science import TIME, explained, progress, reads, screen
 
 
 @click.group()
@@ -201,6 +201,8 @@ def decode(ctx, recording, between, table, follow, channels, low, high, begin, e
                 rec = work.movement(source, other, width=step, progress=tell)
             said += [f"--step {step:g}"] if step != 50 else []
         else:
+            if table:
+                reads(ctx, table)
             times = events_from("", 0.0, table, source.duration)
             with progress("Decoding, and trying with shuffled answers") as tell:
                 rec = work.choices(source, times, between=names, channels=channels, low=low, high=high, begin=begin, end=end, shuffles=shuffles, seed=seed, progress=tell)

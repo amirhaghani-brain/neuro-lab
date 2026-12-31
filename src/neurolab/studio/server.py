@@ -35,6 +35,7 @@ from ..core.workspace import _settings_file, ensure_workspace_dirs
 from .exports import Exports, imported
 from .flows import Canvases
 from .jobs import Jobs
+from .recordings import Recordings, shelf
 from .shares import LARGEST as LARGEST_PACK
 from .shares import Shares
 from .wiring import Wiring
@@ -69,6 +70,7 @@ class Studio:
         self.jobs = Jobs(self.workspace)
         self.canvases = Canvases(self.workspace, self.jobs.scratch)
         self.wiring = Wiring(self.workspace)
+        self.recordings = Recordings(self.workspace)
         self.shares = Shares(self.workspace, self.jobs.scratch)
         self.exports = Exports(self.workspace, self.run)
         self.live: Dict[str, str] = {}
@@ -124,7 +126,7 @@ class Studio:
             out["recordings"] = [row(p) for p in list_recordings(self.workspace)][:400]
         except OSError:
             out["recordings"] = []
-        return out
+        return {**out, "data": shelf()}
 
     def read_file(self, name: str) -> Dict[str, Any]:
         path = self.inside(name)
@@ -210,7 +212,8 @@ class Studio:
             i = run.info
             out.append({"id": run.folder.name, "title": run.title, "when": i.get("when", ""), "kind": i.get("kind", ""), "model": i.get("model", ""), "preset": i.get("preset", ""),
                         "duration": i.get("duration_ms"), "summary": _first(i.get("summary")), "command": i.get("command", ""), "numbers": _few(i.get("numbers") or {}),
-                        "params": i.get("params") or {}, "seed": i.get("seed"), "source": i.get("source"), "picture": i.get("kind") in ("shape", "brain", "circuit", "network"),
+                        "params": i.get("params") or {}, "seed": i.get("seed"), "source": i.get("source"), "picture": i.get("kind") in ("shape", "brain", "circuit", "network"), "data": run.holds_data,
+                        "inputs": [str(q.get("path", "")) for q in i.get("inputs") or [] if isinstance(q, dict)],
                         "trust": sorted({str(c.get("status", "")) for c in i.get("checks") or [] if isinstance(c, dict)})})
         return out
 
@@ -240,6 +243,23 @@ class Studio:
             raise Refused(HTTPStatus.NOT_FOUND, "That run cannot be brought back.")
         source.rename(target)
         return {"id": target.name}
+
+    def history(self, what: str, run: str, file: str) -> Dict[str, Any]:
+        """How a result was made: told, or as a script, or that script kept in exports/."""
+        from . import history
+
+        try:
+            return getattr(history, what)(self.workspace, run=run, file=file)
+        except PermissionError as error:
+            raise Refused(HTTPStatus.FORBIDDEN, str(error)) from None
+        except LookupError as error:
+            raise Refused(HTTPStatus.NOT_FOUND, str(error.args[0] if error.args else error)) from None
+
+    def recording(self, name: str, begin: Optional[float], end: Optional[float], points: int) -> Dict[str, Any]:
+        try:
+            return self.recordings.piece(name, begin, end, points)
+        except PermissionError as error:
+            raise Refused(HTTPStatus.FORBIDDEN, str(error)) from None
 
     # -- the desk -------------------------------------------------------------------------------------------
 
@@ -600,6 +620,11 @@ class Handler(BaseHTTPRequestHandler):
             self._json(studio.read_file((ask.get("path") or [""])[0]))
         elif what == "runs":
             self._json({"runs": studio.runs()})
+        elif what == "recording":
+            begin, end = (float(ask[k][0]) if ask.get(k) else None for k in ("from", "till"))
+            self._json(studio.recording((ask.get("path") or [""])[0], begin, end, int((ask.get("points") or ["1600"])[0])))
+        elif what in ("history", "history/script"):
+            self._json(studio.history("told" if what == "history" else "script", (ask.get("run") or [""])[0], (ask.get("file") or [""])[0]))
         elif what == "models":
             from .models import listing
 
@@ -697,6 +722,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(imported(given))
         elif path == "/api/export/save":
             self._json(studio.exports.save(str(given.get("file", "")), str(given.get("text", ""))))
+        elif path == "/api/history/keep":
+            self._json(studio.history("keep", str(given.get("run", "")), str(given.get("file", ""))))
         elif path == "/api/packs":
             self._json(studio.shares.do(given))
         elif path == "/api/desk":
