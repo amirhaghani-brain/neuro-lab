@@ -8,7 +8,8 @@
 //   await w.sprout(l, { ... });                         the same, but the axon and the next cell grow while you fly
 //
 // One unit is the radius of a cell body, about ten micrometres. The third number of a place is its height.
-// Nothing here moves by itself: the picture is drawn while something changes, and stands still after that.
+// Nothing here moves by itself: the picture is drawn while something changes, and stands still after that. A weak machine draws
+// coarser while it moves, and once more in full when it rests.
 "use strict";
 (NL => {
   const V = NL.V3, { min, max, abs, sin, cos, exp, log, hypot, PI, round, ceil, floor } = Math, clamp = (x, a = 0, b = 1) => max(a, min(b, x)), mixed = (a, b, k) => a + (b - a) * k, between = (a, b, k) => [mixed(a[0], b[0], k), mixed(a[1], b[1], k), mixed(a[2], b[2], k)];
@@ -86,7 +87,8 @@ void show(vec3 P,vec3 N,float glow,float hot,float dim){vec3 v=eye-P;float far=l
   const CELL = [`layout(location=0)in vec3 c;layout(location=1)in vec3 q;layout(location=2)in vec3 n;layout(location=3)in vec2 w;layout(location=4)in vec4 A;layout(location=5)in vec4 B;layout(location=6)in vec4 S;layout(location=7)in vec4 T;
 uniform mat4 vp;out vec3 P,N;out float path;flat out float arm;flat out vec4 s;flat out vec4 t;
 vec3 turn(vec3 v){return v+2.*cross(B.xyz,cross(B.xyz,v)+B.w*v);}
-void main(){float open=S.x*1.16,k=smoothstep(0.,.16,open-w.x),z=w.x<=0.&&dot(c,c)<1e-6?mix(.35,1.,smoothstep(0.,.5,S.x)):1.;float tip=exp(-pow((open-w.x-.08)*18.,2.))*step(S.x,.999);vec3 p=c+q*k*z*(1.+tip*1.4);P=A.xyz+turn(p)*A.w;N=turn(n);path=w.x;arm=w.y;s=S;t=T;gl_Position=vp*vec4(P,1.);if(k<=0.)gl_Position=vec4(2.,2.,2.,1.);}`,
+// The body swells first, and then the branches come out of it.
+void main(){bool body=w.x<=0.&&dot(c,c)<1e-6;float open=S.x*1.46-.1,k=body?smoothstep(0.,.1,S.x)*mix(.35,1.,smoothstep(0.,.22,S.x)):smoothstep(0.,.36,open-w.x)*step(w.x,open-.05),z=1.;float tip=body?0.:exp(-pow((open-w.x-.12)*16.,2.))*step(S.x,.999);vec3 p=c+q*k*z*(1.+tip*1.2);P=A.xyz+turn(p)*A.w;N=turn(n);path=w.x;arm=w.y;s=S;t=T;gl_Position=vp*vec4(P,1.);}`,
     `in vec3 P,N;in float path;flat in float arm;flat in vec4 s,t;uniform vec4 arms[2];uniform float armed;${LIGHT}
 void main(){float g=t.x*(exp(-path*mix(9.,1.6,t.x))+.06*t.x)+s.z*exp(-path*7.)*.62,hot=s.w*exp(-path*2.2);
  if(armed>.5&&arm>-.5){int i=int(arm+.5);float a=i<4?arms[0][i]:arms[1][i-4];if(a>=0.){float d=path-(1.-a);g=max(g,d>0.?.95*exp(-d*3.2)*smoothstep(0.,.02,a):0.);hot=max(hot,exp(-d*d*2600.)*.9);}}
@@ -96,7 +98,7 @@ uniform mat4 vp;out vec3 P,N;out float s;flat out vec4 st,tt;
 void main(){float t=a.x,u=1.-t;vec3 p=A.xyz*u*u*u+3.*B.xyz*u*u*t+3.*C.xyz*u*t*t+D.xyz*t*t*t,d=normalize(3.*(B.xyz-A.xyz)*u*u+6.*(C.xyz-B.xyz)*u*t+3.*(D.xyz-C.xyz)*t*t+vec3(1e-5));
  vec3 flat_=cross(D.xyz-A.xyz,B.xyz-A.xyz)+cross(D.xyz-A.xyz,C.xyz-A.xyz)*.6+vec3(1e-3,2e-3,3e-3);vec3 n=normalize(cross(d,normalize(flat_))),b=cross(d,n);s=mix(B.w,C.w,t);
  float r=A.w,k=smoothstep(0.,1.4,S.x-s);if(T.w<.5){float x=(s-2.6)/5.2,f=fract(x);float wrap=smoothstep(.01,.1,f)*smoothstep(.99,.9,f);r*=s<2.6?1.+1.6*exp(-s/.7):mix(.42,1.25,wrap);r*=1.-.55*smoothstep(D.w-9.,D.w,s);}else r*=1.+3.2*exp(-pow((t-.965)/.035,2.));
- if(S.x<D.w)r*=1.+2.4*exp(-pow((S.x-s-1.)/.7,2.));r*=k;vec3 m=n*cos(a.y)+b*sin(a.y);P=p+m*r;N=m;st=S;tt=T;gl_Position=vp*vec4(P,1.);if(k<=0.)gl_Position=vec4(2.,2.,2.,1.);}`,
+ if(S.x<D.w)r*=1.+1.7*exp(-pow((S.x-s-1.15)/.8,2.));r*=k;vec3 m=n*cos(a.y)+b*sin(a.y);P=p+m*r;N=m;st=S;tt=T;gl_Position=vp*vec4(P,1.);}`,
     `in vec3 P,N;in float s;flat in vec4 st,tt;${LIGHT}
 void main(){float d=st.z-s,on=step(0.,st.z),g=on*(d>0.?exp(-d/tt.y)*.8+.2*exp(-d/tt.y*.25):0.)*tt.x,hot=on*exp(-d*d/(tt.z*tt.z))*tt.x;show(P,N,max(g*.9,st.w),hot,st.y);}`];
   // A light: a soft disc that always looks at you. Its fourth number says how strong it is, below zero for a grain of dust.
@@ -126,7 +128,7 @@ void main(){float k=off(texture(z,q).r);vec4 s=texture(x,q),A=texture(a,q),B=tex
       this.plain = plain ?? (this.software || !gl.getExtension("EXT_color_buffer_float")); if (!this.plain) gl.getExtension("EXT_color_buffer_float"); this.auto = plain == null; this.quality = this.software ? .7 : 1; this.slow = 0;
       this.cells = []; this.links = []; this.lights = []; this.labels = []; this.moves = new Set(); this.now = { ...HOMEVIEW, shift: [0, 0] }; this.sway = [0, 0]; this.lean = [0, 0]; this.reach = null; this.clock = 0; this.meshes = new Map(); this.P = {};
       const make = (name, [a, b]) => { this.P[name] = this.program(a, b); }; make("cell", CELL); make("tube", TUBE); make("dot", DOT); this.none = gl.createVertexArray();
-      this.tubes = [this.pipe(150, 12), this.pipe(18, 4)]; this.discs = this.buffer([4, 4], 0); const r = lots(5); this.dust = Array.from({ length: dust }, () => [r(), r(), r(), r()]);
+      this.tubes = [this.pipe(150, 16), this.pipe(18, 4)]; this.discs = this.buffer([4, 4], 0); const r = lots(5); this.dust = Array.from({ length: dust }, () => [r(), r(), r(), r()]);
       this.colours(night); this.see = new ResizeObserver(() => this.wake()); this.see.observe(canvas);
       canvas.addEventListener("webglcontextlost", this.lost = e => { e.preventDefault(); this.closed = true; canvas.dispatchEvent(new CustomEvent("nolight")); });
     }
@@ -209,22 +211,22 @@ void main(){float k=off(texture(z,q).r);vec4 s=texture(x,q),A=texture(a,q),B=tex
       hear("pointerdown", e => { if (e.button) return; held = xy(e); moved = 0; if (e.pointerType !== "touch" || turn) c.setPointerCapture(e.pointerId); }); hear("pointerup", e => { if (held && moved < 6 && on.pick) on.pick(this.pick(...xy(e)), e); held = null; }); hear("pointercancel", () => { held = null; }); hear("pointerleave", () => { this.lean = [0, 0]; this.wake(); if (on.over) on.over(null); });
       if (zoom) hear("wheel", e => { e.preventDefault(); this.now.dist = clamp(this.now.dist * exp(clamp(e.deltaY, -80, 80) * .0028), near, far); this.wake(); if (on.turn) on.turn(); }, { passive: false }); return () => off.forEach(f => f());
     }
-    look(x, y, k = 1) { if (calm()) return; const c = this.canvas; this.lean = [(x / max(1, c.clientWidth) - .5) * .09 * k, (.5 - y / max(1, c.clientHeight)) * .06 * k]; this.wake(); }
+    look(x, y, k = 1) { if (calm() || this.software) return; const c = this.canvas; this.lean = [(x / max(1, c.clientWidth) - .5) * .09 * k, (.5 - y / max(1, c.clientHeight)) * .06 * k]; this.wake(); }
 
     // -- the picture --
     // The colours come from the page, so that the picture stands in it without an edge.
     colours(night = null) { const read = n => { const i = document.createElement("i"); i.style.color = `var(--${n})`; (this.canvas.isConnected ? this.canvas.parentElement : document.body).append(i); const m = getComputedStyle(i).color.match(/[\d.]+/g).map(Number); i.remove(); return m.slice(0, 3).map(x => (x / 255) ** 2.2); }, bg = read("bg"), a = read("a"); this.night = night ?? bg[1] < .2; this.ground = bg; this.teal = this.night ? a.map(x => min(1, x * 1.5)) : a; this.skin = this.night ? [.50, .54, .60] : [.30, .335, .38]; this.wake(); return this; }
     wake() { if (this.due || this.closed) return; this.due = requestAnimationFrame(t => { this.due = 0; this.frame(t); }); }
     frame(t) {
-      const dt = min(.05, this.last && t - this.last < 200 ? (t - this.last) / 1000 : .016), real = this.last ? t - this.last : 16; this.last = t; if (this.closed || !this.canvas.clientWidth) return; this.clock += dt;
+      this.sharp = false; clearTimeout(this.rest); const dt = min(.05, this.last && t - this.last < 200 ? (t - this.last) / 1000 : .016), real = this.last ? t - this.last : 16; this.last = t; if (this.closed || !this.canvas.clientWidth) return; this.clock += dt;
       for (const m of [...this.moves]) { m.t += min(real, 50); const k = min(1, m.t / m.ms); m.step(k >= 1 ? 1 : m.ease(k)); if (k >= 1) { this.moves.delete(m); m.done(); } }
       let left = 0; const q = 1 - exp(-dt * 4); for (const i of [0, 1]) { const d = this.lean[i] - this.sway[i]; this.sway[i] += d * q; left += abs(d); }
       if (this.tick) this.tick(dt); this.draw(); if (this.after) this.after(this);
       if (this.auto && this.moves.size && real < 200) { this.slow = mixed(this.slow, real, .08); if (this.slow > 27) { this.slow = 16; if (!this.plain && this.quality <= .75) { this.plain = true; this.quality = .85; this.T = null; } else this.quality = max(.45, this.quality - .15); } }
-      if (this.moves.size || left > 2e-4 || this.busy) this.wake(); else { this.last = 0; this.slow = min(this.slow, 16); }
+      if (this.moves.size || left > 2e-4 || this.busy) this.wake(); else { this.last = 0; this.slow = min(this.slow, 16); if (this.plain && this.quality < 1) this.rest = setTimeout(() => { if (this.closed || this.due) return; this.sharp = true; this.draw(); }, 160); }
     }
     fit() {
-      const gl = this.gl, c = this.canvas, most = this.plain ? 1.5 : 2, r = min(devicePixelRatio || 1, most) * this.quality, w = max(2, round(c.clientWidth * r)), h = max(2, round(c.clientHeight * r)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; this.T = null; } if (this.plain || this.T) return;
+      const gl = this.gl, c = this.canvas, most = this.plain ? 1.5 : 2, r = min(devicePixelRatio || 1, most) * (this.sharp ? 1 : this.quality), w = max(2, round(c.clientWidth * r)), h = max(2, round(c.clientHeight * r)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; this.T = null; } if (this.plain || this.T) return;
       if (this.old) this.old.forEach(f => f()); this.old = []; const T = this.T = [], many = min(4, gl.getParameter(gl.MAX_SAMPLES)), fb = gl.createFramebuffer(), rb = [gl.createRenderbuffer(), gl.createRenderbuffer()]; gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
       gl.bindRenderbuffer(gl.RENDERBUFFER, rb[0]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, many, gl.RGBA16F, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb[0]); gl.bindRenderbuffer(gl.RENDERBUFFER, rb[1]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, many, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb[1]); T.push({ fb, w, h }); this.old.push(() => { gl.deleteFramebuffer(fb); rb.forEach(x => gl.deleteRenderbuffer(x)); });
       const flat = (a, b, deep) => { const f = gl.createFramebuffer(), tx = []; gl.bindFramebuffer(gl.FRAMEBUFFER, f); const put = (kind, at, filter) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, kind, a, b); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, filter); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); gl.framebufferTexture2D(gl.FRAMEBUFFER, at, gl.TEXTURE_2D, t, 0); tx.push(t); }; put(gl.RGBA16F, gl.COLOR_ATTACHMENT0, gl.LINEAR); if (!deep) { put(gl.R16F, gl.COLOR_ATTACHMENT1, gl.LINEAR); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); } if (deep) put(gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT, gl.NEAREST); T.push({ fb: f, tx, w: a, h: b }); this.old.push(() => { gl.deleteFramebuffer(f); tx.forEach(x => gl.deleteTexture(x)); }); };
@@ -251,9 +253,9 @@ void main(){float k=off(texture(z,q).r);vec4 s=texture(x,q),A=texture(a,q),B=tex
         const focus = u => { gl.uniform4f(u.lens, M.n, M.z, 0, 0); gl.uniform1f(u.focus, M.d); gl.uniform1f(u.blur, G.blur); }, D = P.down.u; gl.useProgram(P.down.p); focus(D); for (let k = 2; k < T.length; k++) { const a = T[k - 1], b = T[k]; gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb); gl.viewport(0, 0, b.w, b.h); bind(D.x, 0, a.tx[0]); bind(D.y, 1, k > 2 ? a.tx[1] : null); bind(D.z, 2, k > 2 ? null : a.tx[1]); gl.uniform1f(D.first, k > 2 ? 0 : 1); gl.uniform2f(D.px, 1 / a.w, 1 / a.h); gl.drawArrays(gl.TRIANGLES, 0, 3); }
         gl.useProgram(P.last.p); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); const l = P.last.u; focus(l); [[l.x, T[1].tx[0]], [l.z, T[1].tx[1]], [l.a, T[2].tx[0]], [l.b, T[3].tx[0]], [l.c_, T[4].tx[0]], [l.ga, T[2].tx[1]], [l.gb, T[3].tx[1]], [l.gc, T[4].tx[1]], [l.gd, T[6].tx[1]]].forEach(([at, tx], k) => bind(at, k, tx)); gl.uniform3fv(l.teal, this.teal); gl.uniform1f(l.night, night ? 1 : 0); gl.uniform1f(l.clock, this.clock % 7); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE0);
       }
-      gl.bindVertexArray(null); for (const it of this.labels) { const p = it.place(); if (!p) { it.node.style.visibility = "hidden"; continue; } const [x, y, w] = this.project(p, M); it.node.style.visibility = w > 0 ? "visible" : "hidden"; it.node.style.transform = `translate(${x.toFixed(1)}px,${(y - it.up * near / max(.1, w)).toFixed(1)}px)`; it.node.style.setProperty("--far", (w / M.d).toFixed(3)); }
+      gl.bindVertexArray(null); for (const it of this.labels) { const p = it.place(); if (!p) { it.node.style.visibility = "hidden"; continue; } const [x, y, w] = this.project(p, M); it.node.style.visibility = w > 0 ? "" : "hidden"; it.node.style.transform = `translate(${x.toFixed(1)}px,${(y - it.up * near / max(.1, w)).toFixed(1)}px)`; it.node.style.setProperty("--far", (w / M.d).toFixed(3)); }
     }
-    close() { this.closed = true; cancelAnimationFrame(this.due); this.see.disconnect(); this.canvas.removeEventListener("webglcontextlost", this.lost); this.moves.clear(); const x = this.gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); }
+    close() { this.closed = true; cancelAnimationFrame(this.due); clearTimeout(this.rest); this.see.disconnect(); this.canvas.removeEventListener("webglcontextlost", this.lost); this.moves.clear(); const x = this.gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); }
   };
   NL.World.glide = glide; NL.World.soft = soft;
 })(globalThis.NL || (globalThis.NL = {}));

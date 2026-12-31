@@ -18,25 +18,44 @@
 
   const G = NL.grove = {
     WAY, station, around,
-    // What there is: lessons [{ id, title, share }] in their order, works [{ id, title, answers: [{ id, title }] }], builds [{ id, title }], oldest first.
-    // Out come rows { key, branch, id, title, at, size, seed, from, done, next, share }.
-    plan({ lessons = [], works = [], builds = [] } = {}) {
-      const rows = [{ key: "you", branch: "", id: "", title: "", at: [0, 0, 0], size: 1.25, seed: 11, from: null, done: true, share: 1 }]; let from = "you", next = true;
-      lessons.forEach((L, i) => { const done = (L.share || 0) >= 1, n = !done && next; if (n) next = false; rows.push({ key: `learn/${L.id}`, branch: "learn", id: L.id, title: L.title, at: station("learn", i), size: 1.1, seed: 3 + i * 5, from, done, next: n, share: L.share || 0 }); from = `learn/${L.id}`; });
-      from = "you"; works.forEach((w, i) => { const key = `work/${w.id}`, at = station("work", i * 2 + 1); rows.push({ key, branch: "work", id: w.id, title: w.title, at, size: 1.05, seed: 31 + i * 7, from, done: true, share: 1, thing: "recording" }); from = key; (w.answers || []).slice(-48).forEach((a, k) => rows.push({ key: `answer/${a.id}`, branch: "work", id: a.id, title: a.title, at: around(at, k, i), size: .55, seed: 5 + k * 3 + i, from: key, done: true, share: 1, thing: "result" })); });
-      from = "you"; builds.forEach((b, i) => { const key = `build/${b.id}`; rows.push({ key, branch: "build", id: b.id, title: b.title, at: station("build", i), size: .95, seed: 17 + i * 11, from, done: true, share: 1, thing: "program" }); from = key; });
+    // What there is: lessons [{ id, title, share }] in their order, works [{ id, title, answers: [{ id, title }] }], builds [{ id, title, answers }], oldest first,
+    // and LOOSE, answers that belong to no recording and no model of yours: they stand around "you". A lesson may say itself that it is the NEXT one,
+    // that you were at its end once (THERE), and that it was still known weeks later (KEPT).
+    // Out come rows { key, branch, id, title, at, size, seed, from, done, next, share, of }. OF is what was given for the row.
+    plan({ lessons = [], works = [], builds = [], loose = [] } = {}) {
+      const rows = [{ key: "you", branch: "", id: "", title: "", at: [0, 0, 0], size: 1.25, seed: 11, from: null, done: true, share: 1 }]; let from = "you", next = true; const told = lessons.some(L => L.next != null);
+      const twigs = (list, key, at, branch, i) => (list || []).slice(-48).forEach((a, k) => rows.push({ key: `answer/${a.id}`, branch, id: a.id, title: a.title, at: around(at, k, i), size: .55, seed: 5 + k * 3 + i, from: key, done: true, share: 1, thing: "result", of: a }));
+      lessons.forEach((L, i) => { const done = (L.share || 0) >= 1, n = !done && (told ? !!L.next : next); if (n) next = false; rows.push({ key: `learn/${L.id}`, branch: "learn", id: L.id, title: L.title, at: station("learn", i), size: 1.1, seed: 3 + i * 5, from, done, next: n, share: L.share || 0, there: !!L.there, kept: !!L.kept, of: L }); from = `learn/${L.id}`; });
+      from = "you"; works.forEach((w, i) => { const key = `work/${w.id}`, at = station("work", i * 2 + 1); rows.push({ key, branch: "work", id: w.id, title: w.title, at, size: 1.05, seed: 31 + i * 7, from, done: true, share: 1, thing: "recording", of: w }); from = key; twigs(w.answers, key, at, "work", i); });
+      from = "you"; builds.forEach((b, i) => { const key = `build/${b.id}`, at = station("build", i); rows.push({ key, branch: "build", id: b.id, title: b.title, at, size: .95, seed: 17 + i * 11, from, done: true, share: 1, thing: "program", of: b }); from = key; twigs(b.answers, key, at, "build", i); });
+      twigs(loose, "you", [0, 0, 0], "work", 3);
       return rows;
     },
     // Puts the rows into a world, or brings a world up to date. NEW gets the rows that were not there before, so that they can be grown before the eyes.
-    put(world, rows, { faint = .78 } = {}) {
+    // YOUNG: how far the next cell is grown before its project has begun.
+    put(world, rows, { faint = .78, young = 1 } = {}) {
       const cells = world.grove = world.grove || new Map(), fresh = [];
       for (const r of rows) {
         let c = cells.get(r.key); if (!c) { c = world.cell({ at: r.at, seed: r.seed, size: r.size }); cells.set(r.key, c); const f = r.from && cells.get(r.from); if (f) c.way = world.link(f, c, { seed: r.seed, thick: .15 * min(1, r.size + .1), twigs: r.size < .8 ? 3 : 5 }); fresh.push(r); } else if (r.done && !c.row.done) fresh.push(r);
-        c.row = r; c.faint = r.done ? 0 : r.next ? .25 : faint; c.life = r.done ? .8 : 0; c.charge = r.done ? 0 : .7 * r.share; if (c.way) c.way.faint = r.done || r.next ? 0 : faint;
+        c.row = r; Object.assign(c, G.looks(r, { faint, young })); if (c.way) { c.way.faint = r.done || r.next || r.there ? 0 : faint; c.way.glow = r.from && cells.get(r.from).row.done && (r.done || r.next || r.there) ? .3 : 0; }
       }
       for (const [k, c] of cells) if (!rows.some(r => r.key === k)) { world.remove(c, ...(c.way ? [c.way] : [])); cells.delete(k); } world.wake(); return { cells, fresh };
     },
+    // How a row looks: what is done has light in its body, what was only begun is charged as far as it is.
+    looks(r, { faint = .78, young = 1 } = {}) { return { grow: r.next ? young + (1 - young) * r.share : 1, faint: r.done || r.there ? 0 : r.next ? .25 * young : faint, life: r.done ? r.kept ? 1 : .8 : 0, charge: r.done ? 0 : .7 * r.share }; },
     // A view that holds these cells, from where YAW and PITCH say.
     frame(rows, { yaw = .5, pitch = -.38, room = 1.15, shift = [0, 0], blur = .5 } = {}) { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const r of rows) for (let i = 0; i < 3; i++) { lo[i] = min(lo[i], r.at[i]); hi[i] = max(hi[i], r.at[i]); } return { at: [0, 1, 2].map(i => (lo[i] + hi[i]) / 2), yaw, pitch, dist: max(60, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) * room + 30), shift, blur }; },
+    // The same for a part of the window: every body stands inside BOX [left, top, right, bottom], in CSS pixels of the canvas. LEAST is the shortest distance.
+    hold(world, rows, box, { yaw = .5, pitch = -.38, least = 60, blur = .5 } = {}) {
+      const v = { ...this.frame(rows, { yaw, pitch, blur }), roll: 0, along: undefined }, W = world.canvas.clientWidth, H = world.canvas.clientHeight, sway = world.sway; world.sway = [0, 0];
+      const seen = () => { const M = world.lens(v), b = [1e9, 1e9, -1e9, -1e9]; for (const r of rows) { const [x, y] = world.project(r.at, M); b[0] = min(b[0], x); b[1] = min(b[1], y); b[2] = max(b[2], x); b[3] = max(b[3], y); } return b; };
+      for (let k = 0; k < 9; k++) { const b = seen(), s = max((b[2] - b[0]) / max(1, box[2] - box[0]), (b[3] - b[1]) / max(1, box[3] - box[1])); v.dist = max(least, v.dist * (1 + (s - 1) * .8)); v.shift = [v.shift[0] + ((box[0] + box[2]) - (b[0] + b[2])) / W, v.shift[1] - ((box[1] + box[3]) - (b[1] + b[3])) / H]; }
+      world.sway = sway; return v;
+    },
+    // Of all the ways round, the one from which the bodies are large and stand well apart.
+    best(world, rows, box, { pitches = [-.8, -.62, -.46], ways = 24, least = 70, blur = .5 } = {}) {
+      let out = null, top = -1e9; for (const pitch of pitches) for (let k = 0; k < ways; k++) { const v = this.hold(world, rows, box, { yaw: k / ways * 2 * PI, pitch, least, blur }), M = world.lens(v), p = rows.map(r => world.project(r.at, M)); let s = -v.dist / 60; for (let i = 0; i < p.length; i++) for (let j = 0; j < i; j++) { const d = Math.hypot((p[i][0] - p[j][0]) * .62, p[i][1] - p[j][1]); if (d < 62) s -= (62 - d) / 62; } if (s > top) { top = s; out = v; } }
+      return out;
+    },
   };
 })(globalThis.NL || (globalThis.NL = {}));
