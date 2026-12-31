@@ -107,7 +107,7 @@
     model: { say: "Open its equations", go: async x => { const m = await NL.model(x.id); NL.open("station", m.neuro ? { text: m.neuro, name: `${m.id}.neuro` } : { text: m.file, name: `${m.id}.toml` }, { fresh: true, space: "build" }); } },
     program: { say: "Open it in the Station", go: x => NL.open("station", x.path ? { path: x.path } : { text: x.text, name: x.name }, { fresh: !x.path }) },
     canvas: { say: "Open it on the canvas", go: x => NL.open("canvas", { path: x.path }) },
-    recording: { say: "Begin a canvas with it", go: x => { const rows = /\.(csv|tsv|txt)$/i.test(x.path); NL.open("canvas", { flow: { flow: 1, title: x.title || "", blocks: [{ id: "b1", kind: rows ? "table" : "recording", at: [80, 120], set: { file: x.path } }], wires: [] }, name: `${(x.title || "recording").replace(/\.\w+$/, "").replace(/[^\w-]+/g, "-")}.flow`, dirty: true }, { fresh: true }); } },
+    recording: { say: "Begin a canvas with it", go: x => { const rows = /\.(csv|tsv|txt)$/i.test(x.path); NL.open("canvas", { flow: { flow: 1, title: x.title || "", blocks: [{ id: "b1", kind: rows ? "table" : "recording", at: [80, 120], set: rows ? { file: x.path } : { from: x.path } }], wires: [] }, name: `${(x.title || "recording").replace(/\.\w+$/, "").replace(/[^\w-]+/g, "-")}.flow`, dirty: true }, { fresh: true }); } },
     result: { say: "Take its model to another language", when: x => ["cell", "circuit"].includes(x.sort), go: x => NL.open("export", { run: x.id }) },
     project: { say: "Go on building from it", when: x => !!onward(x.id), go: x => { const [page, params, how] = onward(x.id); NL.open(page, params, { fresh: true, ...how }); } },
   };

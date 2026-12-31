@@ -195,18 +195,22 @@ def _drawn(t: Trace, first: int, last: int, points: int, factor: float, rows: sl
         each = int(np.ceil(size / (points // 2)))
         whole = size // each * each
         blocks = data[:, :whole].reshape(data.shape[0], -1, each)
-        low, high = blocks.argmin(axis=2), blocks.argmax(axis=2)
+        gaps = np.isnan(blocks)
+        low, high = np.where(gaps, np.inf, blocks).argmin(axis=2), np.where(gaps, -np.inf, blocks).argmax(axis=2)
         # The two values stand in the order in which they came, so that a slow rise is drawn as a rise.
         two = np.sort(np.stack([low, high], axis=2), axis=2)
         out = np.take_along_axis(blocks, two, axis=2).reshape(data.shape[0], -1)
         if whole < size:
             rest = data[:, whole:]
-            out = np.concatenate([out, rest.min(axis=1, keepdims=True), rest.max(axis=1, keepdims=True)], axis=1)
+            out = np.concatenate([out, np.fmin.reduce(rest, axis=1, keepdims=True), np.fmax.reduce(rest, axis=1, keepdims=True)], axis=1)
         begin, step, data = begin + step * each / 4, step * each / 2, out
     data = data * factor
     reach = float(np.nanmax(np.abs(data), initial=0.0)) or 1.0
     digits = int(np.clip(4 - np.floor(np.log10(reach)), 0, 12)) if np.isfinite(reach) else 6
-    return {"from": begin, "step": step, "y": np.round(data, digits).tolist()}
+    y = np.round(data, digits).tolist()
+    if not np.isfinite(data).all():                                  # a gap in the recording stays a gap in the picture
+        y = [[v if np.isfinite(v) else None for v in row] for row in y]
+    return {"from": begin, "step": step, "y": y}
 
 
 __all__ = ["OPEN_DATA", "Recordings", "parts_of", "shelf"]
