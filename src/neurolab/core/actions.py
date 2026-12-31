@@ -305,9 +305,9 @@ def command_line(ask: Request) -> str:
     if ask.sweep:
         parts += ["--sweep", f"{ask.sweep[0]}=" + _short_range(ask.sweep[1])]
     if ask.duration:
-        parts += ["--time", f"{ask.duration:g}"]
+        parts += ["--time", f"{ask.duration:.12g}"]
     if ask.dt:
-        parts += ["--dt", f"{ask.dt:g}"]
+        parts += ["--dt", f"{ask.dt:.12g}"]
     if ask.seed != 1:
         parts += ["--seed", str(ask.seed)]
     if s.shape != plain.shape:
@@ -316,7 +316,7 @@ def command_line(ask: Request) -> str:
                        ("--noise", "noise")):
         value = getattr(s, name)
         if value is not None and value != getattr(plain, name):
-            parts += [flag, f"{value:g}"]
+            parts += [flag, f"{value:.12g}"]
     if ask.inject:
         parts += ["--inject", str(ask.inject)]
     for p in ask.pokes:

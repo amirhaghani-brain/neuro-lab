@@ -15,7 +15,7 @@
   // RAIL, TABS and FOOT: whether it shows the rail on the left, a row of tabs, and the command line at the foot.
   NL.SPACES = {
     learn: { name: "Learn", home: "Path", about: "Understand it: small projects, models to play with, a brain", pages: ["learn", "network", "models", "brain"] },
-    work: { name: "Work", home: "Desk", about: "Ask your data: bring a recording, choose a question, keep the answer", pages: ["tools", "results"], more: ["run"], foot: true },
+    work: { name: "Work", home: "Desk", about: "Ask your data: bring a recording, choose a question, keep the answer", pages: ["tools", "results", "history"], more: ["run"], foot: true },
     build: { name: "Build", home: "Start", about: "Make your own: equations, scripts, networks from blocks, tools", pages: ["station", "canvas", "models", "brain", "connectome", "extend"], more: ["export"], rail: true, tabs: true, foot: true },
   };
   // The project that builds what a tool does, so that each answer can also be understood.

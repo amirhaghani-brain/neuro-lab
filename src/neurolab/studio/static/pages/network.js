@@ -8,8 +8,10 @@
   // -- what there is ----------------------------------------------------------------------------------------------------
   const words = text => (text || "").match(/"[^"]*"|'[^']*'|\S+/g)?.map(w => w.replace(/^(["'])(.*)\1$/, "$2")) || [], last = path => path.split("/").pop(), many = (n, one, more) => n === 1 ? t(one) : t(more, n), stamp = x => new Date(x).getTime() || 0;
   // The recording that a command is about: a file of yours, a practice recording, or what stands where a recording is asked for.
+  // A result of today also says itself what it was made from. That goes first.
+  const madeOf = r => (r.inputs || []).map(q => q.replace(/^results\//, ""));
   const recordingOf = (r, mine) => {
-    const w = words(r.command).slice(1), clean = w.map(q => q.replace(/^\.\//, "")), own = mine.find(f => clean.some(q => q === f.path || q.endsWith("/" + f.path))) || (r.source ? mine.find(f => f.name === r.source) : null); if (own) return own.path;
+    const w = words(r.command).slice(1), clean = w.map(q => q.replace(/^\.\//, "")), said = madeOf(r), own = mine.find(f => said.includes(f.path)) || mine.find(f => clean.some(q => q === f.path || q.endsWith("/" + f.path))) || (r.source ? mine.find(f => f.name === r.source) : null); if (own) return own.path;
     const free = clean.filter((q, i) => !q.startsWith("-") && !(i && clean[i - 1].startsWith("-"))), asked = { analyze: 2, sort: 1, decode: 1, fit: 1, check: 1 }[free[0]]; return clean.find(q => q.startsWith("practice/")) || (r.kind === "analysis" || r.kind === "fit" ? asked && free[asked] || null : null);
   };
   const gather = async () => {
@@ -19,7 +21,7 @@
     // An answer about an earlier answer ("last", or its name) stands beside that one.
     const home = new Map(); let before = null; const under = (q, answer) => { if (q) q.answers.push(answer); else loose.push(answer); home.set(answer.id, before = q); };
     for (const r of old) {
-      const at = stamp(r.when), answer = { id: r.id, title: r.title, what: t("Answer"), when: at, say: r.summary, open: ctx => ctx.open("run", { id: r.id }, { space: "work" }) }, path = recordingOf(r, mine), about = path === "last" ? before : home.get(path); if (path === "last" || home.has(path) || /^\d{4}-\d\d-\d\d_\d{6}_[\w-]*$/.test(path)) { under(about, answer); if (about) about.when = max(about.when, at); continue; }
+      const at = stamp(r.when), answer = { id: r.id, title: r.title, what: t("Answer"), when: at, say: r.summary, open: ctx => ctx.open("run", { id: r.id }, { space: "work" }) }, path = madeOf(r).find(q => home.has(q)) || recordingOf(r, mine), about = path === "last" ? before : home.get(path); if (path === "last" || home.has(path) || /^\d{4}-\d\d-\d\d_\d{6}_[\w-]*$/.test(path)) { under(about, answer); if (about) about.when = max(about.when, at); continue; }
       if (path) { if (!recs.has(path)) recs.set(path, { id: path, title: S.nameOf ? S.nameOf(path) : last(path), what: t("Recording"), when: at, first: at, answers: [], open: ctx => ctx.open("home", { file: path }, { space: "work" }) }); const q = recs.get(path); under(q, answer); q.first = min(q.first, at); q.when = max(q.when, at); continue; }
       // A simulation belongs to your file, if its command names one, or to the model that it ran.
       const w = words(r.command), own = [...made.values()].find(m => w.some(q => q === m.id || q.endsWith("/" + m.id))) || [...made.values()].find(m => r.model && m.title.replace(/\.\w+$/, "") === r.model), known = !own && r.model ? models.find(m => m.id === r.model) : null, key = own ? own.id : known ? `model ${known.id}` : null; if (!key) { under(null, answer); continue; }
