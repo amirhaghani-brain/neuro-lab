@@ -41,7 +41,26 @@
 cell A
 ${push}
 `,
+    gaps: times => times.slice(1).map((x, k) => x - times[k]),
+    // How many spikes stand in each group, when a pause between short and long separates the groups.
+    groups: times => { const p = T.gaps(times), cut = Math.sqrt(Math.min(...p) * Math.max(...p)), out = [1]; for (const x of p) if (x > cut) out.push(1); else out[out.length - 1]++; return p.length ? out : []; },
+    // The beat of a crowd from its spikes between FROM and TO: the shift after which its rate looks most like itself again. CLEAR is how much alike, 1 is exactly.
+    period: (times, from, to, step = 2) => {
+      const n = Math.floor((to - from) / step), x = new Float64Array(n); for (const t of times) { const k = Math.floor((t - from) / step); if (k >= 0 && k < n) x[k]++; } const m = T.mean(x), like = [];
+      for (let l = 0; l <= 160 / step; l++) { let s = 0; for (let k = 0; k + l < n; k++) s += (x[k] - m) * (x[k + l] - m); like.push(s / (n - l)); } let best = 0, at = 0, fell = false; for (let l = 1; l < like.length; l++) { if (like[l] < 0) fell = true; if (fell && like[l] > best) { best = like[l]; at = l; } }
+      return { hz: at ? 1000 / (at * step) : 0, clear: like[0] > 0 ? best / like[0] : 0 };
+    },
+    // How uneven the pauses between spikes are: 0 is a clock, 1 is pure chance.
+    uneven: times => { const p = T.gaps(times); return p.length > 6 ? T.spread(p) / T.mean(p) : NaN; },
     // Opens a program of the learner in the Station.
     station: (text, name) => p => p.ctx.open("station", { text, name }, { fresh: true }),
+  };
+  // Runs a program on its own, without a picture and as fast as it can: so a goal can be tested with pushes that the learner did not choose.
+  // SET changes numbers of the program by name, NAMES are its groups. Spikes and voltages are those of the first MS milliseconds.
+  NL.trial = (program, { set = {}, ms = 1000, seed = 1, from = 0 } = {}) => {
+    const net = new NL.Net(structuredClone(program.spec), { seed }); for (const [k, v] of Object.entries(set)) net.set(k, v);
+    const spikes = [], times = Object.fromEntries([...net.groups, ...net.senders].map(g => [g.key, []])), seen = Object.fromEntries(net.groups.map(g => [g.key, { low: Infinity, high: -Infinity }]));
+    for (let k = Math.round(ms / net.h); k > 0; k--) { net.step((t, i, g) => { times[g.key].push(t); spikes.push([t, i]); }); if (net.time >= from) for (const g of net.groups) { const v = g.S[g.M.iv][0], q = seen[g.key]; if (v < q.low) q.low = v; if (v > q.high) q.high = v; } }
+    return { times, spikes, seen, net, names: net.names, hz: (name, after = 0) => times[name].filter(t => t >= after).length / net.byName[name].n * 1000 / (ms - after), rests: name => { const g = net.byName[name]; return g.S[g.M.iv][0]; } };
   };
 })(globalThis.NL || (globalThis.NL = {}));

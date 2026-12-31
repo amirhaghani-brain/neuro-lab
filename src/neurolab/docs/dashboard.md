@@ -34,4 +34,4 @@ Press `s` when you see something worth keeping.
 
 ## With an AI assistant
 
-`lab mcp` lets an assistant such as Claude use the same tools: it can simulate, open recordings, fit, sort, decode and stimulate. Each answer it gives names the command that repeats it, so you can check. See `lab mcp --help` for how to connect it.
+`lab mcp` lets an assistant such as Claude use the same tools: it can simulate, open recordings, fit, sort, decode and stimulate. Each answer it gives names the command that repeats it, so you can check. See `lab mcp --help` for how to connect it. It can also be your [tutor](#learning) in the projects.

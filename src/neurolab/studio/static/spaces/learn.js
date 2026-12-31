@@ -6,8 +6,8 @@
   // What stands beside a cell. A project may bring its own as SHORT.
   const SHORT = { leaky: "One neuron", answers: "Its answers", gates: "Inside a spike", plane: "Its map", synapse: "Synapses", rhythm: "A rhythm", digits: "Handwriting", sorting: "Who is talking", decode: "Move a cursor", nerve: "Wake a nerve", brain: "A whole brain" };
   const memory = () => ({ at: {}, ended: {}, words: {}, ...(NL.desk.learn || {}) });
-  // How far a project is, from 0 to 1. The cell of a project is as full as the project.
-  const share = L => { const m = memory(); if (m.ended[L.id]) return 1; return NL.lessonShare ? NL.lessonShare(L) : min(.95, (m.at[L.id] || 0) / L.steps.length); };
+  // How far a project is, from 0 to 1: what you solved yourself. The cell of a project is as full as the project.
+  const share = L => NL.lessonShare(L), whole = L => share(L) >= 1, opening = L => memory().ended[L.id] ? { step: NL.learning.openOf(L)[0] ?? 0 } : {};
 
   // -- where the cells stand ------------------------------------------------------------------------------------------
   // Points along a smooth line through PTS, seen from its start: at(way) in px, and how long it is.
@@ -33,19 +33,19 @@
   S.start = (host, params, ctx) => {
     const all = NL.lessons, N = NL.nerve, still = el("canvas", { "aria-hidden": "true" }), run = el("canvas", { "aria-hidden": "true" }), stops = el("ol"), land = el("div", { class: "land" }, still, run, stops), walk = el("div", { class: "walk" }, land), say = el("section", { class: "say", "aria-live": "polite" }), quiet = el("div", { class: "quiet" }), root = el("div", { class: "path" }, walk, say); host.append(root);
     let n = 0, sel = 0, over = false, was = "", size = "", made = null, C = null, glad = 0, clock = 0, fire = 0;
-    const begin = L => { const go = () => ctx.open("learn", { lesson: L.id, ...(memory().ended[L.id] ? { step: 0 } : {}) }); if (NL.calm.matches || !made || all[n] !== L) return go(); fire = 1; setTimeout(go, 260); };
+    const begin = L => { const go = () => ctx.open("learn", { lesson: L.id, ...opening(L) }); if (NL.calm.matches || !made || all[n] !== L) return go(); fire = 1; setTimeout(go, 260); };
 
     // -- the words: one project at a time --
     const tell = i => {
-      sel = i; const L = all[i], m = memory(), done = m.ended[L.id], at = m.at[L.id] || 0, words = L.words.filter(k => NL.WORDS[k]).map(k => NL.WORDS[k][0]), level = NL.level(), end = over && i === n;
+      sel = i; const L = all[i], m = memory(), done = m.ended[L.id], left = done && !whole(L) ? NL.learning.openOf(L).length : 0, at = m.at[L.id] || 0, words = L.words.filter(k => NL.WORDS[k]).map(k => NL.WORDS[k][0]), level = NL.level(), end = over && i === n;
       const help = i !== n || at ? "" : level === "new" ? t("You need to know nothing yet. Every word is explained when you meet it.") : level === "some" ? t("Do you know this already? Start at any cell you like.") : "";
       say.replaceChildren(...(end ? [
         el("p", { class: "spot" }, t("{0} of {0} projects", all.length), el("b", {}, t("done"))), el("h1", {}, t("You walked the whole path.")), el("p", { class: "make" }, t("From one equation to a brain that follows your program. Now make something that is yours.")),
         el("div", { class: "go" }, NL.button(t("Build your own"), () => ctx.open("station", { example: NL.firstProgram() }), { kind: "main big" }), NL.button(NL.practiceDue ? t("Practise again") : t("Walk it again"), () => NL.practiceDue ? ctx.open("learn", { practice: 1 }) : begin(all[0]), { kind: "big" })), root.dataset.way === "wide" ? quiet : null] : [
-        el("p", { class: "spot" }, t("Project {0} of {1}", L.number, all.length), done ? el("b", {}, t("done")) : at ? el("b", {}, t("step {0} of {1}", at + 1, L.steps.length)) : null, i !== n ? el("button", { type: "button", onclick: () => { tell(n); show(n); } }, over ? t("Back") : t("Back to {0}", all[n].number)) : null),
+        el("p", { class: "spot" }, t("Project {0} of {1}", L.number, all.length), left ? el("b", {}, left === 1 ? t("1 task is still open") : t("{0} tasks are still open", left)) : done ? el("b", {}, t("done")) : at ? el("b", {}, t("step {0} of {1}", at + 1, L.steps.length)) : null, i !== n ? el("button", { type: "button", onclick: () => { tell(n); show(n); } }, over ? t("Back") : t("Back to {0}", all[n].number)) : null),
         el("h1", {}, t(L.title)), el("p", { class: "make" }, t(L.make)),
         el("dl", {}, el("dt", {}, t("The maths")), el("dd", {}, t(L.maths)), el("dt", {}, t("New words")), el("dd", {}, words.slice(0, 2).join(", "), words.length > 2 ? " " + t("and {0} more", words.length - 2) : "")),
-        el("div", { class: "go" }, NL.button(done ? t("Do it again") : at ? t("Go on") : t("Start"), () => begin(L), { kind: "main big" })),
+        el("div", { class: "go" }, NL.button(left ? t("Go on") : done ? t("Do it again") : at ? t("Go on") : t("Start"), () => begin(L), { kind: "main big" })),
         help ? el("p", { class: "help" }, help) : null, root.dataset.way === "wide" ? quiet : null]).filter(Boolean));
       [...stops.children].forEach((li, k) => li.firstChild.classList.toggle("on", k === i && !end)); if (root.dataset.way !== "wide") land.append(quiet);
     };
@@ -53,7 +53,7 @@
     const rest = () => { const m = memory(), met = Object.keys(m.words).filter(k => NL.WORDS[k]), due = NL.practiceDue ? NL.practiceDue() : 0; quiet.replaceChildren(...[due ? el("button", { type: "button", onclick: () => ctx.open("learn", { practice: 1 }) }, due === 1 ? t("1 question waits today") : t("{0} questions wait today", due)) : null, met.length ? el("button", { type: "button", onclick: () => ctx.open("learn", { word: met[met.length - 1] }) }, met.length === 1 ? t("1 word met") : t("{0} words met", met.length)) : null].filter(Boolean)); };
 
     // -- the cells, as buttons: they are the path for the keyboard, for a reader and for a thumb --
-    const build = () => { const m = memory(); stops.replaceChildren(...all.map((L, i) => { let touch = false; return el("li", {}, el("button", { type: "button", class: "stop", "aria-label": `${t("Project {0}", L.number)}. ${t(L.title)}${m.ended[L.id] ? `. ${t("Done")}` : i === n ? `. ${t("Next")}` : ""}`, onpointerdown: e => { touch = e.pointerType !== "mouse"; }, onpointerenter: e => { if (e.pointerType === "mouse" && i !== sel) tell(i); }, onfocus: e => { if (i !== sel && e.target.matches(":focus-visible")) { tell(i); show(i); } }, onclick: () => { if (touch) { touch = false; tell(i); show(i); } else begin(L); } }, el("span", {}, el("small", {}, L.number), t(L.short || SHORT[L.id] || L.title)))); })); };
+    const build = () => { const m = memory(); stops.replaceChildren(...all.map((L, i) => { let touch = false; return el("li", {}, el("button", { type: "button", class: "stop", "aria-label": `${t("Project {0}", L.number)}. ${t(L.title)}${whole(L) ? `. ${t("Done")}` : i === n ? `. ${t("Next")}` : ""}`, onpointerdown: e => { touch = e.pointerType !== "mouse"; }, onpointerenter: e => { if (e.pointerType === "mouse" && i !== sel) tell(i); }, onfocus: e => { if (i !== sel && e.target.matches(":focus-visible")) { tell(i); show(i); } }, onclick: () => { if (touch) { touch = false; tell(i); show(i); } else begin(L); } }, el("span", {}, el("small", {}, L.number), t(L.short || SHORT[L.id] || L.title)))); })); };
 
     // -- the picture: painted once --
     const TURN = { low: Math.PI / 2, end: 0, start: Math.PI, high: -Math.PI / 2 }, apart = (a, b) => abs(((a - b) % TAU + TAU * 1.5) % TAU - Math.PI), hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1], inside = (x, y, b) => x > b[0] && x < b[2] && y > b[1] && y < b[3];
@@ -94,7 +94,7 @@
       const [far, f] = N.sheet(W, P.tall, .4), lots = NL.lots(12), many = way === "wide" ? 4 : ceil(P.tall / 330); for (let i = 0; i < many; i++) { const s = [W * (way === "wide" ? .42 + .56 * (i + .5) / many : lots()), P.tall * (way === "wide" ? (i % 2 ? .82 : .16) : (i + lots()) / many)]; N.body(f, N.small({ S: s, R: 22 + 14 * lots(), seed: 300 + i, reach: 6 }), N.css(C.ink, .8)); } g.globalAlpha = C.dark ? .2 : .13; g.drawImage(N.blurred(far, 3), 0, 0, W, P.tall); g.globalAlpha = 1;
       // The way you came is charged: a thin line of light in its axons.
       links.forEach((l, i) => { N.paintAxon(g, l.A, l.u, pale(max(cells[i].pale, i ? cells[i - 1].pale : 0)), i > 0); if (i <= n && i > 0 && m.ended[all[i - 1].id]) { g.strokeStyle = N.css(C.a, i === big ? .5 : .75); g.lineWidth = 1.5; g.beginPath(); l.A.p.forEach((q, k) => g[k ? "lineTo" : "moveTo"](q[0], q[1])); g.stroke(); } });
-      cells.forEach((q, i) => { const full = m.ended[all[i].id] ? 1 : i === big ? 0 : share(all[i]); if (full) N.glow(g, C.glow, ...q.S, q.R * 3.6, (C.dark ? .55 : .4) * full); g.globalAlpha = 1; N.paintCell(g, q.T, pale(q.pale)); if (full) { const o = N.charged(q.T, C, 2); g.globalAlpha = .55 + .45 * full; g.drawImage(o, q.S[0] - o.half, q.S[1] - o.half, 2 * o.half, 2 * o.half); g.globalAlpha = 1; } });
+      cells.forEach((q, i) => { const full = i === big ? 0 : share(all[i]); if (full) N.glow(g, C.glow, ...q.S, q.R * 3.6, (C.dark ? .55 : .4) * full); g.globalAlpha = 1; N.paintCell(g, q.T, pale(q.pale)); if (full) { const o = N.charged(q.T, C, 2); g.globalAlpha = .55 + .45 * full; g.drawImage(o, q.S[0] - o.half, q.S[1] - o.half, 2 * o.half, 2 * o.half); g.globalAlpha = 1; } });
       // The part that moves: only the last axon and the cell it ends on.
       const { A, u } = links[n], next = cells[n], r = next.R * 4.2, xs = [...A.p.map(q => q[0]), next.S[0] - r, next.S[0] + r], ys = [...A.p.map(q => q[1]), next.S[1] - r, next.S[1] + r], x0 = max(0, min(...xs) - 60), y0 = max(0, min(...ys) - 60), x1 = min(W, max(...xs) + 60), y1 = min(P.tall, max(...ys) + 60);
       run.width = ceil((x1 - x0) * ratio); run.height = ceil((y1 - y0) * ratio); Object.assign(run.style, { left: `${x0}px`, top: `${y0}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` }); const h = run.getContext("2d"); h.lineCap = h.lineJoin = "round";

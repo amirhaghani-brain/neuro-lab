@@ -207,7 +207,7 @@ window.NL = Object.assign(window.NL || {}, { pages: {}, lessons: [], data: {} })
       range.style.setProperty("--p", NL.clamp(part, 0, 100) + "%"); field.value = num(now, digits); field.style.width = `calc(${Math.max(2, field.value.length)}ch + 11px)`;
       host.classList.toggle("changed", usual != null && Math.abs(now - usual) > 1e-9 * (1 + Math.abs(usual)));
     };
-    range.addEventListener("input", () => { now = +from(+range.value).toPrecision(4); if (step && !log) now = +(Math.round(now / step) * step).toPrecision(8); paint(); onInput(now); });
+    range.addEventListener("input", () => { now = +from(+range.value).toPrecision(4); if (step) now = +(Math.round(now / step) * step).toPrecision(8); paint(); onInput(now); });
     host.addEventListener("dblclick", e => { if (e.target !== field && usual != null) { control.set(usual); onInput(now); } });
     const take = () => { const v = parseFloat(field.value.replace("−", "-").replace(/,/g, "")); if (isFinite(v)) { now = v; if (v < low || v > high) { range.min = Math.min(into(low), into(v)); range.max = Math.max(into(high), into(v)); } range.value = into(now); onInput(now); } paint(); };
     field.addEventListener("change", take); field.addEventListener("focus", () => field.select());
