@@ -35,13 +35,15 @@
 
       // -- the tree -------------------------------------------------------------------------------------------------------
       // Equal steps are those that ask the same of the same thing. The newest stands for them, and the others are counted.
+      // In a large picture only the way to the chosen step is open. Every other branch says how many steps are in it.
       const stepOf = key => data.steps.find(s => s.key === key), alike = s => data.steps.filter(q => q.up === s.up && q.tool === s.tool && q.key !== data.start.path);
       const growth = () => {
         const under = new Map(); for (const s of data.steps) if (s.key !== data.start.path) { if (!under.has(s.up)) under.set(s.up, []); under.get(s.up).push(s); }
-        const grow = s => ({ kind: "step", key: s.key, s, kids: [...s.exports.map(e => ({ kind: "file", key: `${s.key} ${e.path}`, e, s, kids: [] })), ...below(s.key)] });
+        const big = data.steps.length > 14, way = new Set(), all = key => (under.get(key) || []).reduce((n, s) => n + 1 + all(s.key), 0); for (let k = chosen; k && !way.has(k); k = (stepOf(k) || {}).up) way.add(k);
+        const grow = s => big && !way.has(s.key) && under.has(s.key) ? { kind: "step", key: s.key, s, kids: [{ kind: "more", key: `under ${s.key}`, s, inside: all(s.key), kids: [] }] } : ({ kind: "step", key: s.key, s, kids: [...s.exports.map(e => ({ kind: "file", key: `${s.key} ${e.path}`, e, s, kids: [] })), ...below(s.key)] });
         const below = key => {
           const kids = under.get(key) || [], tools = [...new Set(kids.map(s => s.tool))];
-          return tools.flatMap(tool => { const all = kids.filter(s => s.tool === tool), last = all[all.length - 1], show = all.length < 3 ? all : all.filter(s => s === last || s.key === chosen || under.has(s.key)), rest = all.length - show.length; return [...show.map(grow), ...(rest ? [{ kind: "more", key: `more ${key} ${tool}`, all, rest, kids: [] }] : [])]; });
+          return tools.flatMap(tool => { const all = kids.filter(s => s.tool === tool), last = all[all.length - 1], show = all.length < (big ? 2 : 3) ? all : all.filter(s => s === last || s.key === chosen || under.has(s.key)), rest = all.length - show.length; return [...show.map(grow), ...(rest ? [{ kind: "more", key: `more ${key} ${tool}`, all, rest, kids: [] }] : [])]; });
         };
         const root = data.start.kind === "run" && stepOf(data.start.path); return root ? grow(root) : { kind: "start", key: data.start.path, kids: below(data.start.path) };
       };
@@ -50,7 +52,7 @@
       const face = n => {
         if (n.kind === "start") return [el("b", {}, data.start.name), el("small", {}, startNote(data.start))];
         if (n.kind === "file") return [el("b", {}, n.e.path.split("/").pop()), null];
-        if (n.kind === "more") return [el("b", {}, t("{0} more of these", n.rest)), null];
+        if (n.kind === "more") return [el("b", {}, n.inside ? n.inside === 1 ? t("1 step from here") : t("{0} steps from here", n.inside) : n.rest === 1 ? t("1 more like this") : t("{0} more of these", n.rest)), null];
         const s = n.s, more = others(s).filter(q => q.kind !== "program"), twins = alike(s), apart = twins.length > 1 && [...new Set(twins.map(settingsOf))].length > 1 ? settingsOf(s) || t("usual settings") : twins.length > 1 ? short(s.when) : ""; return [el("b", {}, ask(s)), el("small", {}, stale(s) ? el("em", {}, icon("warn"), main(s).state === "changed" ? t("Made before the recording changed") : t("Its recording is gone")) : null, s.removed ? el("em", {}, t("Removed")) : null, el("span", {}, answer(s)), apart ? el("i", { class: "apart", dir: "auto" }, apart) : null, more.length ? el("i", {}, t("With {0}", more.map(nameOf).join(", "))) : null)];
       };
       const build = () => {
@@ -66,7 +68,7 @@
           // Every first branch goes on where its cell stands, and the others go down from the end of its axon.
           for (const n of nodes) { n.x = 22 + n.d * COL; n.host.style.width = `${n.kind === "file" ? 200 * size : COL - 44}px`; n.host.style.setProperty("inset-inline-start", `${n.x + R[n.kind] + 9}px`); }
           const rows = []; for (const n of nodes) { n.row = n.up && n.up.kids[0] === n ? n.up.row : rows.push([]) - 1; rows[n.row].push(n); }
-          let y = 12; for (const row of rows) { const small = row.every(n => n.kind === "more" || n.kind === "file"); y += Math.max(...row.map(n => n.over.offsetHeight)); for (const n of row) { n.y = y; n.host.style.top = `${y - n.over.offsetHeight}px`; } y += Math.max(...row.map(n => n.under.offsetHeight)) + (small ? 15 : 26); } bottom = y;
+          let y = 12; for (const row of rows) { const small = row.every(n => n.kind === "more" || n.kind === "file"); y += Math.max(...row.map(n => n.over.offsetHeight)); for (const n of row) { n.y = y; n.host.style.top = `${y - n.over.offsetHeight}px`; } y += Math.max(...row.map(n => n.under.offsetHeight)) + (small ? 24 : 26); } bottom = y;
         } else { let y = 6; for (const n of nodes) { n.x = 20 + n.d * COL; n.host.style.width = `${W - n.x - 30}px`; n.host.style.setProperty("inset-inline-start", `${n.x + 17}px`); n.host.style.top = `${y}px`; n.y = y + Math.min(14 * size, n.over.offsetHeight / 2 + 3); y += n.host.offsetHeight + 12; } bottom = y; }
         const across = Math.max(...nodes.map(n => n.x)) + (wide ? COL : 0); tree.style.height = `${bottom + 10}px`; tree.style.width = wide ? `${Math.max(across + 12, 0)}px` : ""; draw(R, COL, Math.max(across + 12, W), bottom + 10);
       };
@@ -87,7 +89,9 @@
       });
 
       // -- what stands beside the picture -------------------------------------------------------------------------------------
-      const choose = n => { if (n.kind === "more") { group = n.key; mark(); place(); tell(); return; } group = null; const key = n.kind === "start" ? "" : n.s.key, was = chosen; chosen = key; if (was !== key && nodes.some(q => q.kind === "more")) build(); else { mark(); place(); } tell(); ctx.keep(); NL.foot(); };
+      const choose = n => { if (n.inside) n = n.up; if (n.kind === "more") { group = n.key; mark(); place(); tell(); return; } group = null; const key = n.kind === "start" ? "" : n.s.key, was = chosen; chosen = key; if (was !== key && nodes.some(q => q.kind === "more")) { build(); open(); } else { mark(); place(); } tell(); ctx.keep(); NL.foot(); };
+      // A branch that opens needs room below its step.
+      const open = () => { const n = nodeOf(), high = field.clientHeight; if (n && n.kids.length && n.y - field.scrollTop > high * .5) field.scrollTop = n.y - high * .3; };
       const fact = (name, ...what) => el("div", { class: "fact" }, el("h3", {}, name), ...what), long = sha => el("span", { class: "sha" }, el("code", { dir: "ltr", title: sha }, `${sha.slice(0, 16)}…`), button("", () => navigator.clipboard.writeText(sha).then(() => NL.say(t("The fingerprint is copied.")), NL.trouble), { icon: "copy", title: t("Copy the whole fingerprint (SHA-256)"), kind: "quiet" }));
       const source = (q, s) => { const [said, bad] = stateOf(q, s); return el("div", { class: "origin" }, el("p", {}, el("b", {}, q.kind === "run" ? (stepOf(q.path) || { title: nameOf(q) }).title : q.path), q.bytes ? ` ${weight(q.bytes)}` : ""), el("p", { class: bad ? "warn" : "soft" }, bad ? icon("warn") : null, said), q.sha256 ? long(q.sha256) : null); };
       const versions = v => [["neurolab", "NeuroLab"], ["python", "Python"], ["numpy", "NumPy"], ["system", ""]].filter(([k]) => v[k]).map(([k, name]) => `${name} ${v[k]}`.trim()).join(", ");

@@ -449,7 +449,7 @@ def pairs(rec: Recording, neurons: Sequence[int] = (), reach: float = 50.0, most
     middle = float(np.nanmean(together))
     names = [rec.label(k) for k in order]
     ups, downs = sum(q["sign"] > 0 for q in links), sum(q["sign"] < 0 for q in links)
-    said = [f"{n} neurons were compared, {n * (n - 1) // 2:,} pairs. In {size:g} ms windows their counts correlate at {middle:.2f} on average."]
+    said = [f"{n} neurons were compared, {n * (n - 1) // 2:,} pairs. In {size:g} ms windows their counts correlate at {round(middle, 2) + 0.0:.2f} on average."]
     said.append(f"{ups} {'pair fires' if ups == 1 else 'pairs fire'} within 5 ms of each other more often than slow changes of the rate explain, and {downs} less often." if links else
                 "No pair fires within 5 ms of each other more often than slow changes of the rate explain.")
     shown = [panels.heat("Who goes up and down with whom", together, "", "", "correlation", x_names=names, y_names=names, diverging=True,
