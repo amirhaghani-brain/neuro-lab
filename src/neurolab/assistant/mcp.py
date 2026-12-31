@@ -27,14 +27,15 @@ MODERN = ("2026-07-28",)
 CLASSIC = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 META = "io.modelcontextprotocol/"
 SERVER = {"name": "neurolab", "version": __version__}
-CAN = {"tools": {"listChanged": False}}
+CAN = {"tools": {"listChanged": False}, "prompts": {"listChanged": False}}
 INSTRUCTIONS = (
     "NeuroLab simulates neurons, networks and a whole brain, opens and analyses recordings, fits models to them, sorts spikes, "
     "decodes brain signals and checks results. Wherever a recording is asked for, 'practice/tetrode', 'practice/links' and "
     "'practice/arm' are simulated ones with a known answer. "
     "Call list_models first to learn the presets, parameters and units. Results come with checks: report a warning or a "
     "failure to the person instead of leaving it out. Simulations and fits are saved as runs, which the person can open "
-    "with `lab show last --report`. The 'command' in a result repeats it exactly."
+    "with `lab show last --report`. The 'command' in a result repeats it exactly. "
+    "If the person wants to learn something or is stuck in a lesson, call learning first and keep to its rules: help them to find the answer, do not hand it over."
 )
 
 
@@ -175,6 +176,9 @@ TOOLS = {tool.name: tool for tool in (
          _object({"action": _text("What to do.", enum=["lesion", "zoom"]),
                   "regions": {"type": "array", "items": {"type": "string"}, "description": "Names such as 'left thalamus'. zoom takes one."}}, ("action", "regions")),
          lambda a: ["brain", a["action"], "--json", "--", *a["regions"]], saves=True),
+    Tool("learning", "What the person is learning", "Where the person is in the eleven projects of the NeuroLab Studio: the step in front of them with its task, hints and solution, "
+         "what they solved themselves, and what they forgot. Call it first when they want to be taught or are stuck in a lesson. It begins with rules for tutoring. Keep to them.",
+         _object({}), lambda a: ["learning", "--json"]),
     Tool("list_runs", "List runs", "Saved runs, newest first.", _object({"search": _text("Only runs with this in their name.")}),
          lambda a: ["results", "--json", "--", *([a["search"]] if a.get("search") else [])]),
     Tool("show_run", "Show a run", "Everything known about a saved run: parameters, measurements, checks, versions and command.",
@@ -183,6 +187,8 @@ TOOLS = {tool.name: tool for tool in (
          _object({"first": _text(RESULT), "second": _text(RESULT)}, ("first", "second")),
          lambda a: ["compare", "--json", "--", a["first"], a["second"]]),
 )}
+PROMPTS = {"teach": {"name": "teach", "title": "Teach me", "description": "A tutor for NeuroLab that asks and hints, and does not give the answers away.",
+                     "arguments": [{"name": "about", "description": "What you want to understand. Leave it out to go on where you are.", "required": False}]}}
 KINDS: Dict[str, Any] = {"string": str, "number": (int, float), "integer": int, "object": dict, "array": list}
 
 
@@ -241,6 +247,16 @@ class Server:
             raise BadRequest(-32602, f"unknown tool '{params.get('name')}'. Known: {', '.join(TOOLS)}")
         return self.run(tool.command(check_arguments(tool.schema, params.get("arguments") or {})))
 
+    def prompt(self, params: Mapping[str, Any]) -> Dict[str, Any]:
+        from .tutor import request
+
+        card, given = PROMPTS.get(str(params.get("name"))), params.get("arguments") or {}
+        if card is None:
+            raise BadRequest(-32602, f"unknown prompt '{params.get('name')}'. Known: {', '.join(PROMPTS)}")
+        if not isinstance(given, dict) or not isinstance(given.get("about", ""), str):
+            raise BadRequest(-32602, "'about' must be a text")
+        return {"description": card["description"], "messages": [{"role": "user", "content": {"type": "text", "text": request(given.get("about", ""))}}]}
+
     def answer(self, method: str, params: Dict[str, Any]) -> Dict[str, Any]:
         meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
         version = meta.get(META + "protocolVersion")
@@ -256,11 +272,15 @@ class Server:
             return {"protocolVersion": asked if asked in CLASSIC else CLASSIC[0], "capabilities": CAN, "serverInfo": SERVER,
                     "instructions": INSTRUCTIONS}
         if method == "server/discover":
-            result = {"supportedVersions": list(MODERN), "capabilities": {"tools": {}}, "instructions": INSTRUCTIONS, **cached}
+            result = {"supportedVersions": list(MODERN), "capabilities": {"tools": {}, "prompts": {}}, "instructions": INSTRUCTIONS, **cached}
         elif method == "tools/list":
             result = {"tools": [tool.card for tool in TOOLS.values()], **cached}
         elif method == "tools/call":
             result = self.call(params)
+        elif method == "prompts/list":
+            result = {"prompts": list(PROMPTS.values()), **cached}
+        elif method == "prompts/get":
+            result = self.prompt(params)
         elif method == "ping":
             result = {}
         else:

@@ -11,7 +11,7 @@ import click
 from ..views import ink
 from .brainlab import _present
 from .expert import JSON, REPORT, SAVE
-from .science import explained, load_result, print_json, screen, short
+from .science import explained, load_result, print_json, reads, screen, short
 
 
 def _workspace(ctx: Optional[click.Context]) -> Path:
@@ -68,6 +68,7 @@ def _command(tool: Any) -> click.Command:
                     flag = "--" + q.name.replace("_", "-")
                     words += [flag if value else f"--no-{flag[2:]}"] if q.kind == "yes" else [flag, str(value)]
             given = {q.name: load_result(ctx, str(values[q.name])) if q.kind == "recording" else values[q.name] for q in tool.inputs}
+            reads(ctx, tool.file, "program")
             rec = run_tool(tool, given, command=shlex.join(words))
             _present(ctx, console, rec, report=report, as_json=as_json, save=save)
 

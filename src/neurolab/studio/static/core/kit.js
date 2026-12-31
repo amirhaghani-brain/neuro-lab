@@ -37,7 +37,7 @@ window.NL = Object.assign(window.NL || {}, { pages: {}, lessons: [], data: {} })
     files: "M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 16h4",
     guide: "M12 6c-2-2-5-2-8-1.500v13C7 17 10 17 12 19c2-2 5-2 8-1.500v-13C17 4 14 4 12 6zM12 6v13",
     search: "M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.500 15.500 20 20",
-    right: "M4 5h16v14H4zM13 5v14", down: "M4 5h16v14H4zM4 13h16", below: "M12 5v14M6 13l6 6 6-6", go: "M5 12h14M13 6l6 6-6 6", close: "M6 6l12 12M18 6 6 18", send: "M3 12h11M9 7l5 5-5 5M18 5v14", back: "M19 12H5M11 6l-6 6 6 6", you: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.500 20c.500-4 3.500-6 7.500-6s7 2 7.500 6", plus: "M12 5v14M5 12h14",
+    right: "M4 5h16v14H4zM13 5v14", down: "M4 5h16v14H4zM4 13h16", below: "M12 5v14M6 13l6 6 6-6", choose: "M7 10l5 5 5-5", go: "M5 12h14M13 6l6 6-6 6", close: "M6 6l12 12M18 6 6 18", send: "M3 12h11M9 7l5 5-5 5M18 5v14", back: "M19 12H5M11 6l-6 6 6 6", you: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.500 20c.500-4 3.500-6 7.500-6s7 2 7.500 6", plus: "M12 5v14M5 12h14",
     link: "M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1",
     out: "M13 4h7v7M20 4l-9 9M18 14v6H4V6h6", grow: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", shrink: "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5",
     play: "M7 4.500v15l12-7.500z", pause: "M8 5v14M16 5v14", stop: "M6 6h12v12H6z", again: "M5 12a7 7 0 1 1 2 5M5 18v-4h4",
@@ -207,7 +207,7 @@ window.NL = Object.assign(window.NL || {}, { pages: {}, lessons: [], data: {} })
       range.style.setProperty("--p", NL.clamp(part, 0, 100) + "%"); field.value = num(now, digits); field.style.width = `calc(${Math.max(2, field.value.length)}ch + 11px)`;
       host.classList.toggle("changed", usual != null && Math.abs(now - usual) > 1e-9 * (1 + Math.abs(usual)));
     };
-    range.addEventListener("input", () => { now = +from(+range.value).toPrecision(4); if (step && !log) now = +(Math.round(now / step) * step).toPrecision(8); paint(); onInput(now); });
+    range.addEventListener("input", () => { now = +from(+range.value).toPrecision(4); if (step) now = +(Math.round(now / step) * step).toPrecision(8); paint(); onInput(now); });
     host.addEventListener("dblclick", e => { if (e.target !== field && usual != null) { control.set(usual); onInput(now); } });
     const take = () => { const v = parseFloat(field.value.replace("−", "-").replace(/,/g, "")); if (isFinite(v)) { now = v; if (v < low || v > high) { range.min = Math.min(into(low), into(v)); range.max = Math.max(into(high), into(v)); } range.value = into(now); onInput(now); } paint(); };
     field.addEventListener("change", take); field.addEventListener("focus", () => field.select());

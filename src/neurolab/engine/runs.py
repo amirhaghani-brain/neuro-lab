@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import platform
 import re
+import shlex
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -59,6 +60,16 @@ class Run:
         self.info["checks"] = [c.row for c in checks]
         (self.folder / "run.json").write_text(_as_text(self.info), encoding="utf-8")
         write_report(self.report, self.load(), self.info)
+
+    def keep_export(self, file: Path, workspace: Path, more: str = "") -> None:
+        """A figure, a table or a program that was made from this run, with its fingerprint, so that it can be traced back."""
+        from .history import Source, fingerprint
+
+        path = Source.of_file(file, workspace).path
+        rows = [r for r in self.info.get("exports") or [] if r.get("path") != path]
+        self.info["exports"] = [*rows, {"path": path, "sha256": fingerprint(file), "bytes": Path(file).stat().st_size, "when": datetime.now().isoformat(timespec="milliseconds"),
+                                        "command": " ".join(q for q in ("lab export", self.folder.name, shlex.quote(path), more) if q)}]
+        (self.folder / "run.json").write_text(_as_text(self.info), encoding="utf-8")
 
 
 def rerun(rec: Recording, **changes: Any) -> Recording:
