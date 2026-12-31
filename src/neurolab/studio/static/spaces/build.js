@@ -26,7 +26,8 @@
 
   // -- things you made -------------------------------------------------------------------------------------------------
   const SORT = p => /\.flow$/i.test(p) ? ["canvas", "Canvas", "group"] : /\.py$/i.test(p) ? ["program", "Python", "script"] : /\.toml$/i.test(p) ? ["model", "Model", "neuron"] : ["program", "Neuro", "equation"];
-  const thing = f => { const [kind] = SORT(f.path); return { kind, title: f.name, path: f.path, ...(kind === "model" ? { id: f.name.replace(/\.toml$/i, "") } : {}) }; };
+  // A .toml can also be the recipe of a brain. No other space plays with that, so it is not a model.
+  const thing = f => { const [sort] = SORT(f.path), kind = sort === "model" && f.what && f.what !== "neuron" ? "recipe" : sort; return { kind, title: f.name, path: f.path, ...(kind === "model" ? { id: f.name.replace(/\.toml$/i, "") } : {}) }; };
   const row = (f, ctx) => {
     const [kind, name, sign] = SORT(f.path), page = kind === "canvas" ? "canvas" : "station", go = how => ctx.open(page, { path: f.path }, how), more = button("", e => NL.menu(e.currentTarget, [{ name: t("Open"), icon: sign, go: () => go() }, { name: t("Open beside"), icon: "right", go: () => go({ beside: true, fresh: true }) }, page === "station" && !/\.py$/i.test(f.path) ? { name: t("Export"), note: "Rust, C#, C, Julia, MATLAB, NEURON", icon: "out", go: async () => { try { const r = await NL.ask("/api/file?path=" + encodeURIComponent(f.path)); ctx.open("export", { text: r.text, name: f.name }); } catch (e) { NL.trouble(e); } } } : null, ...(rows => rows.length ? ["-", ...rows] : [])(NL.handRows(thing(f), "build"))]), { icon: "more", title: t("More about {0}", f.name), kind: "quiet" });
     const open = el("button", { type: "button", class: "file", onclick: e => go(e.ctrlKey || e.metaKey ? { beside: true, fresh: true } : {}) }, icon(sign), el("b", { class: "mono" }, f.name), el("small", {}, t(name)), el("small", { class: "when" }, NL.kept.ago(f.time * 1000)));
