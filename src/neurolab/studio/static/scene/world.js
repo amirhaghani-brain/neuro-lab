@@ -23,7 +23,7 @@
     const r = lots(seed), out = [], dir = () => unit([r() * 2 - 1, r() * 2 - 1, r() * 2 - 1]), step = .5;
     const walk = (p, d, long, w0, w1, from, level, pull, arm) => {
       const pts = [p], rad = [w0], path = [from], n = max(3, round(long / step)); let end = false, q = p, e = d, turn = mul(dir(), .1);
-      for (let i = 1; i <= n; i++) { turn = add(mul(turn, .86), dir(), .062); e = unit(add(add(e, turn), pull, .028)); q = add(q, e, step); if (room && !room(q)) { end = true; for (let k = 0; k < 4 && k < rad.length - 1; k++) rad[rad.length - 1 - k] *= .3 + .17 * k; break; } pts.push(q); rad.push(mixed(w0, w1, i / n) * (1 + .1 * sin(i * 1.7 + seed))); path.push(from + i * step); }
+      for (let i = 1; i <= n; i++) { turn = add(mul(turn, .86), dir(), .062); e = unit(add(add(e, turn), pull, .028)); q = add(q, e, step); if (room && !room(q)) { end = true; for (let k = 0; k < 14 && k < rad.length - 1; k++) rad[rad.length - 1 - k] *= .22 + .78 * k / 14; break; } pts.push(q); rad.push(mixed(w0, w1, i / n) * (1 + .1 * sin(i * 1.7 + seed))); path.push(from + i * step); }
       if (pts.length > 1) out.push({ pts, rad, path, level, arm }); return [q, e, from + n * step, pts, path, end];
     };
     const tree = (p, d, long, w, from, level, pull) => {
@@ -97,13 +97,15 @@ void main(){float g=t.x*(exp(-path*mix(9.,1.6,t.x))+.06*t.x)+s.z*exp(-path*7.)*.
   const TUBE = [`layout(location=0)in vec2 a;layout(location=1)in vec4 A;layout(location=2)in vec4 B;layout(location=3)in vec4 C;layout(location=4)in vec4 D;layout(location=5)in vec4 S;layout(location=6)in vec4 T;
 uniform mat4 vp;out vec3 P,N;out float s;flat out vec4 st,tt;
 void main(){float t=a.x,u=1.-t;vec3 p=A.xyz*u*u*u+3.*B.xyz*u*u*t+3.*C.xyz*u*t*t+D.xyz*t*t*t,d=normalize(3.*(B.xyz-A.xyz)*u*u+6.*(C.xyz-B.xyz)*u*t+3.*(D.xyz-C.xyz)*t*t+vec3(1e-5));
- vec3 flat_=cross(D.xyz-A.xyz,B.xyz-A.xyz)+cross(D.xyz-A.xyz,C.xyz-A.xyz)*.6+vec3(1e-3,2e-3,3e-3);vec3 n=normalize(cross(d,normalize(flat_))),b=cross(d,n);s=mix(B.w,C.w,t);
+ vec3 flat_=cross(D.xyz-A.xyz,B.xyz-A.xyz)+cross(D.xyz-A.xyz,C.xyz-A.xyz)*.6+vec3(1e-3,2e-3,3e-3);vec3 n=normalize(cross(d,normalize(flat_))),b=cross(d,n);
+ // How far along it is, as a length: a curve is not run through at one speed, and the light has to be where the camera looks for it.
+ float L=max(C.w-B.w,1e-4);s=B.w+L*((t*u*u)*3.*length(B.xyz-A.xyz)/L+t*t*(3.-2.*t)-(t*t*u)*3.*length(D.xyz-C.xyz)/L);
  float r=A.w,k=smoothstep(0.,1.4,S.x-s);if(T.w<.5){float x=(s-2.6)/5.2,f=fract(x);float wrap=smoothstep(.01,.1,f)*smoothstep(.99,.9,f);r*=s<2.6?1.+1.6*exp(-s/.7):mix(.42,1.25,wrap);r*=1.-.55*smoothstep(D.w-9.,D.w,s);}else r*=1.+3.2*exp(-pow((t-.965)/.035,2.));
  if(S.x<D.w)r*=1.+2.4*exp(-pow((S.x-s-1.)/.7,2.));r*=k;vec3 m=n*cos(a.y)+b*sin(a.y);P=p+m*r;N=m;st=S;tt=T;gl_Position=vp*vec4(P,1.);if(k<=0.)gl_Position=vec4(2.,2.,2.,1.);}`,
     `in vec3 P,N;in float s;flat in vec4 st,tt;${LIGHT}
 void main(){float d=st.z-s,on=step(0.,st.z),g=on*(d>0.?exp(-d/tt.y)*.8+.2*exp(-d/tt.y*.25):0.)*tt.x,hot=on*exp(-d*d/(tt.z*tt.z))*tt.x;show(P,N,max(g*.9,st.w),hot,st.y);}`];
-  // A light: a soft disc that always looks at you. Its fourth number says how strong it is, below zero for a grain of dust.
-  const DOT = [`layout(location=0)in vec4 A;layout(location=1)in vec4 B;uniform mat4 vp;uniform vec3 rt,up,eye;uniform vec4 air;out vec2 q;flat out vec2 k;void main(){q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float far=length(eye-A.xyz);float f=1.-exp(-pow(max(far-air.x,0.)/air.y,1.5));k=vec2(B.x*(1.-min(f,air.z)*.7),B.y);gl_Position=vp*vec4(A.xyz+(rt*q.x+up*q.y)*A.w,1.);}`,
+  // A light: a soft disc that always looks at you, and is not cut by the thing it sits on. Its fourth number says how strong it is, below zero for a grain of dust.
+  const DOT = [`layout(location=0)in vec4 A;layout(location=1)in vec4 B;uniform mat4 vp;uniform vec3 rt,up,eye;uniform vec4 air;out vec2 q;flat out vec2 k;void main(){q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float far=length(eye-A.xyz);float f=1.-exp(-pow(max(far-air.x,0.)/air.y,1.5));k=vec2(B.x*(1.-min(f,air.z)*.7),B.y);gl_Position=vp*vec4(A.xyz+(rt*q.x+up*q.y)*A.w,1.);if(B.y<.5&&far>A.w*2.){vec4 n=vp*vec4(A.xyz+(eye-A.xyz)/far*min(A.w,1.2),1.);gl_Position.z=n.z/n.w*gl_Position.w;}}`,
     `in vec2 q;flat in vec2 k;uniform vec3 teal,skin;uniform float night,flat_;out vec4 o;void main(){float r=dot(q,q);if(r>1.)discard;if(k.y>.5){float a=k.x*(1.-r)*(1.-r);vec3 c=night>.5?skin:skin*.6;if(flat_>.5)c=pow(c,vec3(1./2.2));o=vec4(c*a,a);return;}float a=exp(-r*5.)-.0067,b=exp(-r*46.)*k.x;vec3 c=night>.5?teal*1.5:teal;c=mix(c,vec3(1.),night>.5?b*.9:b*.25);a=clamp((a*.62+b)*k.x,0.,1.);if(flat_>.5)c=pow(min(c,vec3(1.)),vec3(1./2.2));o=vec4(c*a,night>.5?a*.55:a);}`];
   const FULL = "out vec2 q;void main(){q=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(q*2.-1.,0.,1.);}";
   const FOCUS = `uniform vec4 lens;uniform float focus,blur;float off(float z){float e=z*2.-1.,d=2.*lens.x*lens.y/(lens.y+lens.x-e*(lens.y-lens.x)),k=clamp(abs(d-focus)/focus*blur-.22,0.,1.);return d<focus?k*.75:k;}`;
