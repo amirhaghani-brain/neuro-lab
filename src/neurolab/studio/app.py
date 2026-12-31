@@ -120,13 +120,26 @@ def _is_snap(path: str) -> bool:
         return True
 
 
+def _small_screen() -> bool:
+    """Whether the usual window is larger than the screen of a Windows computer. There it would be cut off."""
+    if not WINDOWS:
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    free = wintypes.RECT()                                   # without the taskbar, and as large as things look, not as many points as it has
+    ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(free), 0)  # type: ignore[attr-defined]
+    return 0 < free.right - free.left < 1440 or 0 < free.bottom - free.top < 900
+
+
 def open_window(link: str) -> Optional[subprocess.Popen]:
     """Open the page without the bars of a browser. Nothing of the person's own browser is touched or read."""
     for browser, profile in find_browsers():
         try:
             profile.mkdir(parents=True, exist_ok=True)
             window = subprocess.Popen([browser, f"--app={link}", f"--user-data-dir={profile}", "--class=NeuroLab", "--window-size=1440,900", "--no-first-run", "--no-default-browser-check",
-                                       "--disable-background-mode", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--password-store=basic"],
+                                       "--disable-background-mode", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--password-store=basic",
+                                       *(["--start-maximized"] if _small_screen() else [])],
                                       env=your_env(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         except OSError:
             continue

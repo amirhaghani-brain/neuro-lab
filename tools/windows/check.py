@@ -161,6 +161,19 @@ def main() -> None:
     step(f"All windows closed, and the Studio ended {took:.0f} s later")
     assert not list((OWN / "open").glob("*.json")), "It left its note"
     print((OWN / "log.txt").read_text(encoding="utf-8", errors="replace"))
+
+    # Many computers have only Edge.
+    subprocess.Popen([HOME / "NeuroLab.exe"], env={**os.environ, "PROGRAMFILES": r"C:\nothing", "PROGRAMW6432": r"C:\nothing"})
+    took = until("its window in Edge", ours, 60)
+    until("Edge", lambda: processes(str(OWN / "window" / "msedge")), 10)
+    step(f"With Edge, the window is there after {took:.1f} s")
+    sleep(12)
+    picture("3-with-edge")
+    print([(h, t) for h, t in windows() if h not in others])
+    for handle, _ in ours():
+        ctypes.windll.user32.PostMessageW(ctypes.c_void_p(handle), 0x10, None, None)
+    took = until("the end of the Studio", lambda: not processes(str(HOME / "python")), 200)
+    step(f"The window of Edge closed, and the Studio ended {took:.0f} s later")
     left = [p.name for p in Path(os.environ["TEMP"]).glob("neurolab-studio-*")]
     assert not left, f"It left {left}"
 
