@@ -80,6 +80,18 @@ def ours() -> list:
     return [(h, t) for h, t in windows() if "neurolab" in t.lower() and "check" not in t.lower()]
 
 
+def fits() -> None:
+    """The whole window can be seen, beside a border of a few points that Windows does not draw."""
+    from ctypes import wintypes
+
+    free, window = wintypes.RECT(), wintypes.RECT()
+    ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(free), 0)
+    ctypes.windll.user32.GetWindowRect(ctypes.c_void_p(ours()[0][0]), ctypes.byref(window))
+    said = [(r.left, r.top, r.right, r.bottom) for r in (window, free)]
+    assert window.left >= free.left - 12 and window.top >= free.top - 12 and window.right <= free.right + 12 and window.bottom <= free.bottom + 12, said
+    print("The window and the screen:", said)
+
+
 def picture(name: str) -> None:
     from PIL import ImageGrab
 
@@ -134,6 +146,7 @@ def main() -> None:
     step(f"The window is there after another {took:.1f} s: {ours()}")
     sleep(12)
     picture("1-first-start")
+    fits()
     fresh = [(h, t) for h, t in windows() if h not in others]
     print(fresh)
     assert not [t for _, t in fresh if t.lower().endswith((".exe", "cmd"))], "A black window opened"
@@ -169,6 +182,7 @@ def main() -> None:
     step(f"With Edge, the window is there after {took:.1f} s")
     sleep(12)
     picture("3-with-edge")
+    fits()
     print([(h, t) for h, t in windows() if h not in others])
     for handle, _ in ours():
         ctypes.windll.user32.PostMessageW(ctypes.c_void_p(handle), 0x10, None, None)

@@ -120,16 +120,20 @@ def _is_snap(path: str) -> bool:
         return True
 
 
-def _small_screen() -> bool:
-    """Whether the usual window is larger than the screen of a Windows computer. There it would be cut off."""
+def _size(wide: int = 1440, high: int = 900) -> List[str]:
+    """How large the window is. On Windows nobody moves a window that is larger than the screen, so it is made to fit."""
     if not WINDOWS:
-        return False
+        return [f"--window-size={wide},{high}"]
     import ctypes
     from ctypes import wintypes
 
     free = wintypes.RECT()                                   # without the taskbar, and as large as things look, not as many points as it has
     ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(free), 0)  # type: ignore[attr-defined]
-    return 0 < free.right - free.left < 1440 or 0 < free.bottom - free.top < 900
+    across, down = free.right - free.left, free.bottom - free.top
+    if across <= 0 or down <= 0:
+        return [f"--window-size={wide},{high}"]
+    wide, high = min(wide, across), min(high, down)
+    return [f"--window-size={wide},{high}", f"--window-position={free.left + (across - wide) // 2},{free.top + (down - high) // 2}"]
 
 
 def open_window(link: str) -> Optional[subprocess.Popen]:
@@ -137,9 +141,8 @@ def open_window(link: str) -> Optional[subprocess.Popen]:
     for browser, profile in find_browsers():
         try:
             profile.mkdir(parents=True, exist_ok=True)
-            window = subprocess.Popen([browser, f"--app={link}", f"--user-data-dir={profile}", "--class=NeuroLab", "--window-size=1440,900", "--no-first-run", "--no-default-browser-check",
-                                       "--disable-background-mode", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--password-store=basic",
-                                       *(["--start-maximized"] if _small_screen() else [])],
+            window = subprocess.Popen([browser, f"--app={link}", f"--user-data-dir={profile}", "--class=NeuroLab", *_size(), "--no-first-run", "--no-default-browser-check",
+                                       "--disable-background-mode", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--password-store=basic"],
                                       env=your_env(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         except OSError:
             continue
