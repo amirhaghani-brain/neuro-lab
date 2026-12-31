@@ -7,6 +7,7 @@ sentences, the numbers behind them, and charts.
 from __future__ import annotations
 
 import math
+import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -50,7 +51,9 @@ def _rows(rec: Recording, trace: Trace, channels: Sequence[str]) -> List[int]:
     out = []
     for text in channels:
         low = text.strip().lower()
-        hits = [i for i, label in enumerate(trace.labels) if label.lower().strip(" .") == low] or [i for i, label in enumerate(trace.labels) if low in label.lower()]
+        bare = re.sub(r"\s*[(\[][^)\]]*[)\]]$", "", low)                       # the column "Fz (uV)" is the channel Fz
+        labels = [label.lower().strip(" .") for label in trace.labels]
+        hits = [i for i, label in enumerate(labels) if label == low] or [i for i, label in enumerate(labels) if low in label] or [i for i, label in enumerate(labels) if label == bare]
         if hits:
             out.append(hits[0])
         elif text.isdigit() and int(text) < trace.data.shape[0]:

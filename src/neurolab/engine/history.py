@@ -70,6 +70,15 @@ def fingerprint(path: Path, progress: Optional[Callable[[float], None]] = None) 
     return said
 
 
+def name_in(file: Path, workspace: Path) -> str:
+    """How a file is called from the folder of the project, or nothing if it is somewhere else. A link in the
+    folder that leads to another disk, as many labs have it, counts as inside."""
+    for path, home in ((os.path.abspath(file), os.path.abspath(workspace)), (os.path.realpath(file), os.path.realpath(workspace))):
+        if Path(path).is_relative_to(home):
+            return Path(path).relative_to(home).as_posix()
+    return ""
+
+
 # -- what a result is made from -----------------------------------------------------------------------------------
 
 
@@ -84,11 +93,9 @@ class Source:
 
     @classmethod
     def of_file(cls, file: Path, workspace: Path, kind: str = "file", said: str = "") -> "Source":
-        file, home = Path(file).expanduser().resolve(), Path(workspace).resolve()
-        stat = file.stat()
+        file, stat = Path(file).expanduser(), Path(file).expanduser().stat()
         # Outside of the project only its name is kept: a path can hold the name of a person.
-        name = said or (file.relative_to(home).as_posix() if file.is_relative_to(home) else file.name)
-        return cls(kind, name, file, (stat.st_size, stat.st_mtime_ns))
+        return cls(kind, said or name_in(file, workspace) or file.name, file.resolve(), (stat.st_size, stat.st_mtime_ns))
 
     @classmethod
     def of_run(cls, run: Run) -> "Source":
@@ -165,28 +172,33 @@ def inputs_of(run: Run, workspace: Path) -> List[Dict[str, Any]]:
 
 
 def place_of(row: Dict[str, Any], workspace: Path) -> Optional[Path]:
-    """Where an input is on this computer, or None when nothing can be said about it."""
+    """Where an input is on this computer. None when nothing can be said about it, and also when its path leads out of
+    the project: a result can come from somebody else, and may not make NeuroLab look at other files."""
     from .files import opendata
 
     kind, path = row.get("kind", "file"), str(row["path"])
-    if kind == "practice":
+    if kind == "practice" or Path(path).is_absolute() or ".." in Path(path).parts or path.startswith("~"):
         return None
     if kind == "run":
-        return Path(workspace) / path / "recording.npz"
+        kept, aside = (Path(workspace) / "results" / folder / Path(path).name / "recording.npz" for folder in ("", ".removed"))
+        return aside if aside.is_file() and not kept.is_file() else kept
     if kind == "data":
         name, _, part = path.partition("/")
-        return opendata.folder() / name / part if Path(part).suffix else None
-    return Path(workspace) / Path(path).expanduser()
+        return opendata.folder() / name / part if name in opendata.DATASETS and Path(part).suffix else None
+    return Path(workspace) / path
 
 
 def state_of(row: Dict[str, Any], workspace: Path) -> Dict[str, Any]:
-    """Whether an input is still what it was: same, changed, gone, or unknown when no fingerprint was kept."""
+    """Whether an input is still what it was: same, changed, gone, or unknown when no fingerprint was kept.
+    A practice recording is made: NeuroLab makes it from its seed each time it is asked for."""
     if row.get("kind") == "practice":
-        return {"state": "made"}                                   # by NeuroLab, from its seed, each time it is asked for
+        return {"state": "made"}
     file = place_of(row, workspace)
-    if file is None or not file.is_file():
-        inside = file is not None and (row.get("kind") != "file" or "/" in str(row["path"]))
-        return {"state": "gone" if inside or row.get("said") else "unknown"}
+    if file is None:
+        return {"state": "unknown"}
+    if not file.is_file():
+        # Only its name is known of a file outside the project, so nobody can say whether it is still there.
+        return {"state": "gone" if row.get("kind") != "file" or "/" in str(row["path"]) or row.get("said") else "unknown"}
     size = file.stat().st_size
     if not row.get("sha256"):
         return {"state": "unknown", "bytes": size}
@@ -206,11 +218,23 @@ def key_of(row: Dict[str, Any]) -> str:
 
 
 class Family:
-    """Every result of a project with what it came from. ``above`` leads back to the recording, ``below`` to what came of it."""
+    """Every result of a project with what it came from. ``above`` leads back to the recording, ``below`` to what came of it.
+
+    A removed result that others were made from is still told, because without it their way back would have a hole."""
 
     def __init__(self, workspace: Path):
         self.workspace = Path(workspace)
-        self.runs: Dict[str, Run] = {f"results/{r.folder.name}": r for r in reversed(list_runs(self.workspace / "results"))}
+        kept, aside = (list_runs(self.workspace / "results" / folder) for folder in ("", ".removed"))
+        found = {f"results/{r.folder.name}": r for r in kept}
+        waiting = [f"results/{r.folder.name}" for r in kept]
+        removed = {f"results/{r.folder.name}": r for r in aside}
+        while waiting:
+            for path in [str(row["path"]) for row in inputs_of(found[waiting.pop()], self.workspace)]:
+                if path not in found and path in removed:
+                    found[path] = removed[path]
+                    waiting.append(path)
+        self.removed = {k for k, r in found.items() if r.folder.parent.name == ".removed"}
+        self.runs: Dict[str, Run] = dict(sorted(found.items(), key=lambda kv: (str(kv[1].info.get("when", "")), kv[0])))
         self.inputs = {key: inputs_of(run, self.workspace) for key, run in self.runs.items()}
         # A step hangs on the first recording or result it was made from. The others are told with it.
         self.above = {key: next((key_of(q) for q in rows if q.get("kind") != "program"), "") for key, rows in self.inputs.items()}
@@ -247,6 +271,11 @@ def _comment(text: str) -> List[str]:
     return [f"# {line}".rstrip() for line in str(text).splitlines() if line.strip()]
 
 
+def again(command: str) -> str:
+    """The command that makes a result again and keeps it. Opening and repeating keep nothing by themselves."""
+    return command + (" --save" if words_of(command)[:1] in (["open"], ["repeat"]) and "--save" not in command else "")
+
+
 def as_script(family: Family, keys: Sequence[str], title: str = "") -> str:
     """The steps as a shell script that makes them again, with every version, fingerprint and answer beside them."""
     from .. import __version__
@@ -255,7 +284,7 @@ def as_script(family: Family, keys: Sequence[str], title: str = "") -> str:
     if not keys:
         raise ValueError("Nothing was made from it yet, so there are no steps to write down.")
     out = ["#!/bin/sh", *_comment(f"How this was made: {title or family.runs[keys[-1]].title}"),
-           *_comment(f"Written by NeuroLab {__version__}. Run it in the folder of the project, with: sh how.sh"), "set -e", ""]
+           *_comment(f"Written by NeuroLab {__version__}. Run it in the folder of the project, with: sh and the name of this file"), "set -e", ""]
     first: Dict[str, Dict[str, Any]] = {}
     for key in keys:
         for row in family.inputs[key]:
@@ -296,7 +325,7 @@ def as_script(family: Family, keys: Sequence[str], title: str = "") -> str:
         for k, other in enumerate(keys[:number - 1], 1):
             name = other.partition("/")[2]
             command = re.sub(rf"(?<!\S)(results/)?{re.escape(name)}(?!\S)", f'"$step_{k}"', command)
-        out.append(command + (" --save" if words_of(command)[:1] in (["open"], ["repeat"]) and "--save" not in command else ""))
+        out.append(again(command))
         if key in linked:
             out.append(f"step_{number}=$(newest)")
         for row in info.get("exports") or []:
@@ -308,4 +337,4 @@ def as_script(family: Family, keys: Sequence[str], title: str = "") -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
-__all__ = ["Family", "Source", "as_script", "fingerprint", "inputs_of", "key_of", "place_of", "rows_of", "said_inputs", "state_of"]
+__all__ = ["Family", "Source", "again", "as_script", "fingerprint", "inputs_of", "key_of", "place_of", "rows_of", "said_inputs", "state_of"]

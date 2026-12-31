@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Tuple
 import click
 
 HIDDEN = {"help"}
+ASIDE = {"save", "report", "as_json", "browser", "output"}          # where an answer goes does not change it
 
 
 def _find(words: List[str]) -> Tuple[Any, List[str]]:
@@ -67,6 +68,32 @@ def _form(command: str) -> Dict[str, Any]:
         return {"path": path, "help": "", "fields": []}
     fields = [_field(p) for p in found.params if p.name not in HIDDEN and not getattr(p, "hidden", False)]
     return {"path": path, "help": (found.help or "").split("\n\n")[0].replace("\n", " ").strip(), "fields": fields}
+
+
+def settings(command: str) -> List[Dict[str, Any]]:
+    """What a kept command says beside the usual: every setting with the value it had and the one it has by itself.
+
+    The words are read by the command itself, so nothing is guessed. A command that cannot be read any more, such as one of
+    a tool that is gone, gives nothing."""
+    try:
+        words = shlex.split(command)
+        found, path = _find(words[1:])
+        if isinstance(found, click.Group) or not path:
+            return []
+        given, _, order = found.make_parser(click.Context(found)).parse_args(words[1 + len(path):])
+    except (ValueError, click.ClickException, LookupError):
+        return []
+    out = []
+    for p in dict.fromkeys(order):
+        value = given.get(p.name)
+        if p.name in ASIDE or value is None or value == p.default or value == () or str(value) == str(p.default):
+            continue
+        name = max(p.opts, key=len).lstrip("-") if isinstance(p, click.Option) else (p.human_readable_name or p.name).lower()
+        many = value if isinstance(value, (tuple, list)) else [value]
+        usual = p.default if isinstance(p.default, (str, int, float)) and not isinstance(p.default, bool) and p.default != "" else None
+        out.append({"name": name.replace("-", " ").replace("_", " "), "key": p.name, "value": ["yes" if v is True else "no" if v is False else str(v) for v in many], "usual": usual,
+                    "help": getattr(p, "help", None) or "", "argument": isinstance(p, click.Argument)})
+    return out
 
 
 def own_tools(workspace: Path) -> List[Dict[str, Any]]:

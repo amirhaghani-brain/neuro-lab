@@ -529,6 +529,8 @@ def _detect(v: np.ndarray, dt: float, threshold: Optional[float]) -> Tuple[np.nd
         return _upward(v, dt, level, 1.0), f"Spikes are upward crossings of {level:.0f} mV, chosen from the signal."
     if middle < -30.0:  # still inside a cell, which only stayed quiet
         return np.empty(0), "There are no spikes where the voltage never rises 30 mV above its usual level."
+    if dt > 0.5:  # a spike lasts a millisecond, so a brain wave at 250 samples a second can hold peaks, but no spikes
+        return np.empty(0), f"No spikes were looked for: {1000.0 / dt:.0f} samples a second are too few to see them from outside a cell."
     # Outside the cell: small, mostly downward spikes in noise (Quian Quiroga et al. 2004).
     smooth = max(3, int(round(10.0 / dt)) | 1)
     if v.size > 3 * smooth:
