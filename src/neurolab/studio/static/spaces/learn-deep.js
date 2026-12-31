@@ -2,7 +2,7 @@
 // The places come from NL.grove. This file finds a good view of every cell, flies between them, and lets new cells grow.
 "use strict";
 (NL => {
-  const t = NL.t, el = NL.el, { max, min, abs, hypot, PI } = Math, calm = () => NL.calm.matches, FLY = 860, YOUNG = .5;
+  const t = NL.t, el = NL.el, { max, min, abs, hypot, round, PI } = Math, calm = () => NL.calm.matches, FLY = 860, YOUNG = .5;
   const hit = (a, b, d = 0) => a[0] - d < b[2] && a[2] + d > b[0] && a[1] - d < b[3] && a[3] + d > b[1];
 
   // PAGE is what learn.js made: { root, walk, land, stops, say, quiet, all, me, choose, begin }. LOST is told when the browser takes the picture away.
@@ -54,7 +54,7 @@
       }
     };
     // The picture fades away under the words, however it is turned.
-    const veil = () => { const { words: q } = free_, way = root.dataset.way, W = canvas.clientWidth, rtl = getComputedStyle(root).direction === "rtl"; land.style.setProperty("--veil", way === "wide" ? rtl ? `linear-gradient(to left,var(--bg) ${W - q[0] - 40}px,transparent ${W - q[0] + 110}px)` : `linear-gradient(to right,var(--bg) ${q[2] - 40}px,transparent ${q[2] + 110}px)` : "none"); };
+    const veil = () => { const { words: q } = free_, W = canvas.clientWidth, rtl = getComputedStyle(root).direction === "rtl", x = (rtl ? W - q[0] : q[2]) - 46; land.style.setProperty("--veil", root.dataset.way === "wide" ? `linear-gradient(to ${rtl ? "left" : "right"},${[[0, 100], [.18, 90], [.4, 60], [.62, 28], [.82, 8], [1, 0]].map(([k, part]) => `color-mix(in srgb,var(--bg) ${part}%,transparent) ${round(x + k * 220)}px`).join()})` : "none"); };
     let free_ = { words: [0, 0, 0, 0] }; const rank = i => i === me.sel ? -3 : i === over ? -2 : i === me.n ? -1 : abs(i - me.sel);
     w.after = names;
 
