@@ -1,11 +1,25 @@
 // The welcome. Every question is a neuron and every answer an input to it: enough charge, and it fires, and its
-// spike carries you to the next question. Drawn in 2D, so that it runs just as well without a graphics card.
+// spike carries you to the next question. This file has the questions, the words, the cell that adds up, and the way through them.
+//
+// What is seen behind the words is drawn by one of two pictures, which know nothing about the questions: deep.js in 3D, and flat.js
+// where the browser cannot do that. Places are points of the window in CSS pixels.
+//   P = NL.sight.deep({ host, lost })   throws where there is no 3D, and calls LOST when the graphics card is taken away
+//   P.fit(F)               everything stands anew. F: { W, H, u, up, low, rtl, dark, at, turns, names: [{ id, node }],
+//                          spots: [{ ends: [[x, y], ...], body: [x, y], top }] } with one spot for every question; TURNS is the one that may change the colours
+//   P.arm(k, i, s)         where a light stands on branch I of cell K, 0 at the answer, 1 at the body
+//   P.open()               the first moment
+//   P.set(k, id)           be at cell K at once, or at the end, with the space ID chosen
+//   P.fire(k)              the cell fires
+//   P.fly(k, on)           follow its spike to the next cell; ON hears how far, 0 to 1. Kept on arrival, as every motion here
+//   P.back(k)              return to an earlier cell
+//   P.end(id, say)         the network, and into the space ID; SAY(true) when its words may come, SAY(false) when they have to go
+//   P.paint(dark), P.ahead(k), P.hurry(), P.look(x, y), P.close()
+//   P.step(ms, S), P.draw(pen, S)   every frame, with S: { at, charge, input, hot, flash, clock, busy }
 "use strict";
 (NL => {
-  const el = NL.el, clamp = NL.clamp, TAU = 2 * Math.PI, { cos, sin, hypot, atan2, max, min, round, abs, PI } = Math, { cell, axon, palette, sheet, blurred, body, paintCell, paintAxon, charged, spike, mix, css } = NL.nerve;
+  const el = NL.el, clamp = NL.clamp, TAU = 2 * Math.PI, { sin, hypot, max, min, round, PI } = Math, { palette, css } = NL.nerve;
   const t = (text, ...fill) => (NL.t || ((s, ...v) => s.replace(/\{(\d)\}/g, (_, i) => v[i])))(text, ...fill);
-  const finger = () => matchMedia("(pointer:coarse)").matches;
-  const soft = u => u * u * (3 - 2 * u), both = u => u < .5 ? 4 * u ** 3 : 1 - (2 - 2 * u) ** 3 / 2;
+  const finger = () => matchMedia("(pointer:coarse)").matches, soft = u => u * u * (3 - 2 * u);
 
   // -- the questions --------------------------------------------------------------------------------------------
   const SPACES = [["learn", "Learn"], ["work", "Work"], ["build", "Build"]];
@@ -26,13 +40,13 @@
 
   // -- the welcome ------------------------------------------------------------------------------------------------------
   const REST = -70, LEVEL = -50, TAU_M = 105, PUSH = 27;   // mV, mV, ms of your time, mV that a full input drives the cell to above rest
-  const TRAVEL = 1180, ALONE = 600, END = 1650;            // ms: from one neuron to the next, a light that goes by itself, the last picture
+  const ALONE = 600;                                       // ms: a light that goes to its cell by itself
 
   NL.welcome = ({ first = true, now = {}, languages = [], look = () => {} } = {}) => new Promise(done => {
     const was = { theme: now.theme ?? "", text: now.text || 1, language: now.language || document.documentElement.lang || "en" }, got = { level: now.level || "", goal: now.goal || "", ...was }, tried = new Set(), test = c => { Object.keys(c).forEach(k => tried.add(k)); return look(c); };
     const calm = () => NL.calm.matches, others = [...document.body.children].filter(e => !e.inert && !/^(SCRIPT|STYLE)$/.test(e.tagName));
-    let keyed = false, ask = [], panels = [], cells = [], W = 1, H = 1, u = 1, ratio = 1, span = 1, up = false, low = false, rtl = false, at = 0, cam = 0, busy = true, shut = false, C, arts = {};
-    const live = el("canvas", { class: "lights" }), deep = el("canvas", { class: "deep" }), mid = el("canvas", { class: "mid" }), world = el("div", { class: "world" }), scene = el("div", { class: "sight", "aria-hidden": "true" }, deep, mid, world, el("div", { class: "veil" }), live), brush = live.getContext("2d");
+    let keyed = false, ask = [], panels = [], spots = [], W = 1, H = 1, u = 1, ratio = 1, up = false, low = false, rtl = false, at = 0, busy = true, shut = false, C, P = null, fitted = "", plain = !NL.sight.deep;
+    const lights = el("canvas", { class: "lights" }), host = el("div", { class: "picture" }), scene = el("div", { class: "sight", "aria-hidden": "true" }, host, el("div", { class: "veil" }), lights), pen = lights.getContext("2d");
     const said = el("p", { class: "hidden", "aria-live": "polite" }), trace = el("canvas"), value = el("output", { dir: "ltr" }), volt = el("figure", { class: "volt", "aria-hidden": "true" }, trace, el("figcaption", {}, el("span", {}), value)), stage = el("div", { class: "asks" }), marks = el("nav", { class: "marks" }), skip = el("div"), hello = el("p", { class: "hello" });
     const layer = el("div", { class: "welcome", role: "dialog", "aria-modal": "true", tabindex: -1 }, scene, el("header", {}, el("span", { class: "sign" }, NL.icon("neuron"), "NeuroLab"), skip), stage, volt, marks, hello, said);
 
@@ -45,24 +59,17 @@
         const sizes = q.sizes ? NL.segment({ label: t("Text size"), options: [["1", t("Normal")], ["1.15", t("Large")], ["1.3", t("Larger")]], value: String(got.text), onChange: v => { got.text = +v; test({ text: +v }); if (began && !busy) again(); } }).host : null;
         const node = el("section", { class: `query${q.answers.length > 4 ? " many" : ""}`, role: "group", tabindex: -1, "aria-labelledby": id }, el("div", { class: "inner" }, k === 0 ? el("p", { class: "greet" }, el("b", {}, first ? t("Welcome to NeuroLab") : t("Set up NeuroLab again")), " ", first ? t("{0} short questions, so that it fits you.", [t("No"), t("One"), t("Two"), t("Three"), t("Four")][ask.length]) : t("Change any answer.")) : null, el("h1", { id }, q.say), sizes, el("div", { class: "picks" }, rows), el("p", { class: "nudge" }, calm() ? t("Choose an answer.") : finger() ? t("Pull a light into the cell, or tap an answer.") : t("Pull a light into the cell, or click an answer.")))); return { node, rows };
       });
-      const words = el("div", { class: "inner" }), names = SPACES.map(([id, name]) => el("b", { class: "hub", "data-id": id }, t(name))); panels.push({ node: el("section", { class: "query final", role: "group" }, words), rows: [], words, names }); stage.replaceChildren(...panels.map(p => p.node), ...names); steps();
+      const names = SPACES.map(([id, name]) => ({ id, node: el("b", { class: "hub" }, t(name)) })); panels.push({ node: el("section", { class: "query final", role: "group" }, el("div", { class: "inner" }, el("h1", {}, t("This is your network.")), el("p", { class: "lead" }, t("What you finish here grows a neuron.")))), rows: [], names }); stage.replaceChildren(...panels.map(p => p.node), ...names.map(n => n.node)); steps();
     };
     const steps = (k0 = at) => marks.replaceChildren(el("ol", {}, ask.map((q, k) => el("li", {}, el("button", { type: "button", class: k < k0 ? "past" : k === k0 ? "here" : "", disabled: k >= k0, "aria-label": t("Question {0}", k + 1), "aria-current": k === k0 ? "step" : null, onclick: () => back(k) })))), k0 ? NL.button(t("Back"), () => back(at - 1), { kind: "quiet" }) : "");
     const show = (k, focus = true) => { panels.forEach((p, i) => { p.node.classList.toggle("on", i === k); p.node.inert = i !== k; }); layer.classList.toggle("ending", k === ask.length); steps(min(k, ask.length - 1)); if (k >= ask.length) return; said.textContent = ask[k].say; const b = panels[k].rows.find(r => r.getAttribute("aria-pressed") === "true") || panels[k].rows[0]; hot = -1; if (focus) (keyed ? b : panels[k].node).focus({ preventScroll: true }); };
+    const away = (k, ms) => { const c = panels[k].node.classList; c.add("gone"); setTimeout(() => c.remove("on", "gone"), ms); };
 
     // -- where everything stands: measured from the words, so that it fits any window --
-    const spot = e => { let x = 0, y = 0; for (let q = e; q && q !== layer; q = q.offsetParent) { x += q.offsetLeft - q.scrollLeft; y += q.offsetTop - q.scrollTop; } const end = rtl ? W - x : x + e.offsetWidth; return [end, y, e.offsetHeight]; };
-    const plan = k => {
-      const lots = NL.lots(31 + k * 17), box = panels[k], R = 27 * u;
-      if (k === ask.length) { const at = up ? [[.24, .17], [.72, .275], [.28, .42]] : [[.62, .24], [.82, .5], [.6, .76]], hubs = at.map(([x, y], i) => cell({ S: [W * x, H * y], R: R * .78, u: u * .8, seed: 90 + i * 5, free: [[-2.7, 150], [-1.95, 180], [-1.2, 190], [1.2, 180], [1.95, 180], [2.75, 140]], room: (a, b) => a > (up ? 8 : W * .47) && a < span - 8 && b > (up ? 54 : -20) && b < H - 8 && !(a > W * x + R * .9 && abs(b - H * y) < 24 * u) })); box.names.forEach((n, i) => { n.style.insetInlineStart = `${hubs[i].S[0] + R * 1.35}px`; n.style.top = `${hubs[i].S[1]}px`; }); return { S: hubs[0].S, R, u, hubs, inputs: [], bits: [], reach: 1 }; }
-      const anchors = box.rows.map((b, i) => { const [x, y, h] = spot(b); return up ? [x - 40 + i * min(14, 44 / (box.rows.length - 1)), y + h / 2] : [x + 22 * u, y + h / 2]; }), top = up ? spot(box.node.firstChild)[1] - 10 : H, S = up ? [W * .58, clamp(54 + (top - 54) * .5, 104, max(150, H * .205))] : [W * .705, low ? H * .42 : clamp(H * .47, 200, H - 230)], first = anchors[0] || [0, 0];
-      const room = up ? (x, y) => x > 6 && x < W - 6 && y > 54 && y < top : (x, y) => x > first[0] + 16 && x < span - 10 && y > -30 && y < H - 14 && !(low ? x > W - 230 && y > H - 104 : x > W - 330 && y > H - 172) && !(x > W - 150 && y < 74);
-      return cell({ S, R, u, seed: 11 + k * 13, anchors, up, room, free: up ? [[-2.75, 190], [-1.85, 170], [-1.2, 190], [-.35, 200], [2.7, 150]] : [[-2.0, 320], [-1.32, 420, 10], [-.6, 310], [.6, 300], [1.18, 330, 9], [1.95, 210, 7, 2]] });
-    };
-    const wire = k => {
-      const a = cells[k], b = cells[k + 1], lots = NL.lots(5 + k), S = a.S, x = q => q * W, y = q => q * H;
-      if (b.hubs) { const F = up ? [span + x(.1), y(.3)] : [span + x(.47), y(.53)], line = up ? [[S[0] + 8 * u, S[1]], [x(.8), S[1] + 26 * u], [span - x(.05), S[1] + 30 * u], F] : [[S[0] + 8 * u, S[1] + 2 * u], [x(.86), y(.5)], [x(1.03), y(.66)], [span + x(.2), y(.8)], [span + x(.37), y(.68)], F]; a.axon = axon(line, u, null, lots); a.axon.forks = b.hubs.map(h => { const q = [h.S[0] + span, h.S[1]], w = atan2(q[1] - F[1], q[0] - F[0]) + PI; return axon([F, [(F[0] * 1.6 + q[0]) / 2.6, F[1] + (q[1] - F[1]) * .22], [q[0] + cos(w) * 74 * u, q[1] + sin(w) * 62 * u]], u * .85, { S: q, R: h.R, from: w, wide: 1.5 }, lots, 4); }); return; }
-      const G = [b.S[0] + span, b.S[1]], line = up ? [[S[0] + 8 * u, S[1]], [x(.8), S[1] + 30 * u], [span - x(.06), S[1] + 6 * u], [span + x(.16), G[1] - 6 * u], [G[0] - 74 * u, G[1] + 8 * u]] : [[S[0] + 8 * u, S[1] + 2 * u], [x(.86), y(.5)], [x(1.02), y(.7)], [span + x(.17), y(.885)], [span + x(.41), y(.875)], [span + x(.58), y(.75)], [G[0] - 66 * u, G[1] + 84 * u]]; a.axon = axon(line, u, { S: G, R: b.R, from: up ? PI : 2.25, wide: 1.25 }, lots);
+    const spot = e => { let x = 0, y = 0; for (let q = e; q && q !== layer; q = q.offsetParent) { x += q.offsetLeft - q.scrollLeft; y += q.offsetTop - q.scrollTop; } return [rtl ? x : x + e.offsetWidth, y, e.offsetHeight]; };
+    const stand = k => {
+      const box = panels[k], on = rtl ? -1 : 1, top = up ? spot(box.node.firstChild)[1] - 10 : H, x = q => rtl ? W - q : q;
+      return { ends: box.rows.map((b, i) => { const [a, y, h] = spot(b); return [a + on * (up ? i * min(14, 44 / (box.rows.length - 1)) - 40 : 22 * u), y + h / 2]; }), body: up ? [x(W * .58), clamp(54 + (top - 54) * .5, 104, max(150, H * .205))] : [x(W * .705), low ? H * .42 : clamp(H * .47, 200, H - 230)], top };
     };
     // Words that do not fit get smaller, down to four fifths. On a phone they first leave some room for the cell, but no larger size than the normal one is given up for it.
     const fit = p => {
@@ -70,152 +77,111 @@
       for (let z = got.text; over(z); z -= .05) { if (z < .8) { n.classList.add("tall"); break; } n.style.setProperty("--t", z); n.style.setProperty("--th", .5 + z / 2); }
       inner.style.cssText = "";
     };
-    const layout = () => {
-      W = layer.clientWidth; H = layer.clientHeight; up = W <= 760 && H > W * .9; low = !up && H < 560; span = round(W * 1.06); u = clamp(min(W / 1440, H / 860), up ? .62 : .66, 1.35); if (up) u = clamp(min(W / 560, H / 1000), .56, .95); ratio = clamp(Math.sqrt(3.1e6 / (W * H)), 1, min(devicePixelRatio || 1, 2)); layer.classList.toggle("up", up); layer.classList.toggle("low", low); layer.classList.toggle("tight", up && H < 740); panels.forEach(fit); scene.classList.toggle("mirror", rtl);
-      cells = panels.map((_, k) => plan(k)); cells.forEach((_, k) => { if (k < cells.length - 1) wire(k); }); live.width = round(W * ratio); live.height = round(H * ratio); arts = {}; paint(); aim(cam);
-    };
-
-    // -- the still picture: painted once for every cell and theme --
     const dark = () => got.theme === "dark" || (got.theme === "" && matchMedia("(prefers-color-scheme: dark)").matches);
-    const art = (k, night) => {
-      const key = `${k}/${night}`; if (arts[key]) return arts[key]; const P = palette(night), T = cells[k], [c, g] = sheet(span, H, ratio), before = cells[k - 1], list = T.hubs || [T], [halo, h] = sheet(span, H, .5);
-      list.forEach(q => body(h, q, css(P.ink, .9))); g.globalAlpha = night ? .34 : .2; const soft1 = blurred(halo, 3); g.drawImage(soft1, 0, 0, span, H); g.globalAlpha = 1;
-      if (before && before.axon) { g.save(); g.translate(-span, 0); paintAxon(g, before.axon, u, P, false); (before.axon.forks || []).forEach(f => paintAxon(g, f, u * .85, P, false)); g.restore(); } if (T.axon) paintAxon(g, T.axon, u, P); list.forEach(q => paintCell(g, q, P)); return arts[key] = c;
+    const layout = () => {
+      W = layer.clientWidth; H = layer.clientHeight; up = W <= 760 && H > W * .9; low = !up && H < 560; u = up ? clamp(min(W / 560, H / 1000), .56, .95) : clamp(min(W / 1440, H / 860), .66, 1.35); ratio = clamp(Math.sqrt(3.1e6 / (W * H)), 1, min(devicePixelRatio || 1, 2)); layer.classList.toggle("up", up); layer.classList.toggle("low", low); layer.classList.toggle("tight", up && H < 740); panels.forEach(fit);
+      spots = ask.map((_, k) => stand(k)); lights.width = round(W * ratio); lights.height = round(H * ratio); C = palette(dark()); dirty = true;
+      const key = JSON.stringify([W, H, rtl, spots]); if (key === fitted) return; fitted = key; P.fit({ W, H, u, ratio, up, low, rtl, dark: C.dark, at, turns: ask.findIndex(q => q.key === "theme"), names: panels[ask.length].names, spots });
     };
-    const depth = night => {
-      const key = `deep/${night}`; if (arts[key]) return arts[key]; const P = palette(night), n = cells.length, far = W + span * (n - 1) * .2, near = W + span * (n - 1) * .5, lots = NL.lots(77), out = [];
-      for (const [w, r, big, count, tint, times] of [[far, .34, .9, 3 + round(far / 420), night ? .16 : .13, 4], [near, .5, .5, 3 + round(near / 380), night ? .26 : .2, 2]]) { const [c, g] = sheet(w, H, r); for (let i = 0; i < count; i++) { const S = [w * (i + .2 + .6 * lots()) / count, H * (.08 + .84 * ((i * .618 + lots() * .3) % 1))], s = u * big * (.7 + .7 * lots()), turn = lots() * TAU; body(g, cell({ S, R: 27 * s, u: s, seed: 200 + i, free: Array.from({ length: 6 }, (_, q) => [turn + q * TAU / 6 + lots() * .5, 190 + 190 * lots(), 9, 2]), room: () => true }), css(P.ink, .55 + .45 * lots())); } const b = blurred(c, times); b.faint = tint; out.push(b); } return arts[key] = out;
-    };
-    const put = (host, c, w) => { host.width = c.width; host.height = c.height; host.style.width = `${w}px`; host.style.opacity = host.spared ? 0 : c.faint; host.getContext("2d").drawImage(c, 0, 0); };
-    const paint = () => {
-      const night = dark(); C = palette(night); const [a, b] = depth(night), n = cells.length; put(deep, a, W + span * (n - 1) * .2); put(mid, b, W + span * (n - 1) * .5); stand(at, at + 1); dirty = true;
-    };
-    const stand = (...list) => { const night = dark(), put = list.filter(k => k >= 0 && k < cells.length).map(k => { const c = art(k, night); c.style.left = `${k * span}px`; c.style.width = `${span}px`; return c; }); for (const c of [...world.children]) if (!put.includes(c)) c.remove(); for (const c of put) if (c.parentNode !== world) world.append(c); };
-    // The next cell, and the other theme when it can be chosen, are painted while nobody waits for them.
-    const ahead = () => { const jobs = []; if (cells[at + 1]) jobs.push(() => stand(at, at + 1)); if (ask[at] && ask[at].key === "theme") for (const k of [at, at + 1]) jobs.push(() => art(k, !dark())); if (jobs.length > 1) jobs.push(() => depth(!dark())); jobs.push(() => { if (!busy) for (const k of Object.keys(arts)) if (/^\d/.test(k) && ![at, at + 1].includes(+k.split("/")[0])) delete arts[k]; }); const next = () => { if (shut || busy || !jobs.length) return; jobs.shift()(); setTimeout(next, 60); }; setTimeout(next, 260); };
-    const aim = x => { cam = x; const s = v => `translate3d(${-v}px,0,0)`; world.style.transform = s(x * span); deep.style.transform = s(x * span * .2); mid.style.transform = s(x * span * .5); };
+    const repaint = () => { if (C.dark === dark()) return; C = palette(dark()); P.paint(C.dark); dirty = true; };
 
     // -- the cell: a leaky neuron that adds up what comes in --
-    let v = REST, input = null, waves = [], pulses = [], kick = 0, flash = 0, clock = 0, dirty = true, spark = null, turn = -1, next = 1500, hot = -1; const past = Array.from({ length: 26 }, (_, i) => [(i - 26) * 100, REST]);
-    const place = (p, s) => { const q = clamp(s, 0, 1) * (p.length - 1), i = min(p.length - 2, q | 0), f = q - i; return [p[i][0] + (p[i + 1][0] - p[i][0]) * f, p[i][1] + (p[i + 1][1] - p[i][1]) * f]; };
-    // An answer that is given while the view still travels is kept until it has arrived: nobody has to wait for a motion.
-    let wish = null; const go = (k, i) => { if (busy) { wish = [k, i]; return; } wish = null; if (k !== at) return; if (calm()) { fire(k, i); return; } input = { i, s: input && input.i === i ? input.s : 0, from: input && input.i === i ? input.s : 0, alone: 0 }; };
+    let v = REST, input = null, kick = 0, flash = 0, clock = 0, dirty = true, spark = null, turn = -1, next = 1500, hot = -1; const past = Array.from({ length: 26 }, (_, i) => [(i - 26) * 100, REST]);
+    // An answer that is given while the view still travels is kept until it has arrived, and the way there gets short: nobody has to wait for a motion.
+    let wish = null; const go = (k, i) => { P.hurry(); if (busy) { wish = [k, i]; return; } wish = null; if (k !== at) return; if (calm()) { fire(k, i); return; } input = { i, s: input && input.i === i ? input.s : 0, from: input && input.i === i ? input.s : 0, alone: 0 }; };
     // Whoever has pulled a light so far that it would fire has chosen, also when the hand was faster than the cell.
     const release = k => { const { i, want, s } = input; input.held = false; if (max(want || 0, s) > .72) go(k, i); };
     // A light is pulled along its branch: by its bead, or by the answer itself.
-    const nearest = (p, x, y, s) => { const n = p.length - 1, c = round(s * n); let best = c, d = 1e9; for (let j = max(0, c - 34); j <= min(n, c + 34); j++) { const q = hypot(p[j][0] - x, p[j][1] - y); if (q < d) { d = q; best = j; } } return best / n; };
-    const point = e => [rtl ? W - e.clientX : e.clientX, e.clientY];
+    const nearest = (i, x, y, s) => { let best = s, d = 1e9; for (let j = -30; j <= 30; j++) { const z = s + j * .008; if (z < 0 || z > 1) continue; const [a, b] = P.arm(at, i, z), q = hypot(a - x, b - y); if (q < d) { d = q; best = z; } } return best; };
     const hands = (b, k, i) => {
-      let from = null; b.addEventListener("pointerdown", e => { b.dragged = false; if (e.button || busy || k !== at) return; from = point(e); });
-      b.addEventListener("pointermove", e => { if (!from || busy) return; const [x, y] = point(e), p = cells[k].inputs[i], far = up ? from[1] - y : x - from[0]; if (!b.dragged && far > 9) { b.dragged = true; b.setPointerCapture(e.pointerId); input = { i, s: 0, held: true, start: from }; layer.classList.add("pulling"); } if (b.dragged && input && input.held) { const A = p[0], S = p[p.length - 1], all = up ? input.start[1] - S[1] : S[0] - input.start[0]; input.want = clamp(far / max(60, all), 0, 1); } });
+      let from = null; b.addEventListener("pointerdown", e => { b.dragged = false; if (e.button || busy || k !== at) return; from = [e.clientX, e.clientY]; });
+      b.addEventListener("pointermove", e => { if (!from || busy) return; const on = rtl ? -1 : 1, x = e.clientX, y = e.clientY, S = spots[k].body, far = up ? from[1] - y : (x - from[0]) * on; if (!b.dragged && far > 9) { b.dragged = true; b.setPointerCapture(e.pointerId); input = { i, s: 0, held: true, start: from }; layer.classList.add("pulling"); P.hurry(); } if (b.dragged && input && input.held) { const all = up ? input.start[1] - S[1] : (S[0] - input.start[0]) * on; input.want = clamp(far / max(60, all), 0, 1); } });
       const end = () => { from = null; if (input && input.held) release(k); layer.classList.remove("pulling"); if (b.dragged) setTimeout(() => { b.dragged = false; }, 60); }; b.addEventListener("pointerup", end); b.addEventListener("pointercancel", end); b.addEventListener("pointerenter", () => { hot = i; }); b.addEventListener("pointerleave", () => { if (hot === i) hot = -1; }); b.addEventListener("focus", () => { hot = i; }); b.addEventListener("blur", () => { if (hot === i) hot = -1; });
     };
-    const bead = (x, y, r = 30) => { let best = -1, d = r; (cells[at].inputs || []).forEach((p, i) => { const s = input && input.i === i ? input.s : 0, [a, b] = place(p, s), q = hypot(a - x, b - y); if (q < d) { d = q; best = i; } }); return best; };
-    layer.addEventListener("pointerdown", () => { keyed = false; }, true); layer.addEventListener("pointerdown", e => { if (at === ask.length || ending) return; if (e.button || busy || e.target.closest("button,input,label")) return; const [x, y] = point(e), i = bead(x, y); if (i < 0) return; e.preventDefault(); input = { i, s: input && input.i === i ? input.s : 0, held: true, by: [x, y] }; input.want = input.s; layer.setPointerCapture(e.pointerId); layer.classList.add("pulling"); });
-    layer.addEventListener("pointermove", e => { if (busy) return; const [x, y] = point(e); if (input && input.held && input.by) { if (hypot(x - input.by[0], y - input.by[1]) > 8) input.moved = true; input.want = nearest(cells[at].inputs[input.i], x, y, input.want); return; } if (e.target.closest(".pick")) return; const i = bead(x, y); if (i !== hot && !(document.activeElement && document.activeElement.classList.contains("pick") && i < 0)) hot = i; layer.classList.toggle("near", i >= 0); });
+    const bead = (x, y, r = 30) => { let best = -1, d = r; (spots[at] ? spots[at].ends : []).forEach((_, i) => { const [a, b] = P.arm(at, i, input && input.i === i ? input.s : 0), q = hypot(a - x, b - y); if (q < d) { d = q; best = i; } }); return best; };
+    layer.addEventListener("pointerdown", e => { keyed = false; if (began && busy) P.hurry(); }, true); layer.addEventListener("pointerdown", e => { if (at === ask.length || ending) return; if (e.button || busy || e.target.closest("button,input,label")) return; const x = e.clientX, y = e.clientY, i = bead(x, y); if (i < 0) return; e.preventDefault(); input = { i, s: input && input.i === i ? input.s : 0, held: true, by: [x, y] }; input.want = input.s; layer.setPointerCapture(e.pointerId); layer.classList.add("pulling"); });
+    layer.addEventListener("pointermove", e => { const x = e.clientX, y = e.clientY; if (P) P.look(x, y); if (busy) return; if (input && input.held && input.by) { if (hypot(x - input.by[0], y - input.by[1]) > 8) input.moved = true; input.want = nearest(input.i, x, y, input.want); return; } if (e.target.closest(".pick")) return; const i = bead(x, y); if (i !== hot && !(document.activeElement && document.activeElement.classList.contains("pick") && i < 0)) hot = i; layer.classList.toggle("near", i >= 0); });
     const loose = () => { if (input && input.by && input.held) { if (!input.moved) input.want = 1; release(at); } layer.classList.remove("pulling"); }; layer.addEventListener("pointerup", loose); layer.addEventListener("pointercancel", loose);
 
     const fire = (k, i) => {
-      busy = true; layer.classList.remove("pulling", "near"); stand(k, k + 1); const q = ask[k], [answer] = q.answers[i]; got[q.key] = answer; if (k === ask.length - 1) last = performance.now(); panels[k].rows.forEach((b, j) => b.setAttribute("aria-pressed", String(j === i))); now = { ...now, [q.key]: answer };
+      busy = true; layer.classList.remove("pulling", "near"); const q = ask[k], [answer] = q.answers[i]; got[q.key] = answer; if (k === ask.length - 1) last = performance.now(); panels[k].rows.forEach((b, j) => b.setAttribute("aria-pressed", String(j === i))); now = { ...now, [q.key]: answer };
+      const spike = () => { flash = 1; past.push([clock, 34]); v = -77; P.fire(k); };
       // Another language may read from the other side, so the picture is made new: the cell still fires, and the next one comes out of the dark.
-      if (q.key === "language") { const ready = Promise.resolve(test({ language: answer })); if (!calm()) { flash = 1; past.push([clock, 34]); v = -77; waves.push({ T: cells[k], x: k * span, d: 0, pace: cells[k].reach / 300, power: 1 }); } setTimeout(() => ready.catch(() => {}).then(() => { if (!shut) fade(() => { at = k + 1; cam = at; input = null; waves = []; v = REST; write(); layout(); follow(); show(at); }, calm() ? 190 : 300); }), calm() ? 0 : 360); return; }
-      if (calm()) { fade(() => { if (q.key === "theme") { test({ theme: answer }); } move(k + 1); }); return; }
-      flash = 1; past.push([clock, 34]); v = -77; waves.push({ T: cells[k], x: k * span, d: 0, pace: cells[k].reach / 300, power: 1 }); panels[k].node.classList.add("gone"); setTimeout(() => panels[k].node.classList.remove("on", "gone"), 260); layer.classList.toggle("ending", k + 1 === ask.length);
-      const begin = () => { const A = cells[k].axon; pulses.push({ A, x: k * span, t: -90, k, time: TRAVEL, main: true }); };
-      if (q.key === "theme") { const night = dark(), change = () => { test({ theme: answer }); paint(); }, S = cells[k].S; if (night === C.dark) { test({ theme: answer }); begin(); } else if (document.startViewTransition) { document.documentElement.classList.add("welcomes"); document.documentElement.style.setProperty("--x", `${rtl ? W - S[0] : S[0]}px`); document.documentElement.style.setProperty("--y", `${S[1]}px`); const vt = document.startViewTransition(change); vt.ready.then(begin, begin); vt.finished.finally(() => document.documentElement.classList.remove("welcomes")); } else { change(); begin(); } } else begin();
+      if (q.key === "language") { const ready = Promise.resolve(test({ language: answer })); if (!calm()) spike(); setTimeout(() => ready.catch(() => {}).then(() => { if (!shut) fade(() => { at = k + 1; input = null; v = REST; write(); layout(); P.set(at); follow(); show(at); }, calm() ? 190 : 300); }), calm() ? 0 : 360); return; }
+      if (calm()) { fade(() => { if (q.key === "theme") { test({ theme: answer }); repaint(); } move(k + 1); }); return; }
+      spike(); away(k, 260); layer.classList.toggle("ending", k + 1 === ask.length); const night = C.dark, begin = () => { if (!shut) travel(k); };
+      if (q.key !== "theme") { begin(); return; } const change = () => { test({ theme: answer }); repaint(); }; if (dark() === night || !document.startViewTransition) { change(); begin(); return; }
+      const [x, y] = spots[k].body, r = document.documentElement; r.classList.add("welcomes"); r.style.setProperty("--x", `${x}px`); r.style.setProperty("--y", `${y}px`); const vt = document.startViewTransition(change); vt.ready.then(begin, begin); vt.finished.finally(() => r.classList.remove("welcomes"));
     };
-    const move = k => { at = k; aim(k); v = REST; input = null; waves = []; pulses = []; paint(); show(k); if (k === ask.length) finale(); else { busy = false; ahead(); } };
-    const fade = (f, ms = 190) => { busy = true; stage.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: "forwards" }); scene.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: "forwards" }).finished.then(() => { if (shut) return; f(); busy = at === ask.length; for (const e of [stage, scene]) { e.getAnimations().forEach(a => a.cancel()); e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms }); } if (!busy) ahead(); }); };
     // The view goes with the spike. The words of the next question come when it is nearly there.
-    const arrive = k => { at = k; input = null; aim(k); if (k < ask.length) { kick = 9; busy = false; ahead(); if (wish && wish[0] === k) go(...wish); wish = null; } };
-    let glide = null; const back = k => { if (busy || k < 0 || k >= at) return; if (calm()) { fade(() => move(k)); return; } busy = true; input = null; const from = at; panels[from].node.classList.add("gone"); setTimeout(() => panels[from].node.classList.remove("on", "gone"), 220); at = k; stand(...Array.from({ length: from - k + 1 }, (_, q) => k + q)); glide = { from: cam, to: k, t: 0, ms: 620 }; setTimeout(() => show(k), 380); };
+    let going = -1; const travel = k => { let told = false; going = k + 1; const mine = P; P.fly(k, s => { if (told || shut || mine !== P || s < .7) return; told = true; if (k + 1 < ask.length) show(k + 1); }).then(() => { if (!shut && mine === P) arrive(k + 1); }); };
+    const arrive = k => { going = -1; at = k; input = null; if (k === ask.length) { finale(); return; } kick = 9; rest(); if (wish && wish[0] === k) go(...wish); wish = null; };
+    const rest = () => { busy = false; P.ahead(at); };
+    const move = k => { at = k; v = REST; input = null; P.set(k, got.goal || "learn"); show(k); if (k === ask.length) finale(); else rest(); };
+    const fade = (f, ms = 190) => { busy = true; stage.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: "forwards" }); scene.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: "forwards" }).finished.then(() => { if (shut) return; f(); busy = at === ask.length; for (const e of [stage, scene]) { e.getAnimations().forEach(a => a.cancel()); e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms }); } if (!busy) rest(); }); };
+    const back = k => { if (busy || k < 0 || k >= at) return; if (calm()) { fade(() => move(k)); return; } busy = true; input = null; away(at, 220); at = going = k; const mine = P; setTimeout(() => { if (!shut) show(k); }, 380); P.back(k).then(() => { if (shut || mine !== P) return; going = -1; v = REST; rest(); }); };
 
-    // -- the end: the three spaces, and the one you start in --
+    // -- the end: your network, and the space you start in --
     // After the last answer a click or any key goes straight in.
     let ending = 0, last = 0; const answered = () => ending || (last && performance.now() - last > 500), finale = () => {
-      if (ending) return; ending = performance.now(); const [id, name] = SPACES.find(s => s[0] === (got.goal || "learn")) || SPACES[0], rest = SPACES.filter(s => s[0] !== id).map(s => t(s[1])), near = finger() ? t("{0} and {1} are one tap away.", ...rest) : t("{0} and {1} are one click away.", ...rest), end = panels[ask.length]; end.words.replaceChildren(el("h1", {}, t("You start in {0}.", t(name))), el("p", { class: "lead" }, near)); SPACES.forEach((q, i) => { lit[i] = q[0] === id ? 1 : .07; if (calm()) shown[i] = lit[i]; }); end.names.forEach(n => { n.classList.add("on"); n.classList.toggle("chosen", n.dataset.id === id); }); said.textContent = `${t("You start in {0}.", t(name))} ${near}`; layer.focus({ preventScroll: true }); setTimeout(() => leave(got), END);
+      if (ending) return; ending = performance.now(); const id = got.goal || "learn", name = SPACES.find(s => s[0] === id)[1], end = panels[ask.length].node; layer.classList.add("ending"); said.textContent = `${end.textContent.replace(".", ". ")} ${t("You start in {0}.", t(name))}`; layer.focus({ preventScroll: true });
+      if (calm()) { setTimeout(() => leave(got), 2800); return; } const mine = P; P.end(id, come => { if (shut) return; if (come) show(ask.length); else away(ask.length, 240); }).then(() => { if (mine === P) leave(got); });
     };
     // The answer goes out while this layer still covers everything. What is built behind it takes a moment, so it fades only then.
     const leave = answer => {
       if (shut) return; shut = true; if (!answer && tried.size) look(Object.fromEntries([...tried].map(k => [k, was[k]]))); others.forEach(e => { e.inert = false; }); done(answer ? { level: got.level, goal: got.goal, theme: got.theme, text: got.text, language: got.language } : null);
-      setTimeout(() => { let gone = false; const out = () => { if (gone) return; gone = true; const f = layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: calm() ? 200 : 480, easing: "ease-out", fill: "forwards" }); layer.style.pointerEvents = "none"; const off = () => { loop.stop(); watch.disconnect(); offTheme(); removeEventListener("keydown", keys, true); layer.remove(); }; f.finished.then(off, off); }; requestAnimationFrame(() => requestAnimationFrame(out)); setTimeout(out, 900); }, 250);
+      setTimeout(() => { let gone = false; const out = () => { if (gone) return; gone = true; const f = layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: calm() ? 200 : 480, easing: "ease-out", fill: "forwards" }); layer.style.pointerEvents = "none"; const off = () => { loop.stop(); watch.disconnect(); offTheme(); removeEventListener("keydown", keys, true); P.close(); layer.remove(); }; f.finished.then(off, off); }; requestAnimationFrame(() => requestAnimationFrame(out)); setTimeout(out, 900); }, 250);
     };
 
     // -- every frame: only what moves --
-    const G = (s, x, y, r, a) => { if (a <= .004 || x < -r || x > W + r) return; brush.globalAlpha = min(1, a); brush.drawImage(s, x - r, y - r, 2 * r, 2 * r); };
-    const line = (p, a, b, w, c, alpha, x) => { if (b - a < 1) return; brush.globalAlpha = alpha; brush.strokeStyle = c; brush.lineWidth = w; brush.beginPath(); for (let i = a; i <= b; i++) brush[i > a ? "lineTo" : "moveTo"](p[i][0] - x, p[i][1]); brush.stroke(); };
     const step = ms => {
       clock += ms;
       if (input) { if (input.alone !== undefined) { input.alone += ms; const e = soft(clamp(input.alone / ALONE, 0, 1)); input.s = input.from + (1 - input.from) * e; } else if (input.held) input.s += (input.want - input.s) * (1 - Math.exp(-ms / 34)); else { input.s *= Math.exp(-ms / 170); if (input.s < .004) input = null; } }
-      const calmNow = calm(); if (!busy && !calmNow && !input && at < ask.length && (next -= ms) < 0) { turn = (turn + 1) % cells[at].inputs.length; spark = { i: turn, s: 0 }; next = 2300; }
+      const calmNow = calm(); if (!busy && !calmNow && !input && at < ask.length && (next -= ms) < 0) { turn = (turn + 1) % spots[at].ends.length; spark = { i: turn, s: 0 }; next = 2300; }
       if (spark && (spark.s += ms / 900) >= 1) { if (!busy) kick += 3.2; spark = null; } if (busy) spark = null;
       for (let q = ms; q > 0; q -= 2) { const h = min(2, q), I = input && !busy ? PUSH * input.s : 0; v += (-(v - REST) + I + kick * 4) * h / TAU_M + (calmNow ? 0 : (NL.welcome.lots() - .5) * .16); kick *= Math.exp(-h / 26); if (v >= LEVEL && !busy && input) { const i = input.i; input = { i, s: input.s, sinks: true }; fire(at, i); break; } }
       if (input && input.sinks) { input.s = min(1, input.s + ms / 160); if (flash < .3) input = null; }
-      if (!busy || past.length) past.push([clock, clamp(v, -78, 34)]); while (past.length && past[0][0] < clock - 2600) past.shift(); flash *= Math.exp(-ms / 210);
-      for (const w of waves) w.d += w.pace * ms; waves = waves.filter(w => w.d < w.T.reach * 1.5);
-      for (const p of pulses) { p.t += ms; const s = clamp(p.t / p.time, 0, 1); if (p.main) { if (p.t > 0) aim(p.k + both(clamp((p.t + 40) / (p.time * .96), 0, 1))); if (!p.told && s > .7) { p.told = true; if (p.k + 1 < ask.length) show(p.k + 1); else if (!p.A.forks) show(p.k + 1); else { at = p.k + 1; show(at); } } } if (s >= 1 && !p.end) { p.end = clock; if (p.main) { arrive(p.k + 1); if (p.A.forks) { p.A.forks.forEach((A, i) => pulses.push({ A, x: p.x, t: 0, time: 380, hub: i, faint: SPACES[i][0] !== (got.goal || "learn") })); } } if (p.hub !== undefined) { const T = cells[ask.length].hubs[p.hub]; waves.push({ T, x: ask.length * span, d: 0, pace: T.reach / 420, power: p.faint ? .28 : 1 }); lit[p.hub] = p.faint ? .07 : 1; if (!p.faint) finale(); } } } pulses = pulses.filter(p => !p.end || clock - p.end < 420);
-      if (glide) { glide.t += ms; const s = clamp(glide.t / glide.ms, 0, 1); aim(glide.from + (glide.to - glide.from) * both(s)); if (s >= 1) { glide = null; v = REST; busy = false; ahead(); } }
+      past.push([clock, clamp(v, -78, 34)]); while (past.length && past[0][0] < clock - 2600) past.shift(); flash *= Math.exp(-ms / 210); if (flash < .002) flash = 0;
     };
-    const full = (T, x, y, a) => { if (a < .01) return; const key = `full/${C.dark}/${cells.indexOf(T)}/${T.seed}`, c = arts[key] || (arts[key] = charged(T, C, ratio)); brush.globalAlpha = min(1, a); brush.drawImage(c, x - c.half, y - c.half, 2 * c.half, 2 * c.half); };
-    const lit = [0, 0, 0], shown = [0, 0, 0]; let idle = 0;
-    const draw = () => {
-      const g = brush, X = cam * span; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, live.width, live.height); g.setTransform(ratio, 0, 0, ratio, 0, 0); g.lineCap = g.lineJoin = "round"; const a = css(C.a), hotC = css(C.hot), T = cells[min(at, cells.length - 1)];
-      if (T.inputs.length) {
-        const x = X - at * span, k = clamp((v - REST) / (LEVEL - REST), 0, 1), [sx, sy] = [T.S[0] - x, T.S[1]]; if (!busy || input) {
-          G(C.glow, sx, sy, T.R * (2.2 + 3.4 * k), .8 * k ** 1.3); full(T, sx, sy, k ** 1.15); }
-        T.inputs.forEach((p, i) => {
-          const n = p.length - 1, on = input && input.i === i, s = on ? input.s : 0, [bx, by] = place(p, s), here = i === hot || on, breath = calm() ? 0 : .5 + .5 * sin(clock / 620 + i * 1.9); if (busy && !on) return;
-          if (on && s > .01) { const e = round(s * n); for (let j = 0; j < e; j += 6) { const m = min(e, j + 6), w = p[j][2] > 9 * u ? 9 * u : p[j][2]; line(p, j, m, w + 9 * u, a, .1 + .08 * j / e, x); line(p, j, m, w * .62 + .8 * u, j > e - 26 ? hotC : a, .55 + .45 * j / e, x); } for (let q = 0; q < 6; q++) { const f = s + (1 - s) * ((clock / 520 + q / 6) % 1), [cx, cy] = place(p, f); G(C.core, cx - x, cy, (3 + 3 * s) * u, .75 * (1 - (f - s) / (1 - s + .001)) * min(1, s * 4)); } }
-          if (spark && spark.i === i && spark.s < 1 && !input) for (let q = 0; q < 7; q++) { const f = soft(clamp(spark.s - q * .016, 0, 1)), [cx, cy] = place(p, f); G(C.core, cx - x, cy, (6.5 - q * .6) * u, .75 * (1 - q / 7) * sin(PI * spark.s) ** .5); }
-          if (!(on && busy)) { G(C.glow, bx - x, by, (here ? 30 : 21 + 3 * breath) * u, here ? .95 : .6 + .18 * breath); g.globalAlpha = 1; g.fillStyle = a; g.beginPath(); g.arc(bx - x, by, (here ? 7.4 : 5.6) * u, 0, TAU); g.fill(); g.fillStyle = C.dark ? hotC : "#fff"; g.globalAlpha = C.dark ? 1 : .92; g.beginPath(); g.arc(bx - x, by, (here ? 3.6 : 2.5) * u, 0, TAU); g.fill(); if (here && !on) { g.globalAlpha = .55; g.strokeStyle = a; g.lineWidth = 1.2 * u; g.beginPath(); g.arc(bx - x, by, 13 * u, 0, TAU); g.stroke(); } }
-        });
-        if (flash > .02) { G(C.glow, sx, sy, T.R * (4 + 5 * (1 - flash)), flash * 1.5); full(T, sx, sy, flash * 1.5); G(C.core, sx, sy, T.R * (1 + 1.7 * flash), flash * flash * 1.2); g.globalAlpha = flash * .5; g.strokeStyle = a; g.lineWidth = 1.6 * u; g.beginPath(); g.arc(sx, sy, T.R * (1.3 + 6 * (1 - flash)), 0, TAU); g.stroke(); }
-      }
-      // A spike also runs back into the dendrites.
-      for (const w of waves) { const x = X - w.x, tail = 120 * u, B = w.T.bits, lo = w.d - tail; for (const q of B) { const d = q[5]; if (d < lo) continue; if (d > w.d) break; const s = 1 - (w.d - d) / tail; g.globalAlpha = w.power * s * s * .9 * (1 - .55 * d / w.T.reach); g.strokeStyle = s > .8 ? hotC : a; g.lineWidth = min(q[4], 12 * u) * .8 + 1.1 * u; g.beginPath(); g.moveTo(q[0] - x, q[1]); g.lineTo(q[2] - x, q[3]); g.stroke(); } }
-      for (const p of pulses) {
-        if (p.t < 0) continue; const s = clamp(p.t / p.time, 0, 1); g.save(); g.translate(p.x - X, 0); spike(g, p.A, (p.main ? both(s) * .8 + s * .2 : s) * p.A.all, { u, C, power: p.faint ? .35 : 1, since: p.end ? clock - p.end : null }); g.restore();
-      }
-      const E = cells[ask.length]; if (E && E.hubs && cam > ask.length - 1) E.hubs.forEach((h, i) => { shown[i] += (lit[i] - shown[i]) * .13; const k = shown[i], x = X - ask.length * span; if (k < .01) return; const b = 1 + .05 * sin(clock / 300); G(C.glow, h.S[0] - x, h.S[1], h.R * 4.6 * b, .85 * k); full(h, h.S[0] - x, h.S[1], k); }); g.globalAlpha = 1;
+    const spot_ = (s, x, y, r, a) => { if (a <= .004) return; pen.globalAlpha = min(1, a); pen.drawImage(s, x - r, y - r, 2 * r, 2 * r); };
+    // The lights that wait beside the answers, and the one that is on its way.
+    const beads = () => {
+      if (!spots[at]) return; const a = css(C.a), white = css(C.hot), g = pen;
+      spots[at].ends.forEach((_, i) => {
+        const on = input && input.i === i; if (busy && !on) return; const s = on ? input.s : 0, way = f => P.arm(at, i, f), [x, y] = way(s), here = i === hot || on, breath = calm() ? 0 : .5 + .5 * sin(clock / 620 + i * 1.9);
+        if (on && s > .01) for (let q = 0; q < 6; q++) { const f = s + (1 - s) * ((clock / 520 + q / 6) % 1), [cx, cy] = way(f); spot_(C.core, cx, cy, (3 + 3 * s) * u, .75 * (1 - (f - s) / (1 - s + .001)) * min(1, s * 4)); }
+        if (spark && spark.i === i && !input) for (let q = 0; q < 7; q++) { const [cx, cy] = way(soft(clamp(spark.s - q * .016, 0, 1))); spot_(C.core, cx, cy, (6.5 - q * .6) * u, .75 * (1 - q / 7) * sin(PI * min(1, spark.s)) ** .5); }
+        if (on && busy) return; const disc = (r, c, k = 1) => { g.globalAlpha = k; g.fillStyle = c; g.beginPath(); g.arc(x, y, r * u, 0, TAU); g.fill(); };
+        spot_(C.glow, x, y, (here ? 30 : 21 + 3 * breath) * u, here ? .95 : .6 + .18 * breath); disc(here ? 7.4 : 5.6, a); disc(here ? 3.6 : 2.5, C.dark ? white : "#fff", C.dark ? 1 : .92); if (here && !on) { g.globalAlpha = .55; g.strokeStyle = a; g.lineWidth = 1.2 * u; g.beginPath(); g.arc(x, y, 13 * u, 0, TAU); g.stroke(); }
+      }); g.globalAlpha = 1;
     };
     const plot = () => {
       const w = trace.clientWidth, h = trace.clientHeight; if (!w) return; const r = min(2, devicePixelRatio || 1); if (trace.width !== round(w * r)) { trace.width = round(w * r); trace.height = round(h * r); } const g = trace.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h); const y = q => 6 + (h - 12) * (1 - (q + 78) / 113), x = q => w - 5 - (clock - q) / 2500 * w;
-      g.strokeStyle = css(C.soft, .75); g.lineWidth = 1; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, y(LEVEL)); g.lineTo(w, y(LEVEL)); g.stroke(); g.setLineDash([]); 
+      g.strokeStyle = css(C.soft, .75); g.lineWidth = 1; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, y(LEVEL)); g.lineTo(w, y(LEVEL)); g.stroke(); g.setLineDash([]);
       g.strokeStyle = css(C.a); g.lineWidth = 1.8; g.lineJoin = "round"; g.beginPath(); past.forEach(([q, z], i) => g[i ? "lineTo" : "moveTo"](x(q), y(z))); g.stroke(); const z = past.length ? past[past.length - 1][1] : REST; g.fillStyle = css(C.a); g.beginPath(); g.arc(w - 5, y(z), 3, 0, TAU); g.fill(); g.font = '12.5px "Plex Sans",system-ui,sans-serif'; g.fillStyle = css(C.soft); g.textBaseline = "bottom"; g.textAlign = "left"; g.strokeStyle = css(C.bg); g.lineWidth = 6; g.strokeText(t("threshold"), 0, y(LEVEL) - 3); g.fillText(t("threshold"), 0, y(LEVEL) - 3); const s = `${round(z)} mV`.replace("-", "−"); if (value.textContent !== s) value.textContent = s;
     };
-    // Where frames take too long, the blurred cells in the distance are given up, first the farthest.
-    let mean = 17, counted = 0; const spare = ms => { if (!began || busy || calm()) { counted = 0; mean = 17; return; } mean += (ms - mean) * .04; if (++counted < 70 || mean < 20.8) return; const c = [deep, mid].find(q => !q.spared); if (c) { c.spared = true; c.style.opacity = 0; } counted = 0; mean = 17; };
-    const loop = NL.loop(ms => { if (!cells.length) return; if (calm() && !input && !busy && !dirty && ++idle % 6) return; spare(ms); step(ms); if (grown) grown(ms); draw(); if (grown && tips) { cones(); brush.globalAlpha = 1; } if (clock - (plot.last || -99) > 30) { plot.last = clock; plot(); } dirty = false; });
-
-    // -- the first cell grows, and the first words come --
-    let grown = null; const sprout = () => {
-      const c = art(0, dark()), T = cells[0], [own, g] = sheet(span, H, ratio), all = T.reach, tone = d => css(mix(C.near, C.far, min(1, d / (330 * u)))); let d = 0, i = 0, j = 0, quick = false; own.style.left = "0px"; own.style.width = `${span}px`; world.prepend(own); c.style.opacity = 0;
-      g.fillStyle = tone(0); g.beginPath(); g.arc(...T.S, T.R, 0, TAU); g.fill();
-      grown = ms => {
-        d += ms * all / (quick ? 260 : 1400) * (1.4 - .75 * d / all); while (i < T.bits.length && T.bits[i][5] <= d) { const q = T.bits[i++]; g.strokeStyle = tone(q[5]); g.lineWidth = q[4]; g.beginPath(); g.moveTo(q[0], q[1]); g.lineTo(q[2], q[3]); g.stroke(); }
-        while (j < T.spines.length && T.spines[j][5] <= d - 30 * u) { const [x, y, a, b, r, w] = T.spines[j++]; g.strokeStyle = g.fillStyle = tone(w); g.lineWidth = .85 * u; g.beginPath(); g.moveTo(x, y); g.lineTo(a, b); g.stroke(); g.beginPath(); g.arc(a, b, r, 0, TAU); g.fill(); }
-        if (d >= all) { c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 480, fill: "forwards" }).finished.then(() => { c.style.opacity = 1; c.getAnimations().forEach(a => a.cancel()); own.remove(); }, () => {}); grown = null; }
-        // Where a branch grows, its tip is alive.
-        tips = i; };
-      return () => { quick = true; };
-    };
-    let tips = 0; const cones = () => { const T = cells[0], X = cam * span; for (let i = tips - 1; i >= 0 && T.bits[i][5] > T.bits[tips - 1][5] - 11 * u; i--) { const q = T.bits[i]; G(C.glow, q[2] - X, q[3], 13 * u, .8); G(C.core, q[2] - X, q[3], 4.6 * u, .95); } };
+    const frame = ms => { step(ms); const S = { at, charge: clamp((v - REST) / (LEVEL - REST), 0, 1), input, hot, flash, clock, busy }; P.step(ms, S); pen.setTransform(1, 0, 0, 1, 0, 0); pen.globalAlpha = 1; pen.clearRect(0, 0, lights.width, lights.height); pen.setTransform(ratio, 0, 0, ratio, 0, 0); pen.lineCap = pen.lineJoin = "round"; P.draw(pen, S); beads(); if (clock - (plot.last || -99) > 30) { plot.last = clock; plot(); } dirty = false; };
+    let idle = 0; const loop = NL.loop(ms => { if (!spots.length || (calm() && !input && !busy && !dirty && ++idle % 6)) return; frame(ms); });
 
     // -- keys --
-    const keys = e => {
-      if (shut) return; if (!["Shift", "Control", "Alt", "Meta"].includes(e.key)) keyed = true; if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); leave(last ? got : null); return; } if (answered()) { if (!["Shift", "Control", "Alt", "Meta"].includes(e.key)) { e.preventDefault(); leave(got); } return; }
+    const quiet = e => ["Shift", "Control", "Alt", "Meta"].includes(e.key), keys = e => {
+      if (shut) return; if (!quiet(e)) keyed = true; if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); leave(last ? got : null); return; } if (answered()) { if (!quiet(e)) { e.preventDefault(); leave(got); } return; } if (!quiet(e)) { if (!began) soon(); else if (busy) P.hurry(); }
       if (e.key === "Tab") { const all = [...layer.querySelectorAll("button,input")].filter(b => !b.disabled && !b.closest("[inert]") && b.getClientRects().length && getComputedStyle(b).visibility !== "hidden" && (b.type !== "radio" || b.checked)), i = all.indexOf(document.activeElement); if (!all.length) return; e.preventDefault(); all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length].focus(); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); e.stopPropagation(); return; }
       const rows = panels[at] ? panels[at].rows : [], i = rows.indexOf(document.activeElement), d = { ArrowDown: 1, ArrowUp: -1, ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 }[e.key]; if (d && document.activeElement.type !== "radio") { e.preventDefault(); if (rows.length) rows[(max(0, i) + (i < 0 ? 0 : d) + rows.length) % rows.length].focus(); }
     };
     addEventListener("keydown", keys, true); layer.addEventListener("click", () => { if (answered()) leave(got); });
 
-    // -- begin --
-    write(); document.body.append(layer); others.forEach(e => { e.inert = true; }); layout(); const again = NL.later(() => { if (!shut && !busy) layout(); else if (!shut) again(); }, 140), watch = new ResizeObserver(() => { if (began) again(); }), offTheme = NL.onTheme(() => { if (began && dark() !== C.dark) { paint(); } }); let began = false;
+    // -- which picture: the deep one, and the flat one as soon as that cannot be --
+    const pick = () => { if (!plain) try { P = NL.sight.deep({ host, lost: swap }); } catch (e) { plain = true; console.info(e.message); } if (plain) P = NL.sight.flat({ host }); layer.classList.toggle("deep", !plain); };
+    const swap = () => { if (shut || plain) return; plain = true; P.close(); host.replaceChildren(); fitted = ""; pick(); const to = going >= 0 ? going : at; at = to; layout(); if (ending) { P.set(ask.length, got.goal || "learn"); show(ask.length); setTimeout(() => leave(got), 1200); return; } P.set(min(to, ask.length), got.goal || "learn"); if (!began) return; if (to < ask.length) show(to); arrive(to); };
+
+    // -- begin: the first cell comes out of the dark, and then the first words --
+    let began = false, wait = 0; const open = () => { if (began || shut) return; began = true; clearTimeout(wait); hello.classList.remove("on"); setTimeout(() => { if (!shut && at === 0) show(0); }, calm() ? 0 : 170); rest(); }, soon = () => { P.hurry(); open(); };
+    write(); document.body.append(layer); others.forEach(e => { e.inert = true; }); pick(); const again = NL.later(() => { if (!shut && !busy) { layout(); P.set(at); } else if (!shut) again(); }, 140), watch = new ResizeObserver(() => { if (began) again(); }), offTheme = NL.onTheme(() => { if (began) repaint(); });
     const follow = () => panels.forEach(p => { watch.observe(p.node.firstChild); p.node.addEventListener("scroll", again); });
-    watch.observe(layer); follow(); loop.start(); layer.focus({ preventScroll: true });
-    const open = () => { if (began || shut) return; began = true; hello.classList.remove("on"); show(0); busy = false; ahead(); };
-    (document.fonts ? Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 500))]) : Promise.resolve()).then(() => { if (shut) return; layout(); if (calm()) { open(); return; } hello.classList.add("on"); const hurry = sprout(), wait = setTimeout(open, 1550); layer.addEventListener("pointerdown", () => { if (!began) { hurry(); clearTimeout(wait); open(); } }, { once: true }); });
+    layer.focus({ preventScroll: true });
+    (document.fonts ? Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 500))]) : Promise.resolve()).then(() => { if (shut) return; layout(); watch.observe(layer); follow(); loop.start(); P.set(0); if (calm()) { open(); return; } hello.classList.add("on"); P.open(); wait = setTimeout(open, 1500); layer.addEventListener("pointerdown", () => { if (!began) soon(); }, { once: true }); });
   });
   NL.welcome.lots = NL.lots(3);
 })(globalThis.NL || (globalThis.NL = {}));
