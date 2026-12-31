@@ -62,14 +62,32 @@ Only a thing with a cause moves. Nothing loops to be looked at. At rest, a cell 
 | words come, from 10 px below, one row after the other by .05 s | .42 s | `cubic-bezier(.2,.7,.2,1)` |
 | words go | .18 s | `ease-in` |
 | a light goes to its cell by itself | .6 s | slow at both ends |
-| the way to the next cell | 1.2 s | slow at both ends |
+| a flight to the next cell | 2.3 to 3 s, never more than 3.5 s | slow at both ends |
+| the words of the next question come | at 70 % of the flight | as all words |
+| the way back to the question before | 1.1 s | slow at both ends |
+| the camera draws back and shows the whole network | 2.4 s | very slow at first |
+| the way to the next cell in the flat picture | 1.2 s | slow at both ends |
 | a new theme opens as a circle from the cell that fired | .62 s | `cubic-bezier(.3,.1,.3,1)` |
 | a layer leaves | .48 s | `ease-out` |
 
-- Move with `transform` and `opacity`. Paint what stands still once, and draw only what moves on every frame. No blur on a frame.
-- The person never waits for a motion. A click or a key ends it, or is kept and done when it has arrived.
+- Move with `transform` and `opacity`. Paint what stands still once, and draw only what moves on every frame. No CSS blur on a frame: depth of field belongs to the 3D view, and only where a graphics card draws it.
+- The person never waits for a motion. A click or a key shortens it, or is kept and done when it has arrived. It gets faster and never jumps.
 - 60 frames a second without a graphics card is the aim. Where a machine cannot do it, what is far away goes first, never what can be touched.
 - With reduced motion nothing travels, grows or has to be pulled. Pictures change with a fade of .19 s, and everything still works.
+
+## Flights and the network
+
+The network is the picture of what a person has done. **A neuron stands for something that is really finished**: an answer, a lesson, a project. It is never there to fill a space, to make a page look alive, or to count a visit. What is still to come is drawn faint. The cells out of focus behind the questions of the welcome are tissue: they have no name, nobody can touch them, and they are gone when the network is shown.
+
+**What may start a flight.** Only a spike, and only a choice or a finished piece of work makes a cell fire: an answer in the welcome, a finished lesson or project in Learn. The camera follows the spike along the axon, and a new cell grows where it arrives. Opening a page, a menu, a hover or time that passes never move the camera. While nothing is chosen the camera stands still, and it leans a little after the pointer.
+
+**How a flight looks.** The spike is in the picture from beginning to end, the axon is always in it, and the camera never goes through a cell. Two flights in a row are different: one dives, one climbs, one passes close to another cell. No words stand over a flight.
+
+**How it is shortened.** Any click and any key bring it to its end in a few tenths of a second. The next words can be answered as soon as they are there, and an answer given early is kept. After the last answer any click or key goes straight to the space that was chosen. The whole welcome has one Skip, and it is always there.
+
+**Where 3D is used.** In the welcome and in Learn, where one thing at a time is shown. Work and Build are flat and still: there a network is a plan to read, opened on request, and it shows how a result was made. Never put a 3D view behind a table, a trace or a form.
+
+**How it is drawn.** `NL.World` (`static/scene/world.js`) draws the cells and the flights, `NL.grove` (`static/scene/grove.js`) says where each neuron stands. The picture is a little coarser while it moves and sharp when it stands. Without a graphics card there is no depth of field and no glow, and without WebGL 2 the welcome draws itself flat. The questions, the hands and the model are the same in all of them, so a page never needs 3D to work. Give every 3D view such a flat version, and with reduced motion a fade instead of the flight.
 
 ## The charge gesture
 
