@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="https://raw.githubusercontent.com/amirhaghani-brain/neuro-lab/main/assets/wordmark.png" alt="NeuroLab" width="600">
-</p>
+
 
 <p align="center">
   <b>Learn how neurons compute by building them. Then measure, model and connect your own.</b><br>
