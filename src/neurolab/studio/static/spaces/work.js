@@ -17,7 +17,7 @@
   // What a command calls it, and every word by which a command can have meant it.
   const argOf = path => path.startsWith("results/") ? path.slice(8) : path, aliases = path => { const d = openOf(path); return [path, argOf(path), ...(d && d.parts[0] === path ? [d.path] : [])]; };
   const madeFrom = (r, path) => (r.inputs || []).includes(path) || (names => wordsOf(r.command || "").slice(1).some(w => names.includes(w)))(aliases(path));
-  const thingOf = path => ({ kind: "recording", path, title: nameOf(path) }), resultOf = r => ({ kind: "result", id: r.id, command: r.command, sort: r.kind, title: r.title });
+  S.nameOf = nameOf; const thingOf = path => ({ kind: "recording", path, title: nameOf(path) }), resultOf = r => ({ kind: "result", id: r.id, command: r.command, sort: r.kind, title: r.title });
   let onDesk = "", known = null; const put = S.lay = path => { NL.open("home", { file: path }, { space: "work" }); }, history = path => NL.open("history", path.startsWith("results/") ? { run: argOf(path) } : { file: path }, { space: "work" });
   // A file that comes in through this page goes straight onto the desk.
   let awaited = 0; const pick = () => { const i = el("input", { type: "file", multiple: true, accept: ENDS, onchange: () => { if (i.files.length) { awaited = Date.now(); NL.take([...i.files]); } } }); i.click(); }, dropped = node => node.addEventListener("drop", () => { awaited = Date.now(); }, true);

@@ -8,7 +8,8 @@
 //   await w.sprout(l, { ... });                         the same, but the axon and the next cell grow while you fly
 //
 // One unit is the radius of a cell body, about ten micrometres. The third number of a place is its height.
-// Nothing here moves by itself: the picture is drawn while something changes, and stands still after that.
+// Nothing here moves by itself: the picture is drawn while something changes, and stands still after that. A weak machine draws
+// coarser while it moves, and once more in full when it rests.
 "use strict";
 (NL => {
   const V = NL.V3, { min, max, abs, sin, cos, exp, log, hypot, PI, round, ceil, floor } = Math, clamp = (x, a = 0, b = 1) => max(a, min(b, x)), mixed = (a, b, k) => a + (b - a) * k, between = (a, b, k) => [mixed(a[0], b[0], k), mixed(a[1], b[1], k), mixed(a[2], b[2], k)];
@@ -89,7 +90,8 @@ void show(vec3 P,vec3 N,float glow,float hot,float dim){vec3 v=eye-P;float far=l
   const CELL = [`layout(location=0)in vec3 c;layout(location=1)in vec3 q;layout(location=2)in vec3 n;layout(location=3)in vec2 w;layout(location=4)in vec4 A;layout(location=5)in vec4 B;layout(location=6)in vec4 S;layout(location=7)in vec4 T;
 uniform mat4 vp;out vec3 P,N;out float path;flat out float arm;flat out vec4 s;flat out vec4 t;
 vec3 turn(vec3 v){return v+2.*cross(B.xyz,cross(B.xyz,v)+B.w*v);}
-void main(){float open=S.x*1.16,k=smoothstep(0.,.16,open-w.x),z=w.x<=0.&&dot(c,c)<1e-6?mix(.35,1.,smoothstep(0.,.5,S.x)):1.;float tip=exp(-pow((open-w.x-.08)*18.,2.))*step(S.x,.999);vec3 p=c+q*k*z*(1.+tip*1.4);P=A.xyz+turn(p)*A.w;N=turn(n);path=w.x;arm=w.y;s=S;t=T;gl_Position=vp*vec4(P,1.);if(k<=0.)gl_Position=vec4(2.,2.,2.,1.);}`,
+// The body swells first, and then the branches come out of it.
+void main(){bool body=w.x<=0.&&dot(c,c)<1e-6;float open=S.x*1.46-.1,k=body?smoothstep(0.,.1,S.x)*mix(.35,1.,smoothstep(0.,.22,S.x)):smoothstep(0.,.36,open-w.x)*step(w.x,open-.05),z=1.;float tip=body?0.:exp(-pow((open-w.x-.12)*16.,2.))*step(S.x,.999);vec3 p=c+q*k*z*(1.+tip*1.2);P=A.xyz+turn(p)*A.w;N=turn(n);path=w.x;arm=w.y;s=S;t=T;gl_Position=vp*vec4(P,1.);}`,
     `in vec3 P,N;in float path;flat in float arm;flat in vec4 s,t;uniform vec4 arms[4];uniform float armed;${LIGHT}
 void main(){float g=t.x*(exp(-path*mix(9.,1.6,t.x))+.06*t.x)+s.z*exp(-path*7.)*.62,hot=s.w*exp(-path*2.2);
  if(armed>.5&&arm>-.5){int i=int(arm+.5);float a=arms[i>>2][i&3];if(a>=0.){float d=path-(1.-a);g=max(g,d>0.?.95*exp(-d*3.2)*smoothstep(0.,.02,a):0.);hot=max(hot,exp(-d*d*2600.)*.9);}}
@@ -100,8 +102,8 @@ void main(){float t=a.x,u=1.-t;vec3 p=A.xyz*u*u*u+3.*B.xyz*u*u*t+3.*C.xyz*u*t*t+
  vec3 flat_=cross(D.xyz-A.xyz,B.xyz-A.xyz)+cross(D.xyz-A.xyz,C.xyz-A.xyz)*.6+vec3(1e-3,2e-3,3e-3);vec3 n=normalize(cross(d,normalize(flat_))),b=cross(d,n);
  // How far along it is, as a length: a curve is not run through at one speed, and the light has to be where the camera looks for it.
  float L=max(C.w-B.w,1e-4);s=B.w+L*((t*u*u)*3.*length(B.xyz-A.xyz)/L+t*t*(3.-2.*t)-(t*t*u)*3.*length(D.xyz-C.xyz)/L);
- float r=A.w,k=smoothstep(0.,1.4,S.x-s);if(T.w<.5){float x=(s-2.6)/5.2,f=fract(x);float wrap=smoothstep(.01,.1,f)*smoothstep(.99,.9,f);r*=s<2.6?1.+1.6*exp(-s/.7):mix(.42,1.25,wrap);r*=1.-.55*smoothstep(D.w-9.,D.w,s);}else r*=1.+3.2*exp(-pow((t-.965)/.035,2.));
- if(S.x<D.w)r*=1.+2.4*exp(-pow((S.x-s-1.)/.7,2.));r*=k;vec3 m=n*cos(a.y)+b*sin(a.y);P=p+m*r;N=m;st=S;tt=T;gl_Position=vp*vec4(P,1.);if(k<=0.)gl_Position=vec4(2.,2.,2.,1.);}`,
+ float r=A.w,k=T.w<.5?sqrt(clamp((S.x-s)/6.,0.,1.))*smoothstep(0.,.5,S.x-s):smoothstep(0.,1.4,S.x-s);if(T.w<.5){float x=(s-2.6)/5.2,f=fract(x);float wrap=smoothstep(.01,.1,f)*smoothstep(.99,.9,f);r*=s<2.6?1.+1.6*exp(-s/.7):mix(.42,1.25,wrap);r*=1.-.55*smoothstep(D.w-9.,D.w,s);}else r*=1.+3.2*exp(-pow((t-.965)/.035,2.));
+ r*=k;vec3 m=n*cos(a.y)+b*sin(a.y);P=p+m*r;N=m;st=S;tt=T;gl_Position=vp*vec4(P,1.);}`,
     `in vec3 P,N;in float s;flat in vec4 st,tt;${LIGHT}
 void main(){float d=st.z-s,on=step(0.,st.z),g=on*(d>0.?exp(-d/tt.y)*.8+.2*exp(-d/tt.y*.25):0.)*tt.x,hot=on*exp(-d*d/(tt.z*tt.z))*tt.x;show(P,N,max(g*.9,st.w),hot,st.y);}`];
   // A light: a soft disc that always looks at you, and is not cut by the thing it sits on. Its fourth number says how strong it is, below zero for a grain of dust.
@@ -131,7 +133,7 @@ void main(){float k=off(texture(z,q).r);vec4 s=texture(x,q),A=texture(a,q),B=tex
       this.plain = plain ?? (this.software || !gl.getExtension("EXT_color_buffer_float")); if (!this.plain) gl.getExtension("EXT_color_buffer_float"); this.auto = plain == null; this.quality = this.software ? .7 : 1; this.slow = 0;
       this.cells = []; this.links = []; this.lights = []; this.labels = []; this.moves = new Set(); this.now = { ...HOMEVIEW, shift: [0, 0] }; this.sway = [0, 0]; this.lean = [0, 0]; this.reach = null; this.clock = 0; this.meshes = new Map(); this.P = {};
       const make = (name, [a, b]) => { this.P[name] = this.program(a, b); }; make("cell", CELL); make("tube", TUBE); make("dot", DOT); this.none = gl.createVertexArray();
-      this.tubes = [this.pipe(150, 12), this.pipe(18, 4)]; this.discs = this.buffer([4, 4], 0); const r = lots(5); this.dust = Array.from({ length: dust }, () => [r(), r(), r(), r()]);
+      this.tubes = [this.pipe(150, 16), this.pipe(18, 4), this.pipe(7, 3)]; this.discs = this.buffer([4, 4], 0); const r = lots(5); this.dust = Array.from({ length: dust }, () => [r(), r(), r(), r()]);
       this.colours(night); this.see = new ResizeObserver(() => this.wake()); this.see.observe(canvas);
       canvas.addEventListener("webglcontextlost", this.lost = e => { e.preventDefault(); this.closed = true; canvas.dispatchEvent(new CustomEvent("nolight")); });
     }
@@ -215,10 +217,11 @@ void main(){float k=off(texture(z,q).r);vec4 s=texture(x,q),A=texture(a,q),B=tex
     hands({ turn = true, zoom = true, near = 8, far = 600, on = {} } = {}) {
       const c = this.canvas; let held = null, moved = 0; const off = [], hear = (n, f, o) => { c.addEventListener(n, f, o); off.push(() => c.removeEventListener(n, f, o)); }, xy = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
       hear("pointermove", e => { const [x, y] = xy(e); if (held) { const dx = x - held[0], dy = y - held[1]; moved += abs(dx) + abs(dy); held = [x, y]; if (turn && !this.now.along) { this.now.yaw += dx * .0055; this.now.pitch = clamp(this.now.pitch - dy * .0045, -1.3, 1.3); this.wake(); } if (on.turn) on.turn(); return; } this.look(x, y); if (on.over) on.over(this.pick(x, y), e); });
-      hear("pointerdown", e => { if (e.button) return; held = xy(e); moved = 0; if (e.pointerType !== "touch" || turn) c.setPointerCapture(e.pointerId); }); hear("pointerup", e => { if (held && moved < 6 && on.pick) on.pick(this.pick(...xy(e)), e); held = null; }); hear("pointercancel", () => { held = null; }); hear("pointerleave", () => { this.lean = [0, 0]; this.wake(); if (on.over) on.over(null); });
+      hear("pointerdown", e => { if (e.button) return; held = xy(e); moved = 0; if (e.pointerType !== "touch" || turn) c.setPointerCapture(e.pointerId); }); hear("pointerup", e => { if (held && moved < 6 && on.pick) on.pick(this.pick(...xy(e)), e); held = null; }); hear("pointercancel", () => { held = null; }); // After a tap the browser would also click on the button nearest to the finger, which is a name that nobody meant.
+      hear("touchend", e => { if (e.cancelable) e.preventDefault(); }, { passive: false }); hear("pointerleave", () => { this.lean = [0, 0]; this.wake(); if (on.over) on.over(null); });
       if (zoom) hear("wheel", e => { e.preventDefault(); this.now.dist = clamp(this.now.dist * exp(clamp(e.deltaY, -80, 80) * .0028), near, far); this.wake(); if (on.turn) on.turn(); }, { passive: false }); return () => off.forEach(f => f());
     }
-    look(x, y, k = 1) { if (calm()) return; const c = this.canvas; this.lean = [(x / max(1, c.clientWidth) - .5) * .09 * k, (.5 - y / max(1, c.clientHeight)) * .06 * k]; this.wake(); }
+    look(x, y, k = 1) { if (calm() || this.software) return; const c = this.canvas; this.lean = [(x / max(1, c.clientWidth) - .5) * .09 * k, (.5 - y / max(1, c.clientHeight)) * .06 * k]; this.wake(); }
 
     // -- the picture --
     // The colours come from the page, so that the picture stands in it without an edge.
@@ -252,11 +255,13 @@ void main(){float k=off(texture(z,q).r);vec4 s=texture(x,q),A=texture(a,q),B=tex
       // the cells: the same shapes many times, coarser the further away they are
       const groups = new Map(); for (const c of this.cells) { if (c.grow <= 0) continue; if (!seen(c.at, c.own ? 60 : 16 * c.size)) continue; const w = max(.1, dot(sub(c.at, M.eye), M.fw)), px = near * c.size / w, m = c.own ? c.own() : this.kind(c.kind, c.fine != null ? min(c.fine, thin ? 1 : 2) : px > (this.software ? 42 : thin ? 14 : 7) ? 1 : 0); if (!groups.has(m)) groups.set(m, []); groups.get(m).push(c); }
       const u = set(P.cell); for (const [m, list] of groups) { const rows = []; for (const c of list) rows.push(...c.at, c.size, ...c.quat, c.grow, c.faint, c.life, c.flash, c.charge, 0, 0, 0); const own = list[0].lit; gl.uniform1f(u.armed, own ? 1 : 0); if (own) gl.uniform4fv(u.arms, Float32Array.from({ length: 16 }, (_, i) => own[i] ?? -1)); fill(m, rows, list.length); }
-      set(P.tube); const rows = [[], []]; for (const l of this.links) { if (l.grow <= 0) continue; for (const p of l.parts) { const mid = between(p.q[0], p.q[3], .5), r = len(sub(p.q[0], p.q[3])) * .7; if (!seen(mid, r)) continue; const w = max(.1, dot(sub(mid, M.eye), M.fw) - r), px = near * p.r / w; rows[px > (this.software ? 5 : thin ? 1.6 : .8) ? 0 : 1].push(...p.q[0], max(p.r, .34 * w / near), ...p.q[1], p.s0, ...p.q[2], p.s1, ...p.q[3], l.long, l.grow >= 1 ? 1e6 : l.grow * (l.long + 7), l.faint, l.pulse, l.glow, l.power, l.tail, .55, p.twig); } } rows.forEach((r, i) => { if (r.length) fill(this.tubes[i], r, r.length / 24); });
+      set(P.tube); const rows = [[], [], []]; for (const l of this.links) { if (l.grow <= 0) continue; for (const p of l.parts) { const mid = between(p.q[0], p.q[3], .5), r = len(sub(p.q[0], p.q[3])) * .7; if (!seen(mid, r)) continue; const w = max(.1, dot(sub(mid, M.eye), M.fw) - r), px = near * p.r / w; rows[px > (this.software ? 5 : thin ? 1.6 : .8) ? 0 : thin && px < 1.1 ? 2 : 1].push(...p.q[0], max(p.r, .34 * w / near), ...p.q[1], p.s0, ...p.q[2], p.s1, ...p.q[3], l.long, l.grow >= 1 ? 1e6 : l.grow * (l.long + 7), l.faint, l.pulse, l.glow, l.power, l.tail, .55, p.twig); } } rows.forEach((r, i) => { if (r.length) fill(this.tubes[i], r, r.length / 24); });
       // dust and lights
       gl.useProgram(P.dot.p); const d = P.dot.u; gl.uniformMatrix4fv(d.vp, false, M.vp); gl.uniform3fv(d.rt, M.rt); gl.uniform3fv(d.up, M.up); gl.uniform3fv(d.eye, M.eye); gl.uniform4f(d.air, M.d * .9, haze, .97, 0); gl.uniform3fv(d.teal, this.teal); gl.uniform3fv(d.skin, this.skin); gl.uniform1f(d.night, night ? 1 : 0); gl.uniform1f(d.flat_, thin ? 1 : 0); const spots = [], box = max(30, M.d * 1.6), wrap = (x, c) => x * box * 2 + box * 2 * round((c - x * box * 2) / (box * 2));
       for (const [x, y, z, s] of this.dust) { const p = [wrap(x, M.eye[0]), wrap(y, M.eye[1]), wrap(z, M.eye[2])], far = len(sub(p, M.eye)); spots.push(...p, (.05 + .13 * s * s) * box / 30, (night ? .34 : .4) * soft(1.6 - far / box * 1.6) * soft((far - 2) / 4), 1, 0, 0); }
       for (const l of this.lights) if (l.k > 0) spots.push(...l.at, l.r || 1.2, l.k, 0, 0, 0);
+      // A growing axon is pointed, and a small light goes ahead of it.
+      for (const l of this.links) if (l.grow > 0 && l.grow < 1) spots.push(...this.point_(l.line, min(l.long, l.grow * (l.long + 7)))[0], 1.2, .7 * soft((1 - l.grow) * 12), 0, 0, 0);
       if (thin) { for (const l of this.links) if (l.pulse >= 0 && l.pulse <= l.long && l.power > 0) spots.push(...this.point_(l.line, l.pulse)[0], 1.7, l.power * .9, 0, 0, 0); for (const c of this.cells) { const k = max(c.flash, c.charge * .5, c.life * .3) * c.grow; if (k > .03) spots.push(...c.at, 3.4 * c.size, k * .6, 0, 0, 0); } }
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false); gl.bindBuffer(gl.ARRAY_BUFFER, this.discs.each); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(spots), gl.DYNAMIC_DRAW); gl.bindVertexArray(this.discs.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, spots.length / 8); gl.disable(gl.BLEND); gl.depthMask(true);
       if (!thin) {
@@ -264,7 +269,7 @@ void main(){float k=off(texture(z,q).r);vec4 s=texture(x,q),A=texture(a,q),B=tex
         const focus = u => { gl.uniform4f(u.lens, M.n, M.z, 0, 0); gl.uniform1f(u.focus, M.d); gl.uniform1f(u.blur, G.blur); }, D = P.down.u; gl.useProgram(P.down.p); focus(D); for (let k = 2; k < T.length; k++) { const a = T[k - 1], b = T[k]; gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb); gl.viewport(0, 0, b.w, b.h); bind(D.x, 0, a.tx[0]); bind(D.y, 1, k > 2 ? a.tx[1] : null); bind(D.z, 2, k > 2 ? null : a.tx[1]); gl.uniform1f(D.first, k > 2 ? 0 : 1); gl.uniform2f(D.px, 1 / a.w, 1 / a.h); gl.drawArrays(gl.TRIANGLES, 0, 3); }
         gl.useProgram(P.last.p); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); const l = P.last.u; focus(l); [[l.x, T[1].tx[0]], [l.z, T[1].tx[1]], [l.a, T[2].tx[0]], [l.b, T[3].tx[0]], [l.c_, T[4].tx[0]], [l.ga, T[2].tx[1]], [l.gb, T[3].tx[1]], [l.gc, T[4].tx[1]], [l.gd, T[6].tx[1]]].forEach(([at, tx], k) => bind(at, k, tx)); gl.uniform3fv(l.teal, this.teal); gl.uniform1f(l.night, night ? 1 : 0); gl.uniform1f(l.clock, this.clock % 7); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE0);
       }
-      gl.bindVertexArray(null); for (const it of this.labels) { const p = it.place(); if (!p) { it.node.style.visibility = "hidden"; continue; } const [x, y, w] = this.project(p, M); it.node.style.visibility = w > 0 ? "visible" : "hidden"; it.node.style.transform = `translate(${x.toFixed(1)}px,${(y - it.up * near / max(.1, w)).toFixed(1)}px)`; it.node.style.setProperty("--far", (w / M.d).toFixed(3)); }
+      gl.bindVertexArray(null); for (const it of this.labels) { const p = it.place(); if (!p) { it.node.style.visibility = "hidden"; continue; } const [x, y, w] = this.project(p, M); it.node.style.visibility = w > 0 ? "" : "hidden"; it.node.style.transform = `translate(${x.toFixed(1)}px,${(y - it.up * near / max(.1, w)).toFixed(1)}px)`; it.node.style.setProperty("--far", (w / M.d).toFixed(3)); }
     }
     close() { this.closed = true; cancelAnimationFrame(this.due); clearTimeout(this.later); this.see.disconnect(); this.canvas.removeEventListener("webglcontextlost", this.lost); this.moves.clear(); const x = this.gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); }
   };
