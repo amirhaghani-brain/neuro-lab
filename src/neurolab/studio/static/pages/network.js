@@ -83,7 +83,7 @@
       const enter = (first, since) => {
         const fresh = rows.filter(r => r.done && r.of && r.of.when > since && since && cells.get(r.key).way && r.branch).slice(-60); if (calm() || document.hidden || !on || !first && !fresh.length) return w.view(every);
         if (first) { w.view({ ...every, dist: every.dist * .7, yaw: every.yaw - .22 }); w.turnTo(every, 1300); } const you = cells.get("you"); w.fire(you, { ms: 1100, links: w.links.filter(l => l.from === you && !fresh.some(r => cells.get(r.key).way === l)) });
-        const step = min(140, 1500 / max(1, fresh.length)); fresh.forEach((r, k) => { const c = cells.get(r.key), l = c.way; c.grow = l.grow = 0; w.move(500 + k * step + 700, x => { const u = max(0, (x * (1200 + k * step) - 500 - k * step) / 700); l.grow = min(1, u * 1.5); c.grow = max(0, (u - .4) / .6); c.flash = u < 1 ? .6 * c.grow : 0; }, x => x); });
+        const step = min(140, 1500 / max(1, fresh.length)); fresh.forEach((r, k) => { const c = cells.get(r.key), l = c.way; c.grow = l.grow = 0; w.move(500 + k * step + 700, x => { const u = max(0, (x * (1200 + k * step) - 500 - k * step) / 700); l.grow = min(1, u * 1.5); c.grow = max(0, (u - .4) / .6); c.flash = u < 1 ? .6 * c.grow : 0; for (const q of c.ideas) if (q.on) q.grow = c.grow; }, x => x); });
       };
 
       // -- the same as a list: for a reader, for the keyboard, and for everybody who asks for it --

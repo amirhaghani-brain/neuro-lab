@@ -16,8 +16,11 @@
   // Around a station: small cells on a ball that is open to where the branch goes on.
   const around = (p, k, seed) => { const ring = k < 9 ? 0 : k < 26 ? 1 : 2, a = (k + seed * .37) * 2.39996, z = .75 - 1.5 * ((k * .618 + seed * .21) % 1), r = 20 + ring * 13; return add(p, unit([cos(a) * sqrt(1 - z * z), sin(a) * sqrt(1 - z * z), z * .9]), r); };
 
+  // The earlier projects that a project takes an idea from, besides the one right before it. A thin axon shows each, so that the path becomes a network.
+  const IDEAS = { gates: ["leaky"], synapse: ["leaky"], digits: ["answers"], sorting: ["gates"], decode: ["digits"], nerve: ["answers", "gates"], brain: ["rhythm"] };
+
   const G = NL.grove = {
-    WAY, station, around,
+    WAY, IDEAS, station, around,
     // What there is: lessons [{ id, title, share }] in their order, works [{ id, title, answers: [{ id, title }] }], builds [{ id, title, answers }], oldest first,
     // and LOOSE, answers that belong to no recording and no model of yours: they stand around "you". A lesson may say itself that it is the NEXT one,
     // that you were at its end once (THERE), and that it was still known weeks later (KEPT).
@@ -25,21 +28,24 @@
     plan({ lessons = [], works = [], builds = [], loose = [] } = {}) {
       const rows = [{ key: "you", branch: "", id: "", title: "", at: [0, 0, 0], size: 1.25, seed: 11, from: null, done: true, share: 1 }]; let from = "you", next = true; const told = lessons.some(L => L.next != null);
       const twigs = (list, key, at, branch, i) => (list || []).slice(-48).forEach((a, k) => rows.push({ key: `answer/${a.id}`, branch, id: a.id, title: a.title, at: around(at, k, i), size: .55, seed: 5 + k * 3 + i, from: key, done: true, share: 1, thing: "result", of: a }));
-      lessons.forEach((L, i) => { const done = (L.share || 0) >= 1, n = !done && (told ? !!L.next : next); if (n) next = false; rows.push({ key: `learn/${L.id}`, branch: "learn", id: L.id, title: L.title, at: station("learn", i), size: 1.1, seed: 3 + i * 5, from, done, next: n, share: L.share || 0, there: !!L.there, kept: !!L.kept, of: L }); from = `learn/${L.id}`; });
+      lessons.forEach((L, i) => { const done = (L.share || 0) >= 1, n = !done && (told ? !!L.next : next); if (n) next = false; rows.push({ key: `learn/${L.id}`, ideas: (IDEAS[L.id] || []).map(k => `learn/${k}`), branch: "learn", id: L.id, title: L.title, at: station("learn", i), size: 1.1, seed: 3 + i * 5, from, done, next: n, share: L.share || 0, there: !!L.there, kept: !!L.kept, of: L }); from = `learn/${L.id}`; });
       from = "you"; works.forEach((w, i) => { const key = `work/${w.id}`, at = station("work", i * 2 + 1); rows.push({ key, branch: "work", id: w.id, title: w.title, at, size: 1.05, seed: 31 + i * 7, from, done: true, share: 1, thing: "recording", of: w }); from = key; twigs(w.answers, key, at, "work", i); });
       from = "you"; builds.forEach((b, i) => { const key = `build/${b.id}`, at = station("build", i); rows.push({ key, branch: "build", id: b.id, title: b.title, at, size: .95, seed: 17 + i * 11, from, done: true, share: 1, thing: "program", of: b }); from = key; twigs(b.answers, key, at, "build", i); });
       twigs(loose, "you", [0, 0, 0], "work", 3);
       return rows;
     },
     // Puts the rows into a world, or brings a world up to date. NEW gets the rows that were not there before, so that they can be grown before the eyes.
+    // A cell has its axon in WAY, and the thin ones that bring an idea from an earlier project in IDEAS. Those are there (ON) when both are done.
     // YOUNG: how far the next cell is grown before its project has begun.
     put(world, rows, { faint = .78, young = 1 } = {}) {
       const cells = world.grove = world.grove || new Map(), fresh = [];
       for (const r of rows) {
         let c = cells.get(r.key); if (!c) { c = world.cell({ at: r.at, seed: r.seed, size: r.size }); cells.set(r.key, c); const f = r.from && cells.get(r.from); if (f) c.way = world.link(f, c, { seed: r.seed, thick: .15 * min(1, r.size + .1), twigs: r.size < .8 ? 3 : 5 }); fresh.push(r); } else if (r.done && !c.row.done) fresh.push(r);
+        if (!c.ideas) c.ideas = (r.ideas || []).filter(k => cells.has(k)).map((k, i) => world.link(cells.get(k), c, { seed: r.seed + 40 + i, thick: .07, twigs: 2 }));
         c.row = r; Object.assign(c, G.looks(r, { faint, young })); if (c.way) { c.way.faint = r.done || r.next || r.there ? 0 : faint; c.way.glow = r.from && cells.get(r.from).row.done && (r.done || r.next || r.there) ? .3 : 0; }
+        for (const l of c.ideas) { l.on = r.done && l.from.row.done; l.grow = l.on ? 1 : 0; l.faint = .3; l.glow = .14; }
       }
-      for (const [k, c] of cells) if (!rows.some(r => r.key === k)) { world.remove(c, ...(c.way ? [c.way] : [])); cells.delete(k); } world.wake(); return { cells, fresh };
+      for (const [k, c] of cells) if (!rows.some(r => r.key === k)) { world.remove(c, ...(c.way ? [c.way] : []), ...c.ideas); cells.delete(k); } world.wake(); return { cells, fresh };
     },
     // How a row looks: what is done has light in its body, what was only begun is charged as far as it is.
     looks(r, { faint = .78, young = 1 } = {}) { return { grow: r.next ? young + (1 - young) * r.share : 1, faint: r.done || r.there ? 0 : r.next ? .25 * young : faint, life: r.done ? r.kept ? 1 : .8 : 0, charge: r.done ? 0 : .7 * r.share }; },
