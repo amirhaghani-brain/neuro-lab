@@ -38,7 +38,7 @@ What each page does:
 
 | Page | What you do there |
 | :-- | :-- |
-| **Projects** | Small projects. You guess, you try, you write the equation yourself, and you see what it means |
+| **Projects** | Small projects. You guess, you try, you write the equation yourself, and you see what it means. Their questions come back after a week. [How the projects teach](#learning) |
 | **Station** | Write [Neuro](#neuro) or Python and watch it come alive |
 | **Canvas** | Connect blocks on [the canvas](#canvas) |
 | **Models** | Every neuron and network that is ready to use, alive, with its knobs |

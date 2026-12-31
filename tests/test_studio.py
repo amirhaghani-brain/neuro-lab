@@ -297,7 +297,7 @@ def test_every_space_leads_to_pages_that_exist():
 
 def test_larger_text_enlarges_every_text_of_the_window(window):
     """The style sheets have plain sizes. The server hands them out so that one setting enlarges them all."""
-    for name in ("studio.css", "spaces/learn.css", "spaces/work.css", "spaces/build.css", "welcome/welcome.css"):
+    for name in ("studio.css", "learn/learn.css", "spaces/learn.css", "spaces/work.css", "spaces/build.css", "welcome/welcome.css"):
         status, body, _ = window.ask(f"/static/{name}")
         assert status == 200
         plain = [s for s in re.findall(r"font(?:-size)?:([^;}]*\d(?:\.\d+)?px[^;}]*)", body.decode()) if "var(--t" not in s]

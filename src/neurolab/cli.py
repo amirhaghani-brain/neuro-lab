@@ -40,7 +40,7 @@ SECTIONS = (
     ("Saved runs", ("results", "show", "repeat", "compare")),
     ("Other tools and languages", ("import", "export")),
     ("Workspace", ("new", "run", "list", "find", "editor", "projects", "doctor")),
-    ("Other ways in", ("studio", "desktop", "tui", "shell", "mcp", "docs")),
+    ("Other ways in", ("studio", "learning", "desktop", "tui", "shell", "mcp", "docs")),
 )
 OWN = ("cell", "network", "brain")
 WRITTEN = ("tool", "block", "reader")
@@ -88,7 +88,7 @@ def main(ctx: click.Context, workspace: Optional[Path]) -> None:
             launch_tui(path)
         else:
             interactive_repl(path)
-    elif not workspace and found.reason in REASONS and ctx.invoked_subcommand not in ("doctor", "models", "tui", "shell", "mcp", "docs", "studio", "desktop"):
+    elif not workspace and found.reason in REASONS and ctx.invoked_subcommand not in ("doctor", "models", "tui", "shell", "mcp", "docs", "studio", "learning", "desktop"):
         # Never work somewhere else without saying so.
         click.echo(click.style(f"Workspace: {path} ({REASONS[found.reason]})", dim=True), err=True)
 
@@ -136,6 +136,37 @@ def studio(ctx: click.Context, port: int, browser: bool, at: str, window: bool) 
         run_studio(ctx.obj["workspace"], port, browser, at)
     except OSError as error:
         raise click.ClickException(f"The Studio could not start: {error.strerror or error}" + (". Is it already open? Leave out --port to use another one." if port else "")) from None
+
+
+@main.command()
+@click.option("--json", "as_json", is_flag=True, help="For programs and assistants: where you are, and the rules for a tutor.")
+def learning(as_json: bool) -> None:
+    """See what you solved in the projects, and what comes back when.
+
+    The Studio writes this down on your computer while you learn. An AI
+    assistant can read it with `lab mcp` and be your tutor.
+    """
+    import json
+
+    from .assistant import tutor
+
+    if as_json:
+        click.echo(json.dumps(tutor.lesson(), ensure_ascii=False, indent=2))
+        return
+    found = tutor.progress()
+    if not found["projects"]:
+        console.print(found["note"], markup=False)
+        return
+    table = Table(box=None, padding=(0, 2, 0, 0), pad_edge=False)
+    for name in ("project", "solved by you", "from an empty page", "ideas learned"):
+        table.add_column(name, header_style="bold")
+    for row in found["projects"]:
+        table.add_row(f"{row['number']}. {row['title']}", f"{row['solved']} of {row['tasks']}", "yes" if row.get("built") else "", f"{row.get('learned', 0)} of {row.get('ideas', 0)}")
+    console.print(table)
+    days = [i["comes back in days"] for i in found["ideas"] if i["comes back in days"]]
+    if found["waiting"] or days:
+        console.print(f"\nQuestions that are waiting for you: {found['waiting']}. Answer them with: lab studio --at learn" if found["waiting"] else f"\nThe next questions come in {min(days)} day{'' if min(days) == 1 else 's'}.")
+    console.print("An idea counts as learned when you still knew it, without help, three weeks later.", style="dim")
 
 
 @main.command()
