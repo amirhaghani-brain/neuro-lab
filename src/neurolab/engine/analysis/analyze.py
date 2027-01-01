@@ -67,6 +67,38 @@ def _rows(rec: Recording, trace: Trace, channels: Sequence[str]) -> List[int]:
 # -- one cell ----------------------------------------------------------------------------------------------
 
 
+NO_STEPS = ("This needs steps of current: it jumps to a value, stays there, and goes back. In this recording the current does something else, "
+            "so the answers would be wrong. 'lab fit' works with any current")
+
+
+def _flat(data: np.ndarray, dt: float, first: int, last: int, base: np.ndarray, amounts: np.ndarray) -> bool:
+    """Whether the current of every sweep rests at its base, and at its step between FIRST and LAST.
+
+    Fast noise is averaged away over 5 ms. A tenth of the time may be off, for a short test pulse or the edges of the step.
+    """
+    width = max(1, int(round(5.0 / dt)))
+    near = 0.25 * float(np.abs(amounts).max())
+
+    def rests(part: np.ndarray, level: np.ndarray) -> bool:
+        size = min(width, max(1, part.shape[1] // 10))
+        count = part.shape[1] // size
+        if not count:
+            return True
+        means = part[:, : count * size].reshape(part.shape[0], count, size).mean(axis=2)
+        return bool(((np.abs(means - level[:, None]) <= near).mean(axis=1) >= 0.9).all())
+
+    return near > 0 and rests(data[:, first:last + 1], base + amounts) and rests(np.hstack([data[:, :first], data[:, last + 1:]]), base)
+
+
+def has_steps(rec: Recording) -> bool:
+    """Whether :func:`cell` can work with the current in this recording."""
+    try:
+        _known_steps(rec, _voltage(rec))
+    except ValueError:
+        return False
+    return True
+
+
 def _steps(rec: Recording, volts: Trace) -> Tuple[np.ndarray, float, float, str]:
     """The current step of every sweep: amplitudes, when it starts and stops (ms), and its unit."""
     count = volts.data.shape[0]
@@ -75,6 +107,8 @@ def _steps(rec: Recording, volts: Trace) -> Tuple[np.ndarray, float, float, str]
     if amps is None:
         if sweep.get("name") == "I" and len(sweep["values"]) == count:
             stim = rec.meta.get("stimulus") or {}
+            if stim.get("shape", "step") != "step" or rec.meta.get("waveform"):
+                raise ValueError(NO_STEPS)
             return np.array(sweep["values"], dtype=float), float(stim.get("start") or 0.0), float(stim.get("stop") or rec.duration), str(sweep.get("unit", ""))
         raise ValueError("The recording does not say which current was injected, so its properties cannot be worked out")
     data = np.broadcast_to(amps.data, (count, amps.data.shape[1])) if amps.data.shape[0] == 1 else amps.data
@@ -83,12 +117,29 @@ def _steps(rec: Recording, volts: Trace) -> Tuple[np.ndarray, float, float, str]
     top = float(moved.max())
     if top <= 0:  # the current never changes, so the whole recording is the step
         return base.astype(float), 0.0, rec.duration, amps.unit
-    k = int(np.argmax(moved.max(axis=1)))
-    on = np.flatnonzero(moved[k] > 0.5 * moved[k].max())
-    first, last = int(on[0]), int(on[-1])
-    if last - first < 5:
-        raise ValueError("I expected steps of current that last a while, and found only short pulses")
-    return np.median(data[:, first:last + 1], axis=1) - base, amps.start + first * amps.dt, amps.start + (last + 1) * amps.dt, amps.unit
+    short = False
+    for width in (1, max(1, int(round(5.0 / amps.dt)))):  # as it is, and if that fails with fast noise averaged away
+        if width > 1:
+            window = np.ones(min(width, data.shape[1]))
+            moved = np.abs(np.array([np.convolve(row, window, "same") for row in data - base[:, None]])) / window.size
+        k = int(np.argmax(moved.max(axis=1)))
+        on = np.flatnonzero(moved[k] > 0.5 * moved[k].max())
+        first, last = int(on[0]), int(on[-1])
+        if last - first < 5:
+            short = True
+            continue
+        amounts = np.median(data[:, first:last + 1], axis=1) - base
+        if _flat(data, amps.dt, first, last, base, amounts):
+            return amounts, amps.start + first * amps.dt, amps.start + (last + 1) * amps.dt, amps.unit
+    raise ValueError("I expected steps of current that last a while, and found only short pulses" if short else NO_STEPS)
+
+
+def _known_steps(rec: Recording, volts: Trace) -> Tuple[np.ndarray, float, float, str]:
+    """The same steps, if the recording also shows the neuron at rest: before the step, or in a sweep without current."""
+    amounts, on, off, unit = _steps(rec, volts)
+    if (volts.times < on).sum() <= 3 and np.abs(amounts).min() > 0.01 * np.abs(amounts).max():
+        raise ValueError("The current flows from the start, so the resting voltage cannot be seen. Let the steps begin later, or add a sweep without current")
+    return amounts, on, off, unit
 
 
 def spike_shape(v: np.ndarray, dt: float, at: float) -> Optional[Dict[str, float]]:
@@ -129,7 +180,7 @@ def spike_shape(v: np.ndarray, dt: float, at: float) -> Optional[Dict[str, float
 def cell(rec: Recording) -> Recording:
     """The properties of one neuron from steps of current, the way a patch-clamp lab reports them."""
     volts = _voltage(rec)
-    amounts, on, off, unit = _steps(rec, volts)
+    amounts, on, off, unit = _known_steps(rec, volts)
     t = volts.times
     before = (t >= max(volts.start, on - 200)) & (t < on)
     late = (t >= on + 0.8 * (off - on)) & (t < off)

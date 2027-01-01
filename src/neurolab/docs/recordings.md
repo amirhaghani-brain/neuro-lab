@@ -29,6 +29,8 @@ The simplest table that works has a header with units, such as `time_ms, voltage
 
 Give it a recording with steps of current. It measures what a patch-clamp laboratory reports: resting voltage, resistance, time constant, sag, rheobase, gain, adaptation, and the shape of a spike.
 
+The current has to jump to a value, stay there, and go back. With any other current NeuroLab says no, because the answers would be wrong. Use `lab fit` there.
+
 ```sh
 lab analyze cell human-neuron
 ```
