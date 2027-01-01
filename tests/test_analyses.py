@@ -18,6 +18,7 @@ from neurolab.engine.analysis import analyze, decode, panels, sorting
 from neurolab.engine.networks import circuit, loop
 from neurolab.engine.neurons import electrode
 from neurolab.engine import runs
+from neurolab.engine.files import example
 from neurolab.engine.files.importer import open_recording
 from neurolab.engine.files.practice import arm, links, practice, tetrode
 from neurolab.engine.recording import Recording, Trace
@@ -53,6 +54,30 @@ def test_the_properties_of_a_known_neuron_are_found() -> None:
     # It fires above 20 mV / 0.15 GOhm = 133 pA, so the first step that makes it fire is 150 pA.
     assert key(found, "Current needed") == pytest.approx(150, abs=1)
     drawn(found)
+
+
+@pytest.mark.parametrize("noise", [0, 30])
+def test_steps_are_found_under_noise(noise: float) -> None:
+    sweeps = simulate("lif", 1000, params={"I": np.linspace(-100, 300, 9)}, stimulus=Stimulus("step", start=200, stop=800, noise=noise))
+    assert key(analyze.cell(sweeps), "Rest") == pytest.approx(-70, abs=0.3)
+    assert "lab analyze cell x" in actions.what_next(sweeps, "x")
+
+
+def test_a_current_without_steps_is_refused(tmp_path: Path) -> None:
+    # The example cell rests at -68 mV. Its current never rests, so the voltage before "the step" says nothing about that.
+    restless = open_recording(example.write_example(tmp_path / "cell.csv"))
+    others = [simulate("lif", 1000, params={"I": [100.0, 300.0]}, stimulus=Stimulus(shape, start=200, stop=800)) for shape in ("ramp", "sine", "pulses")]
+    for rec in (restless, *others):
+        with pytest.raises(ValueError, match="needs steps of current"):
+            analyze.cell(rec)
+        assert "lab analyze cell x" not in actions.what_next(rec, "x")
+
+
+def test_a_current_from_the_start_hides_the_resting_voltage() -> None:
+    with pytest.raises(ValueError, match="flows from the start"):
+        analyze.cell(simulate("lif", 500, params={"I": 200.0}))
+    assert actions.what_next(simulate("lif", 500), "x") == ["lab fit x"]
+    assert key(analyze.cell(simulate("lif", 500, params={"I": [0.0, 200.0]})), "Rest") == pytest.approx(-70, abs=0.2)
 
 
 def test_the_width_of_a_spike_is_measured_at_half_its_height() -> None:

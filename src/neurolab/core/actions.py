@@ -406,11 +406,13 @@ def read_poke(text: str) -> brain.Poke:
 
 def what_next(rec: Recording, name: str) -> List[str]:
     """Commands that fit what is in a recording, the most useful first. NAME is what the person would type."""
+    from ..engine.analysis.analyze import has_steps
+
     kinds = [e[2] for e in rec.meta.get("events") or []]
     marks = ["analyze trigger"] * (len(kinds) > 4) + ["decode"] * (len({k for k in kinds if kinds.count(k) > 4}) > 1)
     if rec.spike_times.size:
         inside = any(t.unit == "mV" and t.data.shape[0] == rec.units for t in rec.traces)  # one neuron, or several sweeps of it
-        looks = ["fit", "analyze cell"] if inside else ["analyze trains"] + ["analyze pairs"] * (rec.units > 1) + marks
+        looks = ["fit"] + ["analyze cell"] * has_steps(rec) if inside else ["analyze trains"] + ["analyze pairs"] * (rec.units > 1) + marks
     elif not rec.traces:
         return []
     elif rec.traces[0].dt < 0.2:  # sampled fast enough to see single spikes

@@ -60,6 +60,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- "What kind of cell did I record?" (`lab analyze cell`) measured any current as if it
+  were steps. On a restless current it gave a wrong resting voltage without a warning:
+  -53.8 mV for the example cell, which rests at -68 mV. It now says that it needs
+  steps, also for a current that flows from the very start.
 - "Look at it", after a recording was dropped on the window, opened the wrong tool.
 - A tool could keep the settings of the tool before it when you changed quickly.
 - A slider with whole steps on a logarithmic scale could give a fraction. In
