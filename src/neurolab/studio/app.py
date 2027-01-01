@@ -17,10 +17,11 @@ from time import monotonic, sleep
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..core.calm import your_env
-from ..core.package import PACKAGE, packed
+from ..core.package import PACKAGE, WINDOWS, packed
 
 BROWSERS = ("google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "brave-browser", "brave", "microsoft-edge-stable", "microsoft-edge", "vivaldi-stable", "vivaldi")
 FLATPAKS = ("com.google.Chrome", "org.chromium.Chromium", "com.brave.Browser", "com.microsoft.Edge", "com.vivaldi.Vivaldi")
+WINDOWS_BROWSERS = ("Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe", "BraveSoftware/Brave-Browser/Application/brave.exe", "Vivaldi/Application/vivaldi.exe")
 FLATPAK = Path("/var/lib/flatpak")      # what is installed for everybody; what one person installed is in their own data folder
 AFTER_CLOSING = 90.0       # seconds without a word from any page before the Studio ends, once its own window is closed
 AFTER_SILENCE = 900.0      # the same for a page in an ordinary browser, which may put a hidden page to sleep
@@ -30,30 +31,38 @@ def _home(name: str, usual: str) -> Path:
     return Path(os.environ.get(name) or Path.home() / usual)
 
 
+def _own_windows() -> Path:
+    """What NeuroLab keeps for itself on Windows. The folder above it is this person's alone."""
+    return _home("LOCALAPPDATA", "AppData/Local") / "NeuroLab"
+
+
 # -- one at a time -----------------------------------------------------------------------------------------
 
 def _note(workspace: Path) -> Optional[Path]:
     """Where a running Studio writes down how to reach it. The folder is this person's alone, and it is empty after a restart."""
+    name = f"{sha256(str(workspace).encode()).hexdigest()[:16]}.json"
+    if WINDOWS:
+        return _own_windows() / "open" / name
     own = os.environ.get("XDG_RUNTIME_DIR")
     if not own or not Path(own).is_dir():
         return None
-    return Path(own) / "neurolab" / f"{sha256(str(workspace).encode()).hexdigest()[:16]}.json"
+    return Path(own) / "neurolab" / name
 
 
 def write_note(workspace: Path, port: int, key: str) -> None:
     path = _note(workspace)
     if path is None:
         return
-    path.parent.mkdir(mode=0o700, exist_ok=True)
+    path.parent.mkdir(mode=0o700, parents=WINDOWS, exist_ok=True)
     path.unlink(missing_ok=True)
-    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as out:
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as out:
         json.dump({"port": port, "key": key, "pid": os.getpid()}, out)
 
 
 def drop_note(workspace: Path) -> None:
     path = _note(workspace)
     try:
-        if path is not None and json.loads(path.read_text()).get("pid") == os.getpid():
+        if path is not None and json.loads(path.read_text(encoding="utf-8")).get("pid") == os.getpid():
             path.unlink()
     except (OSError, ValueError):
         pass
@@ -64,7 +73,7 @@ def already_open(workspace: Path) -> str:
     path = _note(workspace)
     try:
         assert path is not None
-        note = json.loads(path.read_text())
+        note = json.loads(path.read_text(encoding="utf-8"))
         port, key = int(note["port"]), str(note["key"])
         ask = urllib.request.Request(f"http://127.0.0.1:{port}/api/ticket", b"{}", {"X-NeuroLab": "1", "Cookie": f"neurolab_{port}={key}", "Content-Type": "application/json"})
         # Never through a proxy: this computer is talking to itself.
@@ -82,6 +91,13 @@ def find_browsers() -> List[Tuple[str, Path]]:
     A browser from Flatpak has no command on the path, and sees only its own folder of the home folder. A Snap cannot do it.
     """
     found = []
+    if WINDOWS:                                              # Edge comes with it
+        for name in WINDOWS_BROWSERS:
+            for place in filter(None, map(os.environ.get, ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"))):
+                if (Path(place) / name).is_file():
+                    found.append((str(Path(place) / name), _own_windows() / "window" / Path(name).stem))
+                    break
+        return found
     for name in BROWSERS:
         path = shutil.which(name)
         if path and not os.path.realpath(path).startswith("/snap/") and not _is_snap(path):
@@ -104,12 +120,28 @@ def _is_snap(path: str) -> bool:
         return True
 
 
+def _size(wide: int = 1440, high: int = 900) -> List[str]:
+    """How large the window is. On Windows nobody moves a window that is larger than the screen, so it is made to fit."""
+    if not WINDOWS:
+        return [f"--window-size={wide},{high}"]
+    import ctypes
+    from ctypes import wintypes
+
+    free = wintypes.RECT()                                   # without the taskbar, and as large as things look, not as many points as it has
+    ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(free), 0)  # type: ignore[attr-defined]
+    across, down = free.right - free.left, free.bottom - free.top
+    if across <= 0 or down <= 0:
+        return [f"--window-size={wide},{high}"]
+    wide, high = min(wide, across), min(high, down)
+    return [f"--window-size={wide},{high}", f"--window-position={free.left + (across - wide) // 2},{free.top + (down - high) // 2}"]
+
+
 def open_window(link: str) -> Optional[subprocess.Popen]:
     """Open the page without the bars of a browser. Nothing of the person's own browser is touched or read."""
     for browser, profile in find_browsers():
         try:
             profile.mkdir(parents=True, exist_ok=True)
-            window = subprocess.Popen([browser, f"--app={link}", f"--user-data-dir={profile}", "--class=NeuroLab", "--window-size=1440,900", "--no-first-run", "--no-default-browser-check",
+            window = subprocess.Popen([browser, f"--app={link}", f"--user-data-dir={profile}", "--class=NeuroLab", *_size(), "--no-first-run", "--no-default-browser-check",
                                        "--disable-background-mode", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--password-store=basic"],
                                       env=your_env(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         except OSError:
@@ -150,7 +182,7 @@ def run_app(workspace: Path, at: str = "") -> None:
     def leave(*_: Any) -> None:
         raise KeyboardInterrupt
 
-    for name in ("SIGTERM", "SIGHUP"):
+    for name in ("SIGTERM", "SIGBREAK" if WINDOWS else "SIGHUP"):
         signal.signal(getattr(signal, name), leave)
     window = None
     try:
@@ -206,11 +238,15 @@ def _entry() -> str:
 
 
 def in_menu() -> bool:
+    if WINDOWS:                              # the installer puts it into the Start menu
+        return bool(packed())
     return _places()["entry"].is_file()
 
 
 def add_to_menu() -> List[Path]:
     """Show NeuroLab among the applications of the desktop, and give the terminal the word ``lab``. Returns what was written."""
+    if WINDOWS:
+        return []
     places, made = _places(), []
     word, ours = places["word"], _is_ours(places["word"])
     for path, text in ((places["entry"], _entry()), (places["icon"], (PACKAGE / "studio" / "static" / "icon.svg").read_text(encoding="utf-8"))):
@@ -227,6 +263,8 @@ def add_to_menu() -> List[Path]:
 
 
 def remove_from_menu() -> List[Path]:
+    if WINDOWS:
+        return []
     places = _places()
     gone = ([places["word"]] if _is_ours(places["word"]) else []) + [p for p in (places["entry"], places["icon"]) if p.is_file()]
     for path in gone:
@@ -238,7 +276,7 @@ def remove_from_menu() -> List[Path]:
 def refresh_menu() -> None:
     """An AppImage is a file that people move. Its entry in the menu follows it."""
     try:
-        if packed() and in_menu() and _places()["entry"].read_text(encoding="utf-8") != _entry():
+        if not WINDOWS and packed() and in_menu() and _places()["entry"].read_text(encoding="utf-8") != _entry():
             add_to_menu()
     except OSError:
         pass

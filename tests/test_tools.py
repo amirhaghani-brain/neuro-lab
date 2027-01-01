@@ -42,7 +42,7 @@ def test_the_projects_own_python_is_used(tmp_path: Path, monkeypatch) -> None:
     script.parent.mkdir()
     script.write_text("")
     assert launcher.python_for(script, tmp_path) == sys.executable
-    own = tmp_path / ".venv" / "bin" / "python"
+    own = tmp_path / ".venv" / launcher.PYTHON
     own.parent.mkdir(parents=True)
     own.write_text("#!/bin/sh\n")
     own.chmod(0o755)
@@ -64,6 +64,7 @@ def test_a_program_that_dies_at_once_is_not_called_started(tmp_path: Path, monke
 
 def test_the_workspace_is_never_chosen_silently(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
     project, inside, outside = tmp_path / "p", tmp_path / "p" / "data" / "x", tmp_path / "elsewhere"
     for folder in (project / "models", inside, outside):
         folder.mkdir(parents=True)
@@ -90,6 +91,7 @@ def test_names_cannot_leave_the_folder(workspace: Path, name: str) -> None:
 # -- the prompt -----------------------------------------------------------------------
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="there the prompt needs a console")
 def test_the_prompt_runs_lab_commands(workspace: Path) -> None:
     typed = "sim lif --time 50\nnonsense\nresults\nexit\n"
     done = subprocess.run([sys.executable, "-c", "from neurolab.cli import main; main()", "-w", str(workspace), "shell"], input=typed,

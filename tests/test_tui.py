@@ -331,7 +331,7 @@ def test_missing_data_is_offered_and_help_is_one_key_away(workspace: Path, monke
         assert "Press g" in shown(app, "#bench-about") and "eeg-imagine" in shown(app, "#bench-about")
         await pilot.press("d")
         await until(pilot, lambda: bool(pages))
-        assert 'data-start="tools-decode"' in (tmp_path / "docs.html").read_text()
+        assert 'data-start="tools-decode"' in (tmp_path / "docs.html").read_text(encoding="utf-8")
 
     drive(workspace, play)
 

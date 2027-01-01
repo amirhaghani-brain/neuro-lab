@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import sys
+import io
 import re
+import sys
 from pathlib import Path
 from typing import List, Optional
 
@@ -18,6 +19,7 @@ from .core import packs
 from .core.calm import one_thread
 from .core.doctor import DiagnosticCheck, run_diagnostics
 from .core.launcher import run_script_interactive
+from .core.package import WINDOWS
 from .core.workspace import (
     TOOLS,
     create_file_from_template,
@@ -77,6 +79,9 @@ def main(ctx: click.Context, workspace: Optional[Path]) -> None:
     """
     from .commands.shell import interactive_repl, is_interactive_terminal
 
+    for stream in (sys.stdout, sys.stderr):              # on Windows a pipe or a file gets the old signs of the country, which lack ours
+        if WINDOWS and isinstance(stream, io.TextIOWrapper) and (stream.encoding or "").lower().replace("-", "") != "utf8":
+            stream.reconfigure(encoding="utf-8")
     found = find_workspace()
     path = workspace.resolve() if workspace else found.path
     ctx.ensure_object(dict)
@@ -179,6 +184,8 @@ def desktop(remove: bool) -> None:
     """
     from .studio.app import add_to_menu, remove_from_menu
 
+    if WINDOWS:
+        raise click.ClickException("On Windows the installer puts NeuroLab into the Start menu, and takes it out again.")
     for path in remove_from_menu() if remove else add_to_menu():
         click.echo(f"{'Removed' if remove else 'Wrote'} {path}")
 

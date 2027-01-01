@@ -1,0 +1,81 @@
+name: Windows
+
+# Tests NeuroLab on Windows, builds the installer, and tries it there: install,
+# open the window, run something, close it, take it out again. The finished .exe
+# and pictures of the window are under Artifacts of each run.
+# It starts by itself for a pull request that touches the code, or by hand under Actions.
+
+on:
+  pull_request:
+    paths: ["src/**", "tests/**", "tools/windows/**", "pyproject.toml", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Version number for a build to try, such as 0.6.0b1. Empty takes the one in the code.
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install package with dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Run test suite
+        run: pytest -n 4 --tb=short
+
+  installer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install NSIS
+        run: sudo apt-get update -q && sudo apt-get install -yq nsis
+      - name: Build the installer
+        env:
+          NUMBER: ${{ inputs.number }}
+        run: python tools/windows/build.py --number "$NUMBER"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: dist/*.exe
+          compression-level: 0
+
+  try:
+    needs: installer
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer
+          path: dist
+      - name: Install it, use it, take it out again
+        run: |
+          pip install pillow
+          python tools/windows/check.py (Get-Item dist/*.exe).FullName pictures
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures
+          path: pictures

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **NeuroLab for Windows.** One installer, `NeuroLab-*-Setup.exe`, with its own Python
+  and every library, for one person and without administrator rights. The Studio opens
+  from the Start menu in a window of its own, and the terminal knows the word `lab`.
+  Every change is now tested on Windows too.
 - **A welcome** at the first start: three questions that you answer by pulling a
   light into a neuron until it fires. They decide how much is explained, where you
   start and how the Studio looks. You can skip them, and change every answer later

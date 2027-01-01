@@ -1,0 +1,16 @@
+# What NeuroLab for Windows holds beside NeuroLab. Lock it again with:
+#   uv pip compile packages.in -o packages.txt --generate-hashes --python-version 3.13 --python-platform x86_64-pc-windows-msvc --only-binary :all:
+numpy
+rich
+click
+prompt_toolkit
+textual
+markdown-it-py
+# Files from the lab: NWB, ABF, Spike2, Blackrock, MATLAB and others.
+neo
+h5py
+scipy
+# The wiring of the fly's brain is packed this way.
+backports.zstd
+# Scripts of your own.
+matplotlib

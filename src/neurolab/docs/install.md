@@ -1,8 +1,8 @@
 # Install and first five minutes
 
-There are two ways to get NeuroLab. Both are the whole program.
+There are three ways to get NeuroLab: one file for Linux, an installer for Windows, and a Python package. Each is the whole program.
 
-## One file
+## One file for Linux
 
 The AppImage is one file with everything in it. There is nothing to install, and Python does not have to be on your computer. It works on 64-bit Linux since about 2019.
 
@@ -27,15 +27,35 @@ If you move or rename the file, open it once and the menu follows. To take Neuro
 
 If the file says that it cannot be mounted, your system lacks FUSE. Install the package `fuse3`, or start it with `--appimage-extract-and-run`.
 
+## The installer for Windows
+
+`NeuroLab-*-Setup.exe` brings everything, also its own Python. It works on 64-bit Windows 10 and 11, and needs no administrator: NeuroLab is installed for you alone, in `%LOCALAPPDATA%\Programs\NeuroLab`.
+
+Windows may say that it protected your PC, because the file is not signed by a company that Windows knows. Choose **More info**, then **Run anyway**. Do that only with a file from NeuroLab's own page on GitHub.
+
+After that NeuroLab is in the Start menu. It opens in a window of its own, drawn by Chrome or by the Edge that comes with Windows. When you close the window, NeuroLab stops within two minutes. A run that you started is finished first.
+
+The installer also gives your terminal the word `lab`, so that every command in this guide works. Open a new terminal for it.
+
+| You type | You get |
+| :-- | :-- |
+| `lab sim hh` | Any command of NeuroLab |
+| `lab python script.py` | Your script, with the Python of NeuroLab. NumPy, SciPy, Matplotlib, Neo and h5py are there |
+| `lab pip install brian2` | One more package. It is kept in `%LOCALAPPDATA%\NeuroLab\packages`, also when you update NeuroLab |
+
+To update, run the newer installer. To take NeuroLab out, use **Installed apps** in the settings of Windows. Your projects and the packages that you added stay.
+
+If NeuroLab does not open, the reason is in `%LOCALAPPDATA%\NeuroLab\log.txt`.
+
 ## With Python
 
-You need Linux and Python 3.10 or newer.
+You need Python 3.10 or newer, on Linux or Windows.
 
 ```sh
 pip install neurolab-cli
 lab studio                        # the window
 lab doctor                        # what is installed, and what is missing
-lab desktop                       # adds NeuroLab to the menu of your desktop
+lab desktop                       # Linux: adds NeuroLab to the menu of your desktop
 ```
 
 Two extras add more.
@@ -45,7 +65,7 @@ pip install "neurolab-cli[files]" # opens NWB, ABF, EDF and many other formats
 pip install "neurolab-cli[all]"   # also Brian 2, NEURON, Nengo and snnTorch
 ```
 
-You need the first extra for [lesson 5](#lesson-5), the recording of a human neuron. The other lessons work without it. The AppImage has it already.
+You need the first extra for [lesson 5](#lesson-5), the recording of a human neuron. The other lessons work without it. The AppImage and the installer have it already.
 
 ## Five minutes
 

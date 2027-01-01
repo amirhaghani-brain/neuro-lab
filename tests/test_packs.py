@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import stat
 import zipfile
 from pathlib import Path
@@ -185,6 +186,8 @@ def test_python_stays_out_wherever_it_hides(workspace: Path, stranger: Path) -> 
 @pytest.mark.parametrize("name", ["../out.toml", "/etc/x.toml", "models/../../x.toml", "models/.hidden.toml", "models//x.toml", "models/x.py", "tools/x.sh", "extra.txt", "models\\x.toml", "models/con.toml", "bin/x.py",
                                   "models/a/b/c/d/e/f/g.toml", "models/x.toml ", "models/\u202ex.toml", ".added.json", "models/x\n.toml", "C:/x.toml", "scripts/x.py"])
 def test_a_file_that_wants_out_is_refused(workspace: Path, tmp_path: Path, name: str) -> None:
+    if os.sep == "\\" and "\\" in name:
+        pytest.skip("on Windows zipfile reads this name as models/x.toml, which is inside")
     file = tmp_path / "bad.neuropack"
     with zipfile.ZipFile(file, "w") as box:
         box.writestr("pack.toml", 'name = "bad"\n')

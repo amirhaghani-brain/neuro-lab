@@ -68,15 +68,15 @@ def lab(workspace: Path):
     return run
 
 
-HOW = {"rust": ("rustc", ["rustc", "-O", "{file}", "-o", "model"], ["./model"]), "c": ("cc", ["cc", "-O2", "{file}", "-o", "model", "-lm"], ["./model"]),
+HOW = {"rust": ("rustc", ["rustc", "-O", "{file}", "-o", "{model}"], ["{model}"]), "c": ("cc", ["cc", "-O2", "{file}", "-o", "{model}", "-lm"], ["{model}"]),
        "go": ("go", None, ["go", "run", "{file}"]), "javascript": ("node", None, ["node", "{file}"])}
 
 
 def ran(made: anywhere.Written, folder: Path, build=None, run=None) -> "subprocess.CompletedProcess[str]":
     (folder / made.file).write_text(made.text, encoding="utf-8")
     if build:
-        subprocess.run([x.format(file=made.file) for x in build], cwd=folder, check=True, capture_output=True, timeout=120)
-    return subprocess.run([x.format(file=made.file) for x in run or [sys.executable, "-I", "{file}"]], cwd=folder, capture_output=True, text=True, timeout=120)
+        subprocess.run([x.format(file=made.file, model=folder / "model.exe") for x in build], cwd=folder, check=True, capture_output=True, timeout=120)
+    return subprocess.run([x.format(file=made.file, model=folder / "model.exe") for x in run or [sys.executable, "-I", "{file}"]], cwd=folder, capture_output=True, text=True, timeout=120)
 
 
 # -- out ------------------------------------------------------------------------------------------------

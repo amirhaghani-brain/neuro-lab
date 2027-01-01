@@ -33,7 +33,7 @@ class Recordings:
         """A file of the workspace. A path may not lead out of it, but a link that somebody put into the folder may
         point to another disk."""
         path = Path(name)
-        if path.is_absolute() or ".." in path.parts or name.startswith("~") or any(p.startswith(".") for p in path.parts):
+        if path.anchor or ".." in path.parts or name.startswith("~") or any(p.startswith(".") for p in path.parts):
             raise PermissionError("That is outside the workspace.")
         return self.workspace / path
 
